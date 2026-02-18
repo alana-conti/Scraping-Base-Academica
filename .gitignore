@@ -1,0 +1,38 @@
+# General
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+*.log
+*.sqlite3
+backend/database/*.db
+full_papers/
+downloads_pdfs/
+*.csv
+*.xlsx
+
+# Node / React / Frontend
+node_modules/
+build/
+dist/
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json # Optional: usually checked in, but some prefer not to if using yarn exclusively. I will leave it out of ignore usually, but sometimes people want it ignored. I'll stick to standard which is NOT ignoring package-lock.json. 
+# Wait, I should NOT ignore package-lock.json by default.
+
+# Project Specific
+scraping_ppgdr_furb-main/

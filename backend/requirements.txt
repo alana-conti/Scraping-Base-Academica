@@ -1,0 +1,13 @@
+selenium
+requests
+pandas
+beautifulsoup4
+tqdm
+webdriver-manager
+google-generativeai
+pdfplumber
+sqlalchemy
+fastapi
+uvicorn
+openpyxl
+python-dotenv
