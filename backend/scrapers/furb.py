@@ -199,7 +199,11 @@ class FurbScraper(BaseScraper):
 
                     elif header == 'Título': 
                         # Clean Title: Remove [recurso eletrônico] and everything after /
-                        clean_title = value.replace('[recurso eletrônico]', '')
+                        import re
+                        clean_title = value.replace('[recurso eletrônico]', '').strip()
+                        # Normalize colon spacing: "Word : Description" -> "Word: Description"
+                        clean_title = re.sub(r'\s*:\s*', ': ', clean_title)
+                        
                         if '/' in clean_title:
                             clean_title = clean_title.split('/')[0]
                         dados_obra['titulo'] = clean_title.strip()

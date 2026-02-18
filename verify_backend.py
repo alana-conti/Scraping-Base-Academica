@@ -21,15 +21,20 @@ def test_cleaning_logic():
     print(f"Author Check: '{author_raw}' -> '{real_cleaned}' (Expected: '{author_cleaned}') - {'PASS' if real_cleaned == author_cleaned else 'FAIL'}")
 
     # Test Title Cleaning & Ano Extraction
-    title_raw = "A metodologia do PIB verde no contexto... : [recurso eletrônico] estudo de caso ... / Ronaldo Leão de Miranda. - 2018."
-    title_cleaned_expected = "A metodologia do PIB verde no contexto... :"
-    
-    clean_title = title_raw.replace('[recurso eletrônico]', '')
+    # Test Title Cleaning
+    title_raw = "A metodologia ... [recurso eletrônico] / Ronaldo Leão de Miranda"
+    clean_title = title_raw.replace('[recurso eletrônico]', '').strip()
+    clean_title = re.sub(r'\s*:\s*', ': ', clean_title) # Test colon logic
     if '/' in clean_title:
         clean_title = clean_title.split('/')[0]
     clean_title = clean_title.strip()
     
     print(f"Title Check: '{title_raw[:30]}...' -> '{clean_title[:30]}...' - {'PASS' if '[recurso' not in clean_title and '/' not in clean_title else 'FAIL'}")
+
+    # Test Colon Normalization explicitly
+    title_colon = "Titulo : Subtitulo"
+    clean_colon = re.sub(r'\s*:\s*', ': ', title_colon)
+    print(f"Colon Check: '{title_colon}' -> '{clean_colon}' - {'PASS' if clean_colon == 'Titulo: Subtitulo' else 'FAIL'}")
 
     # Test Year Extraction (Relaxed Regex: / ... year)
     title_valid = "A metodologia ... / Ronaldo Leão de Miranda, 2018. - 100 f."

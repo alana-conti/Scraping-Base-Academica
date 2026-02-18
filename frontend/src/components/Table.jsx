@@ -17,7 +17,7 @@ const Table = ({ data, columns }) => {
                                         <th
                                             key={idx}
                                             scope="col"
-                                            className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                                            className={`px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider ${col.headerClassName || ''}`}
                                         >
                                             {col.header}
                                         </th>
@@ -28,7 +28,7 @@ const Table = ({ data, columns }) => {
                                 {data.map((row, rowIdx) => (
                                     <tr key={row.id || rowIdx}>
                                         {columns.map((col, colIdx) => (
-                                            <td key={colIdx} className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                            <td key={colIdx} className={`px-6 py-4 text-sm text-gray-500 ${col.className || 'whitespace-nowrap'}`}>
                                                 {col.render ? col.render(row) : row[col.accessor]}
                                             </td>
                                         ))}

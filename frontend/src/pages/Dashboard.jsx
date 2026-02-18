@@ -88,18 +88,25 @@ const Dashboard = () => {
     };
 
     const columns = [
-        { header: 'ID', accessor: 'id' },
-        { header: 'Título', accessor: 'titulo' },
-        { header: 'Autor', accessor: 'autor' },
-        { header: 'Tipo', accessor: 'tipo_documento' },
+        { header: 'ID', accessor: 'id', className: 'w-16 whitespace-nowrap' },
+        { header: 'Universidade', render: (row) => 'FURB', className: 'w-24 whitespace-nowrap' },
+        {
+            header: 'PPG',
+            accessor: 'ppg',
+            render: (row) => row.ppg ? row.ppg.nome_programa : 'N/A',
+            className: 'min-w-[200px] whitespace-normal text-xs'
+        },
+        { header: 'Título', accessor: 'titulo', className: 'min-w-[300px] whitespace-normal' },
+        { header: 'Autor', accessor: 'autor', className: 'min-w-[200px] whitespace-normal' },
+        { header: 'Tipo', accessor: 'tipo_documento', className: 'w-24 whitespace-nowrap' },
         {
             header: (
                 <button
                     onClick={() => requestSort('ano')}
-                    className="flex items-center font-bold text-gray-700 hover:text-black focus:outline-none"
+                    className="flex items-center text-xs font-medium text-gray-500 uppercase tracking-wider hover:text-gray-700 focus:outline-none w-full"
                     title="Ordenar por Ano"
                 >
-                    Ano
+                    ANO
                     {sortConfig.key === 'ano' && (
                         <span className="ml-1 text-xs">
                             {sortConfig.direction === 'asc' ? '▲' : '▼'}
@@ -107,16 +114,17 @@ const Dashboard = () => {
                     )}
                 </button>
             ),
-            accessor: 'ano'
+            accessor: 'ano',
+            className: 'w-24 whitespace-nowrap'
         },
-        { header: 'Orientador', accessor: 'orientador' },
-        { header: 'Coorientador', accessor: 'coorientador', render: (row) => row.coorientador || 'N/A' },
-        { header: 'Assuntos', accessor: 'assuntos' },
+        { header: 'Orientador', accessor: 'orientador', className: 'min-w-[150px] whitespace-normal' },
+        { header: 'Coorientador', accessor: 'coorientador', render: (row) => row.coorientador || 'N/A', className: 'min-w-[150px] whitespace-normal' },
+        { header: 'Assuntos', accessor: 'assuntos', className: 'min-w-[200px] whitespace-normal text-xs' },
         {
             header: 'Resumo IA',
-            render: (row) => row.resumo_llm ? <span title={row.resumo_llm}>{row.resumo_llm.substring(0, 50)}...</span> : 'N/A'
+            render: (row) => row.resumo_llm ? <span title={row.resumo_llm}>{row.resumo_llm.substring(0, 100)}...</span> : 'N/A',
+            className: 'min-w-[250px] whitespace-normal text-xs'
         },
-        { header: 'Universidade', render: (row) => 'FURB' },
 
         // New Independent Columns
         {
@@ -127,7 +135,8 @@ const Dashboard = () => {
                         <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
                     </svg>
                 </a>
-            ) : <span className="text-center text-gray-300 block">-</span>
+            ) : <span className="text-center text-gray-300 block">-</span>,
+            className: 'w-24 text-center'
         },
         {
             header: 'Repositório de Origem',
@@ -138,17 +147,19 @@ const Dashboard = () => {
                         <path d="M5 5a2 2 0 00-2 2v8a2 2 0 002 2h8a2 2 0 002-2v-3a1 1 0 10-2 0v3H5V7h3a1 1 0 000-2H5z" />
                     </svg>
                 </a>
-            )
+            ),
+            className: 'w-24 text-center'
         },
         {
             header: 'Referência',
             render: (row) => row.referencia ? (
-                <div className="max-w-xs truncate text-sm" title={row.referencia}>
+                <div className="text-xs" title={row.referencia}>
                     {row.referencia}
                 </div>
             ) : (
                 <span className="text-gray-400 text-xs italic">N/A</span>
-            )
+            ),
+            className: 'min-w-[300px] whitespace-normal'
         }
     ];
 
