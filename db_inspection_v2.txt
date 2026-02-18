@@ -1,0 +1,11 @@
+Connection DB Path: C:\Users\vande\Documents\Mestrado Alana\Maiko-dissertação\Scraping Teses e Dissertações\academic_data.db
+Exists: False
+Error inspecting DB: (sqlite3.OperationalError) no such table: publications
+[SQL: SELECT count(*) AS count_1 
+FROM (SELECT publications.id AS publications_id, publications.tipo_documento AS publications_tipo_documento, publications.autor AS publications_autor, publications.titulo AS publications_titulo, publications.orientador AS publications_orientador, publications.coorientador AS publications_coorientador, publications.referencia AS publications_referencia, publications.assuntos AS publications_assuntos, publications.autores_secundarios AS publications_autores_secundarios, publications.link_pdf AS publications_link_pdf, publications.fonte_url AS publications_fonte_url, publications.ano AS publications_ano, publications.caminho_local AS publications_caminho_local, publications.resumo_llm AS publications_resumo_llm, publications.ppg_id AS publications_ppg_id, publications.scraped_at AS publications_scraped_at 
+FROM publications) AS anon_1]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+
+--- Inspecting academic_data1.db ---
+Total Publications: 250
+Error checking columns in alt DB: no such column: referencia

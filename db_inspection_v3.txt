@@ -1,0 +1,27 @@
+Connection DB Path: C:\Users\vande\Documents\Mestrado Alana\Maiko-dissertação\Scraping Teses e Dissertações\academic_data1.db
+Exists: True
+Total Publications: 250
+Publications with Ano: 0
+Publications with Referencia: 0
+
+--- Sample Data (First 5) ---
+ID: 1
+  Title: As reconfigurações do trabalho na Região Geográfic...
+  Ano: None
+ID: 2
+  Title: A Associação Habitacional Brasil Cidadão e o acess...
+  Ano: None
+ID: 3
+  Title: O território têxtil : [recurso eletrônico] relaçõe...
+  Ano: None
+ID: 4
+  Title: O especismo intensivo como padrão de desenvolvimen...
+  Ano: None
+ID: 5
+  Title: A percepção dos serviços ecossistêmicos no planeja...
+  Ano: None
+
+--- Inspecting academic_data1.db ---
+Total Publications: 250
+Publications with Ano: 0
+Publications with Referencia: 0

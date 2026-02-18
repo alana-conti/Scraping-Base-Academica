@@ -1,0 +1,15 @@
+--- Testing Cleaning Logic ---
+Author Check: 'Miranda, Ronaldo Leão de, 1994-' -> 'Ronaldo Leão de Miranda' (Expected: 'Ronaldo Leão de Miranda') - PASS
+Title Check: 'A metodologia do PIB verde no ...' -> 'A metodologia do PIB verde no ...' - PASS
+Year Extraction Check: 'iranda. - 2018.' -> 2018 (Expected: 2018) - PASS
+Coorientador Check: 'Coorientador: Valmor Schiochet.' -> 'Valmor Schiochet' (Expected: 'Valmor Schiochet') - PASS
+Orientadora Check: 'Orientadora: Maria Silva.' -> 'Maria Silva' (Expected: 'Maria Silva') - PASS
+Reference Cleanup Check: 'MIRANDA, Ronaldo... Disponível em: <url>. Fechar' -> 'MIRANDA, Ronaldo... Disponível em: <url>.' (Expected no 'Fechar') - PASS
+Reference Fallback Check: 'MIRANDA, Ronaldo Leão de. Metodologia PIB. 2018.' (Expected: 'MIRANDA, Ronaldo Leão de. Metodologia PIB. 2018.') - PASS
+
+--- Testing CRUD Update Logic ---
+Created Publication ID: 41, Ref: None
+Updated Publication ID: 41 (Should be same)
+Updated Ref: 'Updated Reference Text' (Expected: 'Updated Reference Text')
+Updated Ano: 2021 (Expected: 2021)
+CRUD Update Logic: PASS

@@ -6,8 +6,8 @@ export const api = axios.create({
     baseURL: API_URL,
 });
 
-export const getPublications = async (skip = 0, limit = 100) => {
-    const response = await api.get(`/publications/?skip=${skip}&limit=${limit}`);
+export const getPublications = async (skip = 0, limit = 50, type = 'all') => {
+    const response = await api.get(`/publications/?skip=${skip}&limit=${limit}&type=${type}`);
     return response.data;
 };
 
@@ -21,5 +21,10 @@ export const downloadCSV = () => {
 };
 
 export const downloadExcel = () => {
-    window.open(`${API_URL}/export/excel`, '_blank');
-};
+    window.location.href = `${API_URL}/export/excel`
+}
+
+export const getStats = async () => {
+    const response = await api.get('/stats')
+    return response.data
+}

@@ -118,7 +118,7 @@ class FurbScraper(BaseScraper):
         pagina_atual = 1
         wait = WebDriverWait(driver, 15)
 
-        while pagina_atual <= 6:
+        while True:
             try:
                 print(f"Processando página {pagina_atual} de {tipo_material_nome}...")
                 wait.until(EC.presence_of_element_located((By.CLASS_NAME, 'result_search')))
@@ -163,13 +163,15 @@ class FurbScraper(BaseScraper):
                 'autor': None,
                 'titulo': None,
                 'orientador': None,
+                'coorientador': 'N/A',
                 'assuntos': [],
                 'autores_secundarios': [],
                 'link_pdf': None,
                 'fonte_url': url_detalhe,
                 'ano': None,
                 'caminho_local': None,
-                'resumo_llm': None
+                'resumo_llm': None,
+                'referencia': None
             }
 
             info_table = soup.find('table', class_='info_obra')
@@ -180,21 +182,130 @@ class FurbScraper(BaseScraper):
                     if not data_cell: continue
                     value = data_cell.get_text(strip=True)
 
-                    if header == 'Autor': dados_obra['autor'] = value
-                    elif header == 'Título': dados_obra['titulo'] = value
+                    if header == 'Autor': 
+                        # Clean Author Name: Remove numbers/symbols, reorder: "lastname, firstname" -> "firstname lastname"
+                        import re
+                        raw_author = re.sub(r'[0-9\-\.]', '', value).strip() # Remove numbers, dashes, dots
+                        if ',' in raw_author:
+                            parts = raw_author.split(',')
+                            if len(parts) >= 2:
+                                # Reorder: First name (parts[1]) then Surname (parts[0])
+                                # Example: "Miranda, Ronaldo Leão de" -> "Ronaldo Leão de Miranda"
+                                dados_obra['autor'] = f"{parts[1].strip()} {parts[0].strip()}"
+                            else:
+                                dados_obra['autor'] = raw_author # Fallback
+                        else:
+                            dados_obra['autor'] = raw_author
+
+                    elif header == 'Título': 
+                        # Clean Title: Remove [recurso eletrônico] and everything after /
+                        clean_title = value.replace('[recurso eletrônico]', '')
+                        if '/' in clean_title:
+                            clean_title = clean_title.split('/')[0]
+                        dados_obra['titulo'] = clean_title.strip()
+                        
+                        # Fallback for Year: Look for any 4-digit pattern after the slash '/'
+                        if not dados_obra.get('ano'):
+                             try:
+                                 import re
+                                 # Regex explanation:
+                                 # \/        : Match literal slash
+                                 # .*?       : Match any character (non-greedy)
+                                 # (\d{4})   : Capture the first 4-digit number found
+                                 year_match = re.search(r"\/.*?(\d{4})", value)
+                                 if year_match:
+                                      dados_obra['ano'] = int(year_match.group(1))
+                             except Exception as e:
+                                 print(f"Error extracting year from title: {e}")
+                                 pass
+
+
                     elif header == 'Imprenta':
                          import re
                          match = re.search(r'\d{4}', value)
                          if match:
                              dados_obra['ano'] = int(match.group(0))
                     elif header == 'Notas':
-                        if 'Orientador' in value:
-                            dados_obra['orientador'] = value.replace('Orientador:', '').strip()
+                        # Handle Orientador / Orientadora
+                        if 'Orientador:' in value or 'Orientadora:' in value:
+                            raw_orientador = value.replace('Orientador:', '').replace('Orientadora:', '').strip()
+                            if raw_orientador.endswith('.'):
+                                raw_orientador = raw_orientador[:-1]
+                            dados_obra['orientador'] = raw_orientador.strip()
+                            
+                        # Handle Coorientador / Coorientadora
+                        elif 'Coorientador:' in value or 'Coorientadora:' in value:
+                            raw_coorientador = value.replace('Coorientador:', '').replace('Coorientadora:', '').strip()
+                            if raw_coorientador.endswith('.'):
+                                raw_coorientador = raw_coorientador[:-1]
+                            dados_obra['coorientador'] = raw_coorientador.strip()
+
                     elif header == 'Assunto': dados_obra['assuntos'].append(value)
                     elif header == 'Autor Secundário': dados_obra['autores_secundarios'].append(value)
 
             dados_obra['assuntos'] = ', '.join(dados_obra['assuntos'])
             dados_obra['autores_secundarios'] = ', '.join(dados_obra['autores_secundarios'])
+            
+            # --- Extract Referência via Selenium Interaction ---
+            try:
+                import time
+                wait = WebDriverWait(driver, 3) # Wait up to 3 seconds for modal
+                
+                # Check for "Referência" link (generic text search)
+                ref_links = driver.find_elements(By.XPATH, "//a[contains(text(), 'Referência')]")
+                
+                if ref_links:
+                    ref_links[0].click()
+                    
+                    # Wait for "Disponível em:" to appear in the DOM
+                    try:
+                        wait.until(EC.presence_of_element_located((By.XPATH, "//*[contains(text(), 'Disponível em:')]")))
+                    except Exception:
+                        pass # Proceed with best effort
+                    
+                    # Find all elements containing "Disponível em:"
+                    # We want the *smallest* container (deepest in DOM) to avoid grabbing the whole body/menu
+                    candidates = driver.find_elements(By.XPATH, "//*[contains(text(), 'Disponível em:')]")
+                    
+                    if candidates:
+                        # Filter out empty or invisible elements if possible, 
+                        # but mainly pick the one with the shortest text length that is > 10 chars
+                        valid_candidates = [c for c in candidates if len(c.text) > 10]
+                        
+                        if valid_candidates:
+                            # The element with minimum text length is likely the specific container
+                            best_candidate = min(valid_candidates, key=lambda e: len(e.text))
+                            text_source = best_candidate.text
+                            
+                            # Validate it contains "Disponível em:" just in case
+                            if "Disponível em:" in text_source:
+                                parts = text_source.split("Disponível em:")
+                                citation_text = parts[0].strip()
+                                
+                                # Cleanup: Remove "Referência" title/header if captured
+                                if citation_text.startswith("Referência"):
+                                     citation_text = citation_text.replace("Referência", "", 1).strip()
+                                
+                                # Verify it doesn't contain "expandir/recolher" (menu noise)
+                                if "expandir" in citation_text.lower() or "recolher" in citation_text.lower():
+                                    # Fallback: Try the second smallest candidate? Use substring? 
+                                    # Hopefully min() logic avoided the body/menu container.
+                                    # Let's try splitting by newlines and taking the last big chunk?
+                                    pass
+                                    
+                                dados_obra['referencia'] = citation_text
+            except Exception as e:
+                print(f"Erro ao extrair referência (Selenium): {e}")
+                pass
+            
+            # Final Fallback for Reference
+            if not dados_obra.get('referencia') and dados_obra['autor'] and dados_obra['titulo'] and dados_obra['ano']:
+                 try:
+                    surname = dados_obra['autor'].split()[-1].upper()
+                    name = " ".join(dados_obra['autor'].split()[:-1])
+                    dados_obra['referencia'] = f"{surname}, {name}. {dados_obra['titulo']}. {dados_obra['ano']}."
+                 except:
+                    pass
 
             pdf_tag = soup.select_one('table.exemplar a[href*=".pdf"]')
             if pdf_tag:

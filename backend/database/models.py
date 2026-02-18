@@ -27,7 +27,7 @@ class PPG(Base):
     __tablename__ = 'ppgs'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    nome = Column(String, unique=True, nullable=False)
+    nome_programa = Column(String, unique=True, nullable=False)
     
     # Relacionamento N:N com University
     universities = relationship("University", secondary=university_ppg, back_populates="ppgs")
@@ -44,6 +44,8 @@ class Publication(Base):
     autor = Column(String, nullable=True) # Autor
     titulo = Column(String, nullable=False) # Título
     orientador = Column(String, nullable=True) # Orientador
+    coorientador = Column(String, nullable=True, default='N/A') # Coorientador
+    referencia = Column(Text, nullable=True) # Referência (Citation)
     assuntos = Column(String, nullable=True) # Assuntos
     autores_secundarios = Column(String, nullable=True) # Autores_Secundarios
     link_pdf = Column(String, nullable=True) # Link_PDF

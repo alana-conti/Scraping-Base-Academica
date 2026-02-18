@@ -1,0 +1,3 @@
+Hello from Python
+Executable: C:\Users\vande\AppData\Local\Programs\Python\Python312\python.exe
+Path: ['C:\\Users\\vande\\Documents\\Mestrado Alana\\Maiko-dissertação\\Scraping Teses e Dissertações', 'C:\\Users\\vande\\AppData\\Local\\Programs\\Python\\Python312\\python312.zip', 'C:\\Users\\vande\\AppData\\Local\\Programs\\Python\\Python312\\DLLs', 'C:\\Users\\vande\\AppData\\Local\\Programs\\Python\\Python312\\Lib', 'C:\\Users\\vande\\AppData\\Local\\Programs\\Python\\Python312', 'C:\\Users\\vande\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages']

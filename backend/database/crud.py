@@ -11,9 +11,9 @@ def get_or_create_university(db: Session, name: str, region: str = None):
     return uni
 
 def get_or_create_ppg(db: Session, name: str):
-    ppg = db.query(models.PPG).filter(models.PPG.nome == name).first()
+    ppg = db.query(models.PPG).filter(models.PPG.nome_programa == name).first()
     if not ppg:
-        ppg = models.PPG(nome=name)
+        ppg = models.PPG(nome_programa=name)
         db.add(ppg)
         db.commit()
         db.refresh(ppg)
@@ -23,6 +23,14 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
     # Check if exists by source_url to avoid duplicates
     existing = db.query(models.Publication).filter(models.Publication.fonte_url == publication_data['fonte_url']).first()
     if existing:
+        # Update existing fields (specifically those that might be new/changed)
+        existing.referencia = publication_data.get('referencia')
+        existing.coorientador = publication_data.get('coorientador')
+        if publication_data.get('ano'):
+            existing.ano = publication_data.get('ano')
+        # Update other fields if needed, or just commit
+        db.commit()
+        db.refresh(existing)
         return existing
     
     db_pub = models.Publication(**publication_data, ppg_id=ppg_id)
@@ -31,8 +39,38 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
     db.refresh(db_pub)
     return db_pub
 
-def get_publications(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(models.Publication).offset(skip).limit(limit).all()
+def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: str = None, sort_by: str = 'id', order: str = 'asc'):
+    query = db.query(models.Publication)
+    
+    if type_filter and type_filter != 'all':
+        query = query.filter(models.Publication.tipo_documento == type_filter)
+        
+    total = query.count()
+    
+    # Sorting logic
+    sort_column = getattr(models.Publication, sort_by, models.Publication.id)
+    if order == 'desc':
+        query = query.order_by(sort_column.desc())
+    else:
+        query = query.order_by(sort_column.asc())
+        
+    data = query.offset(skip).limit(limit).all()
+    
+    return {"data": data, "total": total}
 
 def get_all_source_urls(db: Session):
     return [r.fonte_url for r in db.query(models.Publication.fonte_url).all()]
+
+def get_completed_source_urls(db: Session):
+    # Returns URLs that have the 'referencia' field populated (not null)
+    return [r.fonte_url for r in db.query(models.Publication.fonte_url).filter(models.Publication.referencia.isnot(None)).all()]
+
+def get_publication_stats(db: Session):
+    total = db.query(models.Publication).count()
+    teses = db.query(models.Publication).filter(models.Publication.tipo_documento == 'Tese').count()
+    dissertacoes = db.query(models.Publication).filter(models.Publication.tipo_documento == 'Dissertação').count()
+    return {
+        "total": total,
+        "teses": teses,
+        "dissertacoes": dissertacoes
+    }

@@ -1,0 +1,17 @@
+--- Testing Cleaning Logic ---
+Author Check: 'Miranda, Ronaldo Leão de, 1994-' -> 'Ronaldo Leão de Miranda' (Expected: 'Ronaldo Leão de Miranda') - PASS
+Title Check: 'A metodologia do PIB verde no ...' -> 'A metodologia do PIB verde no ...' - PASS
+Year Extraction Check: 'iranda. - 2018.' -> 2018 (Expected: 2018) - PASS
+Coorientador Check: 'Coorientador: Valmor Schiochet.' -> 'Valmor Schiochet' (Expected: 'Valmor Schiochet') - PASS
+Orientadora Check: 'Orientadora: Maria Silva.' -> 'Maria Silva' (Expected: 'Maria Silva') - PASS
+Reference Cleanup Check: 'MIRANDA, Ronaldo... Disponível em: <url>. Fechar' -> 'MIRANDA, Ronaldo... Disponível em: <url>.' (Expected no 'Fechar') - PASS
+Reference Fallback Check: 'MIRANDA, Ronaldo Leão de. Metodologia PIB. 2018.' (Expected: 'MIRANDA, Ronaldo Leão de. Metodologia PIB. 2018.') - PASS
+
+--- Testing CRUD Update Logic ---
+CRUD Test Failed: (sqlite3.OperationalError) no such table: ppgs
+[SQL: SELECT ppgs.id AS ppgs_id, ppgs.nome_programa AS ppgs_nome_programa 
+FROM ppgs 
+WHERE ppgs.nome_programa = ?
+ LIMIT ? OFFSET ?]
+[parameters: ('Test PPG', 1, 0)]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)

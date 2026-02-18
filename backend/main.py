@@ -39,9 +39,10 @@ def run_furb_scraper_task():
     print("Starting FURB scraping task...")
     db = connection.SessionLocal()
     try:
-        # Get existing URLs for incremental scraping
-        existing_urls = set(crud.get_all_source_urls(db))
-        print(f"Loaded {len(existing_urls)} existing URLs for incremental check.")
+        # Get existing URLs that are fully scraped (have referencia)
+        # This allows the scraper to revisit pages that are in DB but missing new fields
+        existing_urls = set(crud.get_completed_source_urls(db))
+        print(f"Loaded {len(existing_urls)} completed URLs. Incomplete records will be re-scraped.")
 
         scraper = FurbScraper(existing_urls=existing_urls)
         data = scraper.run()
@@ -79,9 +80,20 @@ def trigger_scrape_furb():
         return {"message": f"Scraping failed: {str(e)}"}
 
 @app.get("/publications/")
-def read_publications(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
-    pubs = crud.get_publications(db, skip=skip, limit=limit)
-    return pubs
+def read_publications(
+    skip: int = 0, 
+    limit: int = 100, 
+    type: str = None, 
+    sort_by: str = 'id',
+    order: str = 'asc',
+    db: Session = Depends(get_db)
+):
+    result = crud.get_publications(db, skip=skip, limit=limit, type_filter=type, sort_by=sort_by, order=order)
+    return result
+
+@app.get("/stats")
+def read_stats(db: Session = Depends(get_db)):
+    return crud.get_publication_stats(db)
 
 @app.get("/export/csv")
 def export_csv(db: Session = Depends(get_db)):
@@ -96,6 +108,8 @@ def export_csv(db: Session = Depends(get_db)):
             "Autor": p.autor,
             "Título": p.titulo,
             "Orientador": p.orientador,
+            "Coorientador": p.coorientador,
+            "Referência": p.referencia,
             "Assuntos": p.assuntos,
             "Autores_Secundarios": p.autores_secundarios,
             "Link_PDF": p.link_pdf,
@@ -122,6 +136,8 @@ def export_excel(db: Session = Depends(get_db)):
             "Autor": p.autor,
             "Título": p.titulo,
             "Orientador": p.orientador,
+            "Coorientador": p.coorientador,
+            "Referência": p.referencia,
             "Assuntos": p.assuntos,
             "Autores_Secundarios": p.autores_secundarios,
             "Link_PDF": p.link_pdf,
