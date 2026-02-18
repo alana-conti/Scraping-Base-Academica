@@ -1,8 +1,16 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Table
 from sqlalchemy.orm import relationship, declarative_base
 from datetime import datetime
 
 Base = declarative_base()
+
+# Tabela de associação N:N entre University e PPG
+university_ppg = Table(
+    'university_ppg',
+    Base.metadata,
+    Column('university_id', Integer, ForeignKey('universities.id'), primary_key=True),
+    Column('ppg_id', Integer, ForeignKey('ppgs.id'), primary_key=True)
+)
 
 class University(Base):
     __tablename__ = 'universities'
@@ -12,7 +20,20 @@ class University(Base):
     acronym = Column(String, nullable=True)
     region = Column(String, nullable=True)
     
-    publications = relationship("Publication", back_populates="university")
+    # Relacionamento N:N com PPG
+    ppgs = relationship("PPG", secondary=university_ppg, back_populates="universities")
+
+class PPG(Base):
+    __tablename__ = 'ppgs'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    nome = Column(String, unique=True, nullable=False)
+    
+    # Relacionamento N:N com University
+    universities = relationship("University", secondary=university_ppg, back_populates="ppgs")
+    
+    # Relacionamento 1:N com Publication (uma publicação pertence a um PPG)
+    publications = relationship("Publication", back_populates="ppg")
 
 class Publication(Base):
     __tablename__ = 'publications'
@@ -32,7 +53,7 @@ class Publication(Base):
     resumo_llm = Column(Text, nullable=True) # Resumo_LLM
     
     # Internal usage
-    university_id = Column(Integer, ForeignKey('universities.id'))
+    ppg_id = Column(Integer, ForeignKey('ppgs.id'))
     scraped_at = Column(DateTime, default=datetime.utcnow)
 
-    university = relationship("University", back_populates="publications")
+    ppg = relationship("PPG", back_populates="publications")

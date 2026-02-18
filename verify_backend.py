@@ -1,26 +1,57 @@
-from backend.database import connection, models
-from backend.database.crud import get_or_create_university
-from backend.database.models import Publication
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from backend.database import models, crud
 
-def test_db_init():
+# Use in-memory DB for verification
+TEST_DATABASE_URL = "sqlite:///:memory:"
+engine = create_engine(TEST_DATABASE_URL)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+def verify_schema_logic():
+    print("1. Creating tables in test DB...")
+    models.Base.metadata.create_all(bind=engine)
+    
+    db = SessionLocal()
     try:
-        print("Initializing Database...")
-        models.Base.metadata.create_all(bind=connection.engine)
-        print("Database initialized.")
+        print("2. Creating University (FURB)...")
+        uni = crud.get_or_create_university(db, "FURB", "Sul")
+        assert uni.id is not None
         
-        db = connection.SessionLocal()
-        print("Creating/Getting FURB university...")
-        uni = get_or_create_university(db, "FURB", "Sul")
-        print(f"University ID: {uni.id}, Name: {uni.name}")
+        print("3. Creating PPG (Desenvolvimento Regional)...")
+        ppg = crud.get_or_create_ppg(db, "Programa de Pós Graduação em Desenvolvimento Regional")
+        assert ppg.id is not None
         
-        # Check if we can query
-        count = db.query(Publication).count()
-        print(f"Current publications count: {count}")
+        print("4. Linking University and PPG...")
+        uni.ppgs.append(ppg)
+        db.commit()
         
-        db.close()
-        print("Verification successful!")
+        # Verify link
+        assert ppg in uni.ppgs
+        assert uni in ppg.universities
+        print("   Link verified.")
+        
+        print("5. Creating Publication linked to PPG...")
+        pub_data = {
+            "titulo": "Test Publication",
+            "fonte_url": "http://example.com/test",
+            "tipo_documento": "Dissertação"
+        }
+        pub = crud.create_publication(db, pub_data, ppg.id)
+        
+        # Verify publication link
+        assert pub.ppg_id == ppg.id
+        assert pub.ppg == ppg
+        assert ppg.publications[0] == pub
+        print("   Publication link verified.")
+        
+        print("\n✅ Verification SUCCESS for new schema!")
+        
     except Exception as e:
-        print(f"Verification failed: {e}")
+        print(f"\n❌ Verification FAILED: {e}")
+        import traceback
+        traceback.print_exc()
+    finally:
+        db.close()
 
 if __name__ == "__main__":
-    test_db_init()
+    verify_schema_logic()

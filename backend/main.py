@@ -46,11 +46,22 @@ def run_furb_scraper_task():
         scraper = FurbScraper(existing_urls=existing_urls)
         data = scraper.run()
         
+        # 1. Get/Create University
         uni = crud.get_or_create_university(db, name="FURB", region="Sul")
+        
+        # 2. Get/Create PPG (Hardcoded for now as scraper doesn't extract it)
+        # Assuming the search was for "desenvolvimento regional"
+        ppg = crud.get_or_create_ppg(db, name="Programa de Pós Graduação em Desenvolvimento Regional")
+        
+        # 3. Ensure Relationship University <-> PPG
+        if ppg not in uni.ppgs:
+            uni.ppgs.append(ppg)
+            db.commit()
         
         count = 0
         for item in data:
-            crud.create_publication(db, item, uni.id)
+            # 4. Create Publication associated with PPG
+            crud.create_publication(db, item, ppg.id)
             count += 1
         
         print(f"Finished FURB scraping. Saved {count} records.")
@@ -60,9 +71,12 @@ def run_furb_scraper_task():
         db.close()
 
 @app.post("/scrape/furb")
-def trigger_scrape_furb(background_tasks: BackgroundTasks):
-    background_tasks.add_task(run_furb_scraper_task)
-    return {"message": "Scraping started in background"}
+def trigger_scrape_furb():
+    try:
+        run_furb_scraper_task()
+        return {"message": "Scraping finished successfully"}
+    except Exception as e:
+        return {"message": f"Scraping failed: {str(e)}"}
 
 @app.get("/publications/")
 def read_publications(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):

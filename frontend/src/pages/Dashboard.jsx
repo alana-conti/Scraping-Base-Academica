@@ -31,11 +31,11 @@ const Dashboard = () => {
         setScraping(true)
         try {
             await startFurbScrape()
-            alert("Scraping started in background! Refresh list in a few minutes.")
-            // Ideally we poll for status, but for now just wait or manual refresh
+            alert("Scraping finalizado com sucesso!")
+            fetchData() // Refresh data after scraping
         } catch (error) {
             console.error("Failed to start scrape", error)
-            alert("Error starting scrape")
+            alert("Erro ao realizar scraping")
         } finally {
             setScraping(false)
         }
@@ -79,8 +79,8 @@ const Dashboard = () => {
                     <div className="grid grid-cols-1 gap-6 mb-6 lg:grid-cols-3">
                         <Card title="Controls">
                             <div className="flex flex-col space-y-4">
-                                <Button onClick={handleScrape} disabled={scraping}>
-                                    {scraping ? <span className="flex items-center"><Spinner size="sm" className="mr-2" /> Scraping...</span> : "Start FURB Scraper"}
+                                <Button onClick={handleScrape} loading={scraping}>
+                                    Iniciar Scraping
                                 </Button>
                                 <div className="text-sm text-gray-500">
                                     Trigger the background scraper task.

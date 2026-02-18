@@ -1,4 +1,6 @@
 import time
+import math
+import concurrent.futures
 import pandas as pd
 from bs4 import BeautifulSoup
 from tqdm import tqdm
@@ -116,7 +118,7 @@ class FurbScraper(BaseScraper):
         pagina_atual = 1
         wait = WebDriverWait(driver, 15)
 
-        while pagina_atual<3:
+        while pagina_atual <= 6:
             try:
                 print(f"Processando página {pagina_atual} de {tipo_material_nome}...")
                 wait.until(EC.presence_of_element_located((By.CLASS_NAME, 'result_search')))
@@ -212,6 +214,25 @@ class FurbScraper(BaseScraper):
             print(f"Erro ao processar o link {url_detalhe}: {e}")
             return None
 
+    def _process_chunk(self, links):
+        """
+        Process a chunk of links with a dedicated driver instance.
+        """
+        driver = self._setup_driver()
+        results = []
+        try:
+            for url, tipo in links:
+                try:
+                    dados = self.extrair_detalhes_da_pagina(driver, url, tipo)
+                    if dados:
+                        results.append(dados)
+                except Exception as e:
+                    print(f"Error processing {url}: {e}")
+                
+        finally:
+            driver.quit()
+        return results
+
     def run(self):
         TERMO_DE_BUSCA = 'desenvolvimento regional'
         TIPOS_A_BUSCAR = {
@@ -234,21 +255,35 @@ class FurbScraper(BaseScraper):
             
             unique_links = list(set(links_com_tipo))
             
+    
             # Filter out existing URLs
             new_links = [l for l in unique_links if l[0] not in self.existing_urls]
-            print(f"\nTotal encontrado: {len(unique_links)}. Já existentes: {len(unique_links) - len(new_links)}. Novos para processar: {len(new_links)}")
-            
-            if not new_links:
-                print("Nenhum item novo para coletar.")
-                return []
-
-            for url, tipo in tqdm(new_links, desc="Extraindo Detalhes"):
-                dados = self.extrair_detalhes_da_pagina(driver, url, tipo)
-                if dados:
-                    dados_finais.append(dados)
-                time.sleep(1)
                 
         finally:
+            # Close the initial driver used for searching
             driver.quit()
+
+        print(f"\nTotal encontrado: {len(unique_links)}. Já existentes: {len(unique_links) - len(new_links)}. Novos para processar: {len(new_links)}")
+        
+        if not new_links:
+            print("Nenhum item novo para coletar.")
+            return []
+
+        # Parallel Processing
+        num_workers = 5
+        chunk_size = math.ceil(len(new_links) / num_workers)
+        chunks = [new_links[i:i + chunk_size] for i in range(0, len(new_links), chunk_size)]
+        
+        print(f"Starting parallel scraping with {num_workers} workers on {len(chunks)} chunks...")
+        
+        with concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) as executor:
+            future_to_chunk = {executor.submit(self._process_chunk, chunk): chunk for chunk in chunks}
+            
+            for future in tqdm(concurrent.futures.as_completed(future_to_chunk), total=len(chunks), desc="Processing Chunks"):
+                try:
+                    chunk_results = future.result()
+                    dados_finais.extend(chunk_results)
+                except Exception as exc:
+                    print(f"Chunk processing generated an exception: {exc}")
         
         return dados_finais

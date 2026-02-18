@@ -10,13 +10,22 @@ def get_or_create_university(db: Session, name: str, region: str = None):
         db.refresh(uni)
     return uni
 
-def create_publication(db: Session, publication_data: dict, university_id: int):
+def get_or_create_ppg(db: Session, name: str):
+    ppg = db.query(models.PPG).filter(models.PPG.nome == name).first()
+    if not ppg:
+        ppg = models.PPG(nome=name)
+        db.add(ppg)
+        db.commit()
+        db.refresh(ppg)
+    return ppg
+
+def create_publication(db: Session, publication_data: dict, ppg_id: int):
     # Check if exists by source_url to avoid duplicates
     existing = db.query(models.Publication).filter(models.Publication.fonte_url == publication_data['fonte_url']).first()
     if existing:
         return existing
     
-    db_pub = models.Publication(**publication_data, university_id=university_id)
+    db_pub = models.Publication(**publication_data, ppg_id=ppg_id)
     db.add(db_pub)
     db.commit()
     db.refresh(db_pub)
