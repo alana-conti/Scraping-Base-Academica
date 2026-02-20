@@ -12,7 +12,7 @@ export const getPublications = async (skip = 0, limit = 50, type = 'all') => {
 };
 
 export const startFurbScrape = async () => {
-    const response = await api.post('/scrape/furb');
+    const response = await api.post('/scrape');
     return response.data;
 };
 

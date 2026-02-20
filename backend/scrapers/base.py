@@ -6,10 +6,11 @@ class BaseScraper(ABC):
         self.university_name = "Unknown"
 
     @abstractmethod
-    def run(self) -> List[Dict[str, Any]]:
+    def run(self, existing_urls=None) -> List[Dict[str, Any]]:
         """
         Executes the scraping process.
         Returns a list of dictionaries, where each dictionary represents a publication
         and matches the fields required by the Publication model.
+        Filters out existing publications by the list of urls if provided.
         """
         pass

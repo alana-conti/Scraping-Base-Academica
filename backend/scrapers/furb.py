@@ -31,11 +31,11 @@ from webdriver_manager.chrome import ChromeDriverManager
 from .base import BaseScraper
 
 class FurbScraper(BaseScraper):
-    def __init__(self, existing_urls=None):
+    def __init__(self):
         super().__init__()
         self.university_name = "FURB"
+        self.ppg_name = "Programa de Pós Graduação em Desenvolvimento Regional"
         self.base_url = "https://bu.furb.br/consulta/portalConsulta/"
-        self.existing_urls = existing_urls or set()
         self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
         if not os.path.exists(self.download_dir):
             os.makedirs(self.download_dir)
@@ -348,7 +348,7 @@ class FurbScraper(BaseScraper):
             driver.quit()
         return results
 
-    def run(self):
+    def run(self, existing_urls=None):
         TERMO_DE_BUSCA = 'desenvolvimento regional'
         TIPOS_A_BUSCAR = {
             'DS': 'Dissertação',
@@ -357,6 +357,7 @@ class FurbScraper(BaseScraper):
 
         driver = self._setup_driver()
         dados_finais = []
+        existing_urls = existing_urls or set()
 
         try:
             print("Estabelecendo sessão inicial...")
@@ -372,7 +373,7 @@ class FurbScraper(BaseScraper):
             
     
             # Filter out existing URLs
-            new_links = [l for l in unique_links if l[0] not in self.existing_urls]
+            new_links = [l for l in unique_links if l[0] not in existing_urls]
                 
         finally:
             # Close the initial driver used for searching

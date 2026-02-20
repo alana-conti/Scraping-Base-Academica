@@ -1,8 +1,10 @@
-from fastapi import FastAPI, Depends, BackgroundTasks
+from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from .database import models, connection, crud
+from .scrapers.base import BaseScraper
 from .scrapers.furb import FurbScraper
+from .scrapers.unisc import UniscScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -21,6 +23,12 @@ app.add_middleware(
     allow_headers=["*"],  # Allows all headers
 )
 
+# Scraper registry: maps university key to its scraper class
+SCRAPERS: dict[str, type[BaseScraper]] = {
+    "furb": FurbScraper,
+    "unisc": UniscScraper,
+}
+
 # Initialize DB
 models.Base.metadata.create_all(bind=connection.engine)
 
@@ -35,8 +43,9 @@ def get_db():
 def read_root():
     return {"message": "Academic Scraper API is running"}
 
-def run_furb_scraper_task():
-    print("Starting FURB scraping task...")
+def run_scraper_task(scraper: BaseScraper):
+    university_name = scraper.university_name
+    print(f"Starting {university_name} scraping task...")
     db = connection.SessionLocal()
     try:
         # Get existing URLs that are fully scraped (have referencia)
@@ -44,15 +53,13 @@ def run_furb_scraper_task():
         existing_urls = set(crud.get_completed_source_urls(db))
         print(f"Loaded {len(existing_urls)} completed URLs. Incomplete records will be re-scraped.")
 
-        scraper = FurbScraper(existing_urls=existing_urls)
-        data = scraper.run()
+        data = scraper.run(existing_urls=existing_urls)
         
         # 1. Get/Create University
-        uni = crud.get_or_create_university(db, name="FURB", region="Sul")
+        uni = crud.get_or_create_university(db, name=university_name.upper(), region="Sul")
         
         # 2. Get/Create PPG (Hardcoded for now as scraper doesn't extract it)
-        # Assuming the search was for "desenvolvimento regional"
-        ppg = crud.get_or_create_ppg(db, name="Programa de Pós Graduação em Desenvolvimento Regional")
+        ppg = crud.get_or_create_ppg(db, name=scraper.ppg_name)
         
         # 3. Ensure Relationship University <-> PPG
         if ppg not in uni.ppgs:
@@ -65,17 +72,36 @@ def run_furb_scraper_task():
             crud.create_publication(db, item, ppg.id)
             count += 1
         
-        print(f"Finished FURB scraping. Saved {count} records.")
+        print(f"Finished {university_name} scraping. Saved {count} records.")
     except Exception as e:
         print(f"Error during scraping: {e}")
     finally:
         db.close()
 
-@app.post("/scrape/furb")
-def trigger_scrape_furb():
+@app.post("/scrape")
+def trigger_scrape_all():
+    results = {}
+    for key, scraper_class in SCRAPERS.items():
+        try:
+            scraper = scraper_class()
+            run_scraper_task(scraper)
+            results[key] = "success"
+        except Exception as e:
+            results[key] = f"failed: {str(e)}"
+    return {"message": "Scraping finished for all universities", "results": results}
+
+@app.post("/scrape/{university}")
+def trigger_scrape(university: str):
+    scraper_class = SCRAPERS.get(university.lower())
+    if not scraper_class:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Scraper '{university}' not found. Available: {list(SCRAPERS.keys())}"
+        )
     try:
-        run_furb_scraper_task()
-        return {"message": "Scraping finished successfully"}
+        scraper = scraper_class()
+        run_scraper_task(scraper)
+        return {"message": f"{university.upper()} scraping finished successfully"}
     except Exception as e:
         return {"message": f"Scraping failed: {str(e)}"}
 
