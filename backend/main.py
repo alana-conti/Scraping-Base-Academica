@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.orm import Session
-from .database import models, connection, crud
+from sqlalchemy.orm import Session, joinedload
+from .database import models, connection, crud, dtos
 from .scrapers.base import BaseScraper
 from .scrapers.furb import FurbScraper
 from .scrapers.unisc import UniscScraper
@@ -115,7 +115,22 @@ def read_publications(
     db: Session = Depends(get_db)
 ):
     result = crud.get_publications(db, skip=skip, limit=limit, type_filter=type, sort_by=sort_by, order=order)
-    return result
+    
+    # Map to DTO
+    publications_dto = []
+    for pub in result["data"]:
+        pub_dict = {c.name: getattr(pub, c.name) for c in pub.__table__.columns}
+        
+        # Add relationships info
+        ppg_name = pub.ppg.nome_programa if pub.ppg else "N/A"
+        uni_name = pub.ppg.universities[0].name if pub.ppg and pub.ppg.universities else "N/A"
+        
+        pub_dict["ppg"] = ppg_name
+        pub_dict["universidade"] = uni_name
+        
+        publications_dto.append(dtos.PublicationDTO(**pub_dict))
+    
+    return {"data": publications_dto, "total": result["total"]}
 
 @app.get("/stats")
 def read_stats(db: Session = Depends(get_db)):
@@ -123,13 +138,18 @@ def read_stats(db: Session = Depends(get_db)):
 
 @app.get("/export/csv")
 def export_csv(db: Session = Depends(get_db)):
-    # Query all data
-    pubs = db.query(models.Publication).all()
+    # Query all data with relationships
+    pubs = db.query(models.Publication).options(
+        joinedload(models.Publication.ppg).joinedload(models.PPG.universities)
+    ).all()
     
     # Convert to list of dicts
     data = []
     for p in pubs:
         data.append({
+            "ID": p.id,
+            "Universidade": p.ppg.universities[0].name if p.ppg and p.ppg.universities else "N/A",
+            "PPG": p.ppg.nome_programa if p.ppg else "N/A",
             "Tipo_documento": p.tipo_documento,
             "Autor": p.autor,
             "Título": p.titulo,
@@ -137,7 +157,6 @@ def export_csv(db: Session = Depends(get_db)):
             "Coorientador": p.coorientador,
             "Referência": p.referencia,
             "Assuntos": p.assuntos,
-            "Autores_Secundarios": p.autores_secundarios,
             "Link_PDF": p.link_pdf,
             "Fonte_URL": p.fonte_url,
             "Ano": p.ano,
@@ -154,10 +173,15 @@ def export_csv(db: Session = Depends(get_db)):
 
 @app.get("/export/excel")
 def export_excel(db: Session = Depends(get_db)):
-    pubs = db.query(models.Publication).all()
+    pubs = db.query(models.Publication).options(
+        joinedload(models.Publication.ppg).joinedload(models.PPG.universities)
+    ).all()
     data = []
     for p in pubs:
         data.append({
+            "ID": p.id,
+            "Universidade": p.ppg.universities[0].name if p.ppg and p.ppg.universities else "N/A",
+            "PPG": p.ppg.nome_programa if p.ppg else "N/A",
             "Tipo_documento": p.tipo_documento,
             "Autor": p.autor,
             "Título": p.titulo,
@@ -165,7 +189,6 @@ def export_excel(db: Session = Depends(get_db)):
             "Coorientador": p.coorientador,
             "Referência": p.referencia,
             "Assuntos": p.assuntos,
-            "Autores_Secundarios": p.autores_secundarios,
             "Link_PDF": p.link_pdf,
             "Fonte_URL": p.fonte_url,
             "Ano": p.ano,

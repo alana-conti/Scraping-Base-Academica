@@ -40,7 +40,9 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
     return db_pub
 
 def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: str = None, sort_by: str = 'id', order: str = 'asc'):
-    query = db.query(models.Publication).options(joinedload(models.Publication.ppg))
+    query = db.query(models.Publication).options(
+        joinedload(models.Publication.ppg).joinedload(models.PPG.universities)
+    )
     
     if type_filter and type_filter != 'all':
         query = query.filter(models.Publication.tipo_documento == type_filter)

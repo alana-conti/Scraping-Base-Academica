@@ -149,17 +149,23 @@ class FurbScraper(BaseScraper):
                 break
 
         return links_encontrados
-
     def extrair_detalhes_da_pagina(self, driver, url_detalhe, tipo_documento):
         try:
             driver.get(url_detalhe)
             wait = WebDriverWait(driver, 10)
             wait.until(EC.presence_of_element_located((By.CLASS_NAME, 'info_obra')))
             soup = BeautifulSoup(driver.page_source, 'html.parser')
+            
+            # Normalização do tipo
+            normalized_tipo = tipo_documento
+            if "Disserta" in tipo_documento:
+                normalized_tipo = "Dissertação"
+            elif "Tese" in tipo_documento:
+                normalized_tipo = "Tese"
 
             # Mapeamento exato para o modelo
             dados_obra = {
-                'tipo_documento': tipo_documento,
+                'tipo_documento': normalized_tipo,
                 'autor': None,
                 'titulo': None,
                 'orientador': None,

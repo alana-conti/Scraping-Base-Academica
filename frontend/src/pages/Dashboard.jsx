@@ -88,12 +88,10 @@ const Dashboard = () => {
     };
 
     const columns = [
-        { header: 'ID', accessor: 'id', className: 'w-16 whitespace-nowrap' },
-        { header: 'Universidade', render: (row) => 'FURB', className: 'w-24 whitespace-nowrap' },
+        { header: 'Universidade', accessor: 'universidade', className: 'w-24 whitespace-nowrap' },
         {
             header: 'PPG',
             accessor: 'ppg',
-            render: (row) => row.ppg ? row.ppg.nome_programa : 'N/A',
             className: 'min-w-[200px] whitespace-normal text-xs'
         },
         { header: 'Título', accessor: 'titulo', className: 'min-w-[300px] whitespace-normal' },

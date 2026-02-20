@@ -226,7 +226,16 @@ class UniscScraper(BaseScraper):
 
             # --- All other text fields (titulo, resumo_llm, tipo_documento) ---
             else:
-                dados[field] = value_td.get_text(strip=True)
+                if field == "tipo_documento":
+                    val = value_td.get_text(strip=True)
+                    if "Disserta" in val or "Mestrado" in val:
+                        dados[field] = "Dissertação"
+                    elif "Tese" in val or "Doutorado" in val:
+                        dados[field] = "Tese"
+                    else:
+                        dados[field] = val
+                else:
+                    dados[field] = value_td.get_text(strip=True)
 
         # --- PDF link ---
         pdf_panel = soup.select_one('div.panel a[href*="bitstream"]')
