@@ -8,6 +8,7 @@ print(f"Connecting to: {DB_PATH}")
 conn = sqlite3.connect(DB_PATH)
 cursor = conn.cursor()
 
+# Script kept with examples in case we need to add more columns to the database in the future
 columns_to_add = {
     "referencia": "TEXT",
     "coorientador": "TEXT DEFAULT 'N/A'",

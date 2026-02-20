@@ -1,7 +1,43 @@
 from sqlalchemy.orm import Session, joinedload
 from . import models
 
-# ... (lines 4-41 unchanged)
+def get_or_create_university(db: Session, name: str, region: str = None):
+    uni = db.query(models.University).filter(models.University.name == name).first()
+    if not uni:
+        uni = models.University(name=name, region=region)
+        db.add(uni)
+        db.commit()
+        db.refresh(uni)
+    return uni
+
+def get_or_create_ppg(db: Session, name: str):
+    ppg = db.query(models.PPG).filter(models.PPG.nome_programa == name).first()
+    if not ppg:
+        ppg = models.PPG(nome_programa=name)
+        db.add(ppg)
+        db.commit()
+        db.refresh(ppg)
+    return ppg
+
+def create_publication(db: Session, publication_data: dict, ppg_id: int):
+    # Check if exists by source_url to avoid duplicates
+    existing = db.query(models.Publication).filter(models.Publication.fonte_url == publication_data['fonte_url']).first()
+    if existing:
+        # Update existing fields (specifically those that might be new/changed)
+        existing.referencia = publication_data.get('referencia')
+        existing.coorientador = publication_data.get('coorientador')
+        if publication_data.get('ano'):
+            existing.ano = publication_data.get('ano')
+        # Update other fields if needed, or just commit
+        db.commit()
+        db.refresh(existing)
+        return existing
+    
+    db_pub = models.Publication(**publication_data, ppg_id=ppg_id)
+    db.add(db_pub)
+    db.commit()
+    db.refresh(db_pub)
+    return db_pub
 
 def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: str = None, sort_by: str = 'id', order: str = 'asc'):
     query = db.query(models.Publication).options(joinedload(models.Publication.ppg))
