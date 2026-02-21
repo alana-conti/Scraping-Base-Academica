@@ -5,6 +5,7 @@ from .database import models, connection, crud, dtos
 from .scrapers.base import BaseScraper
 from .scrapers.furb import FurbScraper
 from .scrapers.unisc import UniscScraper
+from .scrapers.utfpr import UtfprScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -27,6 +28,7 @@ app.add_middleware(
 SCRAPERS: dict[str, type[BaseScraper]] = {
     "furb": FurbScraper,
     "unisc": UniscScraper,
+    "utfpr": UtfprScraper,
 }
 
 # Initialize DB

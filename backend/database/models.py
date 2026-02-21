@@ -27,7 +27,7 @@ class PPG(Base):
     __tablename__ = 'ppgs'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    nome_programa = Column(String, unique=True, nullable=False)
+    nome_programa = Column(String, nullable=False)
     
     # Relacionamento N:N com University
     universities = relationship("University", secondary=university_ppg, back_populates="ppgs")

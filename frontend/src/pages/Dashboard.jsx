@@ -88,6 +88,7 @@ const Dashboard = () => {
     };
 
     const columns = [
+        { header: 'ID', accessor: 'id', className: 'w-16 whitespace-nowrap' },
         { header: 'Universidade', accessor: 'universidade', className: 'w-24 whitespace-nowrap' },
         {
             header: 'PPG',
