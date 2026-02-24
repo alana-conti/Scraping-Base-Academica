@@ -6,6 +6,7 @@ from .scrapers.base import BaseScraper
 from .scrapers.furb import FurbScraper
 from .scrapers.unisc import UniscScraper
 from .scrapers.utfpr import UtfprScraper
+from .scrapers.uft import UftScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -29,6 +30,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     "furb": FurbScraper,
     "unisc": UniscScraper,
     "utfpr": UtfprScraper,
+    "uft": UftScraper,
 }
 
 # Initialize DB

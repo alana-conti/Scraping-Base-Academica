@@ -17,7 +17,11 @@ class UtfprScraper(BaseScraper):
         self.university_name = "UTFPR"
         self.ppg_name = "PB - Programa de Pós-Graduação em Desenvolvimento Regional"
         self.base_url = "https://repositorio.utfpr.edu.br"
-        self.collection_url = "https://repositorio.utfpr.edu.br/jspui/handle/1/2125"
+        # Map collection handles to their document types
+        self.collection_map = {
+            "https://repositorio.utfpr.edu.br/jspui/handle/1/2125": "Dissertação",
+            "https://repositorio.utfpr.edu.br/jspui/handle/1/4325": "Tese"
+        }
         self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
         if not os.path.exists(self.download_dir):
             os.makedirs(self.download_dir)
@@ -67,12 +71,11 @@ class UtfprScraper(BaseScraper):
     #  Link discovery                                                     #
     # ------------------------------------------------------------------ #
 
-    def _get_item_links(self, collection_url: Optional[str] = None) -> List[str]:
+    def _get_item_links(self, collection_url: str) -> List[str]:
         """
         Crawl the UTFPR DSpace collection listing pages and return a list of
         absolute URLs for individual publication pages.
         """
-        collection_url = collection_url or self.collection_url
         links: List[str] = []
         offset = 0
         page_size = 20
@@ -124,7 +127,7 @@ class UtfprScraper(BaseScraper):
     #  Detail extraction                                                  #
     # ------------------------------------------------------------------ #
 
-    def _extract_details(self, url: str) -> Optional[Dict[str, Any]]:
+    def _extract_details(self, url: str, doc_type: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
         Fetch a single publication page and extract all relevant metadata.
         """
@@ -151,7 +154,7 @@ class UtfprScraper(BaseScraper):
         }
 
         dados: Dict[str, Any] = {
-            "tipo_documento": None,
+            "tipo_documento": doc_type,
             "autor": None,
             "titulo": None,
             "orientador": None,
@@ -221,13 +224,15 @@ class UtfprScraper(BaseScraper):
 
             else:
                 if field == "tipo_documento":
-                    val = value_td.get_text(strip=True)
-                    if "Disserta" in val or "Mestrado" in val:
-                        dados[field] = "Dissertação"
-                    elif "Tese" in val or "Doutorado" in val:
-                        dados[field] = "Tese"
-                    else:
-                        dados[field] = val
+                    # Only set if not already provided by collection mapping
+                    if not dados["tipo_documento"]:
+                        val = value_td.get_text(strip=True)
+                        if "Disserta" in val or "Mestrado" in val:
+                            dados[field] = "Dissertação"
+                        elif "Tese" in val or "Doutorado" in val:
+                            dados[field] = "Tese"
+                        else:
+                            dados[field] = val
                 else:
                     dados[field] = value_td.get_text(strip=True)
 
@@ -267,8 +272,15 @@ class UtfprScraper(BaseScraper):
         print(f"  UTFPR Scraper — Iniciando")
         print(f"{'='*60}\n")
 
-        item_links = self._get_item_links()
-        unique_links = list(set(item_links))
+        link_to_type = {}
+        for coll_url, doc_type in self.collection_map.items():
+            links = self._get_item_links(coll_url)
+            for link in links:
+                # If a link appears in multiple collections, we keep the first classification
+                if link not in link_to_type:
+                    link_to_type[link] = doc_type
+            
+        unique_links = list(link_to_type.keys())
         existing_urls = existing_urls or set()
 
         new_links = [l for l in unique_links if l not in existing_urls]
@@ -285,7 +297,8 @@ class UtfprScraper(BaseScraper):
 
         results: List[Dict[str, Any]] = []
         for link in tqdm(new_links, desc="Extraindo publicações"):
-            dados = self._extract_details(link)
+            doc_type = link_to_type.get(link)
+            dados = self._extract_details(link, doc_type=doc_type)
             if dados:
                 results.append(dados)
 
