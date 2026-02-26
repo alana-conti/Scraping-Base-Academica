@@ -394,6 +394,7 @@ class FurbScraper(BaseScraper):
             'DS': 'Dissertação',
             'TE': 'Tese'
         }
+        EXCLUDED_URLS = ["https://bu.furb.br/consulta/portalConsulta/recuperaMfnCompleto.php?menu=avancada&CdMFN=314385"]
 
         driver = self._setup_driver()
         dados_finais = []
@@ -416,7 +417,7 @@ class FurbScraper(BaseScraper):
             if hasattr(self, 'force_update') and self.force_update:
                 new_links = unique_links
             else:
-                new_links = [l for l in unique_links if l[0] not in existing_urls]
+                new_links = [l for l in unique_links if l[0] not in existing_urls and l[0] not in EXCLUDED_URLS]
                 
         finally:
             # Close the initial driver used for searching
