@@ -4,13 +4,7 @@ from datetime import datetime
 
 Base = declarative_base()
 
-# Tabela de associação N:N entre University e PPG
-university_ppg = Table(
-    'university_ppg',
-    Base.metadata,
-    Column('university_id', Integer, ForeignKey('universities.id'), primary_key=True),
-    Column('ppg_id', Integer, ForeignKey('ppgs.id'), primary_key=True)
-)
+# Removed association table as relationship is now 1:N (University -> PPG)
 
 class University(Base):
     __tablename__ = 'universities'
@@ -20,8 +14,8 @@ class University(Base):
     acronym = Column(String, nullable=True)
     region = Column(String, nullable=True)
     
-    # Relacionamento N:N com PPG
-    ppgs = relationship("PPG", secondary=university_ppg, back_populates="universities")
+    # Relacionamento 1:N com PPG
+    ppgs = relationship("PPG", back_populates="university")
 
 class PPG(Base):
     __tablename__ = 'ppgs'
@@ -29,8 +23,10 @@ class PPG(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     nome_programa = Column(String, nullable=False)
     
-    # Relacionamento N:N com University
-    universities = relationship("University", secondary=university_ppg, back_populates="ppgs")
+    university_id = Column(Integer, ForeignKey('universities.id'), nullable=False)
+    
+    # Relacionamento N:1 com University
+    university = relationship("University", back_populates="ppgs")
     
     # Relacionamento 1:N com Publication (uma publicação pertence a um PPG)
     publications = relationship("Publication", back_populates="ppg")
@@ -49,6 +45,7 @@ class Publication(Base):
     assuntos = Column(String, nullable=True) # Assuntos
     autores_secundarios = Column(String, nullable=True) # Autores_Secundarios
     link_pdf = Column(String, nullable=True) # Link_PDF
+    palavras_chave = Column(String, nullable=True) # Palavras-chave
     fonte_url = Column(String, unique=True, nullable=False) # Fonte_URL
     ano = Column(Integer, nullable=True) # Ano
     caminho_local = Column(String, nullable=True) # Caminho_Local

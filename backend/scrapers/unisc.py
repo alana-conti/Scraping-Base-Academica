@@ -15,7 +15,7 @@ class UniscScraper(BaseScraper):
     def __init__(self):
         super().__init__()
         self.university_name = "UNISC"
-        self.ppg_name = "Programa de Pós-Graduação em Desenvolvimento Regional"
+        self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Regional"
         self.base_url = "https://repositorio.unisc.br/jspui/handle/11624/"
         self.collection_url = "https://repositorio.unisc.br/jspui/handle/11624/145"
         self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
@@ -163,6 +163,7 @@ class UniscScraper(BaseScraper):
             "assuntos": None,
             "autores_secundarios": "",
             "link_pdf": None,
+            "palavras_chave": None,
             "fonte_url": url,
             "ano": None,
             "caminho_local": None,
@@ -222,7 +223,9 @@ class UniscScraper(BaseScraper):
                 if not subjects:
                     # Fallback: split the full text
                     subjects = [s.strip() for s in value_td.get_text(separator="|").split("|") if s.strip()]
-                dados["assuntos"] = ", ".join(subjects)
+                res_text = ", ".join(subjects)
+                dados["assuntos"] = res_text
+                dados["palavras_chave"] = res_text
 
             # --- All other text fields (titulo, resumo_llm, tipo_documento) ---
             else:

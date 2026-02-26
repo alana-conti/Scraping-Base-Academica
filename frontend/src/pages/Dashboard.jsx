@@ -118,11 +118,16 @@ const Dashboard = () => {
         },
         { header: 'Orientador', accessor: 'orientador', className: 'min-w-[150px] whitespace-normal' },
         { header: 'Coorientador', accessor: 'coorientador', render: (row) => row.coorientador || 'N/A', className: 'min-w-[150px] whitespace-normal' },
-        { header: 'Assuntos', accessor: 'assuntos', className: 'min-w-[200px] whitespace-normal text-xs' },
         {
-            header: 'Resumo IA',
-            render: (row) => row.resumo_llm ? <span title={row.resumo_llm}>{row.resumo_llm.substring(0, 100)}...</span> : 'N/A',
-            className: 'min-w-[250px] whitespace-normal text-xs'
+            header: 'Resumo',
+            render: (row) => row.resumo_llm ? <div className="text-xs max-h-24 overflow-y-auto" title={row.resumo_llm}>{row.resumo_llm}</div> : 'N/A',
+            className: 'min-w-[250px] whitespace-normal'
+        },
+        {
+            header: 'Palavras-chave',
+            accessor: 'palavras_chave',
+            render: (row) => row.palavras_chave ? <div className="text-xs italic text-indigo-700" title={row.palavras_chave}>{row.palavras_chave}</div> : 'N/A',
+            className: 'min-w-[200px] whitespace-normal'
         },
 
         // New Independent Columns

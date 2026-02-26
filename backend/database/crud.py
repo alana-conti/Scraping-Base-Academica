@@ -10,10 +10,13 @@ def get_or_create_university(db: Session, name: str, region: str = None):
         db.refresh(uni)
     return uni
 
-def get_or_create_ppg(db: Session, name: str):
-    ppg = db.query(models.PPG).filter(models.PPG.nome_programa == name).first()
+def get_or_create_ppg(db: Session, name: str, university_id: int):
+    ppg = db.query(models.PPG).filter(
+        models.PPG.nome_programa == name,
+        models.PPG.university_id == university_id
+    ).first()
     if not ppg:
-        ppg = models.PPG(nome_programa=name)
+        ppg = models.PPG(nome_programa=name, university_id=university_id)
         db.add(ppg)
         db.commit()
         db.refresh(ppg)
@@ -24,11 +27,17 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
     existing = db.query(models.Publication).filter(models.Publication.fonte_url == publication_data['fonte_url']).first()
     if existing:
         # Update existing fields (specifically those that might be new/changed)
-        existing.referencia = publication_data.get('referencia')
-        existing.coorientador = publication_data.get('coorientador')
+        existing.titulo = publication_data.get('titulo', existing.titulo)
+        existing.link_pdf = publication_data.get('link_pdf', existing.link_pdf)
+        existing.resumo_llm = publication_data.get('resumo_llm', existing.resumo_llm)
+        existing.palavras_chave = publication_data.get('palavras_chave', existing.palavras_chave)
+        existing.referencia = publication_data.get('referencia', existing.referencia)
+        existing.coorientador = publication_data.get('coorientador', existing.coorientador)
+        existing.orientador = publication_data.get('orientador', existing.orientador)
+        
         if publication_data.get('ano'):
             existing.ano = publication_data.get('ano')
-        # Update other fields if needed, or just commit
+            
         db.commit()
         db.refresh(existing)
         return existing
@@ -41,7 +50,7 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
 
 def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: str = None, sort_by: str = 'id', order: str = 'asc'):
     query = db.query(models.Publication).options(
-        joinedload(models.Publication.ppg).joinedload(models.PPG.universities)
+        joinedload(models.Publication.ppg).joinedload(models.PPG.university)
     )
     
     if type_filter and type_filter != 'all':

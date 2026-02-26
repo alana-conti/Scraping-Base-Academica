@@ -15,7 +15,7 @@ class UtfprScraper(BaseScraper):
     def __init__(self):
         super().__init__()
         self.university_name = "UTFPR"
-        self.ppg_name = "PB - Programa de Pós-Graduação em Desenvolvimento Regional"
+        self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Regional"
         self.base_url = "https://repositorio.utfpr.edu.br"
         # Map collection handles to their document types
         self.collection_map = {
@@ -162,6 +162,7 @@ class UtfprScraper(BaseScraper):
             "assuntos": None,
             "autores_secundarios": "",
             "link_pdf": None,
+            "palavras_chave": None,
             "fonte_url": url,
             "ano": None,
             "caminho_local": None,
@@ -218,9 +219,12 @@ class UtfprScraper(BaseScraper):
                     mid = len(lines) // 2
                     # If there's only 1 subject, mid will be 0, so we use max(1, mid)
                     pt_subjects = lines[:mid] if mid > 0 else lines
-                    dados["assuntos"] = ", ".join(pt_subjects)
+                    res_text = ", ".join(pt_subjects)
+                    dados["assuntos"] = res_text
+                    dados["palavras_chave"] = res_text
                 else:
                     dados["assuntos"] = ""
+                    dados["palavras_chave"] = ""
 
             else:
                 if field == "tipo_documento":

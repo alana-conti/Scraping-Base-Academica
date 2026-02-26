@@ -15,7 +15,7 @@ class UftScraper(BaseScraper):
     def __init__(self):
         super().__init__()
         self.university_name = "UFT"
-        self.ppg_name = "Programa de Pós-Graduação em Desenvolvimento Regional"
+        self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Regional"
         self.base_url = "https://repositorio.uft.edu.br"
         # The user provided two URLs for UFT: Teses and Dissertações
         self.collection_urls = [
@@ -172,6 +172,7 @@ class UftScraper(BaseScraper):
             "assuntos": None,
             "autores_secundarios": "",
             "link_pdf": None,
+            "palavras_chave": None,
             "fonte_url": url,
             "ano": None,
             "caminho_local": None,
@@ -210,10 +211,30 @@ class UftScraper(BaseScraper):
                 if year_match:
                     dados["ano"] = int(year_match.group(0))
             elif field == "assuntos":
-                if dados["assuntos"]:
-                    dados["assuntos"] += f", {value}"
-                else:
-                    dados["assuntos"] = value
+                # Splitting by semicolon as it's common in UFT DSpace 
+                partes = [p.strip() for p in value.split(';') if p.strip()]
+                
+                if partes:
+                    # Keep only the first half (usually PT keywords, avoiding EN repeat)
+                    mid = len(partes) // 2
+                    pt_subjects = partes[:mid] if mid > 0 else partes
+                    texto_final = ", ".join(pt_subjects)
+                    
+                    if dados["assuntos"]:
+                        dados["assuntos"] += f", {texto_final}"
+                        dados["palavras_chave"] += f", {texto_final}"
+                    else:
+                        dados["assuntos"] = texto_final
+                        dados["palavras_chave"] = texto_final
+                elif value:
+                    # Fallback for single value
+                    if dados["assuntos"]:
+                        dados["assuntos"] += f", {value}"
+                        dados["palavras_chave"] += f", {value}"
+                    else:
+                        dados["assuntos"] = value
+                        dados["palavras_chave"] = value
+
             elif field == "tipo_documento":
                 # Only use metadata if forced_type is not provided
                 if not forced_type:
@@ -229,6 +250,8 @@ class UftScraper(BaseScraper):
                 # Prefer Portuguese summary if available, else English
                 if not dados["resumo_llm"]:
                     dados["resumo_llm"] = value
+            elif field == "titulo":
+                dados["titulo"] = value
             else:
                 dados[field] = value
 

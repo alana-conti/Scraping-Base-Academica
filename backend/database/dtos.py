@@ -15,6 +15,7 @@ class PublicationDTO(BaseModel):
     assuntos: Optional[str] = None
     autores_secundarios: Optional[str] = None
     link_pdf: Optional[str] = None
+    palavras_chave: Optional[str] = None
     fonte_url: str
     ano: Optional[int] = None
     caminho_local: Optional[str] = None

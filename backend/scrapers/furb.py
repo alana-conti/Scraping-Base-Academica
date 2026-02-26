@@ -1,23 +1,10 @@
 import time
+import os
 import math
 import concurrent.futures
-import pandas as pd
-from bs4 import BeautifulSoup
-from tqdm import tqdm
-from urllib.parse import urlencode
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import NoSuchElementException, TimeoutException
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
-from .base import BaseScraper
-
-import time
-import os
 import requests
-import google.generativeai as genai
+import re
+import pdfplumber
 from bs4 import BeautifulSoup
 from tqdm import tqdm
 from urllib.parse import urlencode
@@ -34,19 +21,11 @@ class FurbScraper(BaseScraper):
     def __init__(self):
         super().__init__()
         self.university_name = "FURB"
-        self.ppg_name = "Programa de Pós Graduação em Desenvolvimento Regional"
+        self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Regional"
         self.base_url = "https://bu.furb.br/consulta/portalConsulta/"
         self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
         if not os.path.exists(self.download_dir):
             os.makedirs(self.download_dir)
-            
-        # Configure Gemini API
-        api_key = os.getenv("GEMINI_API_KEY")
-        if api_key:
-            genai.configure(api_key=api_key)
-            self.model = genai.GenerativeModel('gemini-pro')
-        else:
-            self.model = None
 
     def _setup_driver(self):
         chrome_options = webdriver.ChromeOptions()
@@ -58,47 +37,85 @@ class FurbScraper(BaseScraper):
     
     def download_pdf(self, url, title):
         if not url: return None
-        try:
-            filename = f"{self.clean_filename(title)}.pdf"
-            filepath = os.path.join(self.download_dir, filename)
-            
-            if os.path.exists(filepath):
-                return filepath
+        max_retries = 5
+        for attempt in range(max_retries):
+            try:
+                filename = f"{self.clean_filename(title)}.pdf"
+                filepath = os.path.join(self.download_dir, filename)
                 
-            response = requests.get(url, stream=True, verify=False) # SSL verify false for some internal academic sites
-            if response.status_code == 200:
-                with open(filepath, 'wb') as f:
-                    f.write(response.content)
-                return filepath
-            return None
-        except Exception as e:
-            print(f"Error downloading PDF {url}: {e}")
-            return None
+                if os.path.exists(filepath):
+                    return filepath
+                    
+                # Aumentado o timeout para 180 segundos para garantir a coleta
+                response = requests.get(url, stream=True, verify=False, timeout=180)
+                if response.status_code == 200:
+                    with open(filepath, 'wb') as f:
+                        f.write(response.content)
+                    return filepath
+                else:
+                    print(f"Tentativa {attempt+1} falhou para {url}: Status {response.status_code}")
+            except Exception as e:
+                print(f"Erro na tentativa {attempt+1} ao baixar PDF {url}: {e}")
+            
+            if attempt < max_retries - 1:
+                # Aumentado o tempo de espera entre tentativas para 5 segundos
+                time.sleep(5) 
+        return None
 
     def clean_filename(self, filename):
         return "".join([c for c in filename if c.isalpha() or c.isdigit() or c==' ']).rstrip().replace(" ", "_")
 
-    def generate_summary(self, pdf_path):
-        if not self.model or not pdf_path: return "LLM Summary Unavailable (No Key or PDF)"
-        
-        # Here we would use a library to read PDF text, then send to Gemini
-        # For now, we'll placeholder this or implement basic PDF text extraction if 'pdfplumber' is installed
+    def extract_from_pdf(self, pdf_path):
+        """
+        Extrai Resumo e Palavras-Chave do PDF (páginas 4-15).
+        Delimitadores: "RESUMO" -> "Palavras-Chave" -> "."
+        """
+        if not pdf_path or not os.path.exists(pdf_path):
+            return None, None
+            
         try:
-            import pdfplumber
             text = ""
             with pdfplumber.open(pdf_path) as pdf:
-                # Extract first 5 pages max to save tokens/time
-                for page in pdf.pages[:5]:
-                    text += page.extract_text() or ""
+                # Limit to pages 4-15 (0-indexed: 3 to 14)
+                start_page = 3
+                end_page = min(len(pdf.pages), 15)
+                for i in range(start_page, end_page):
+                    text += pdf.pages[i].extract_text() or ""
             
-            if not text: return "Could not extract text from PDF."
+            if not text:
+                return None, None
 
-            prompt = f"Please summarize the following academic paper abstract and main findings in Portuguese: {text[:10000]}"
-            response = self.model.generate_content(prompt)
-            return response.text
+            resumo = None
+            palavras_chave = None
+
+            # Regex for RESUMO and Palavras-Chave
+            # Using re.IGNORECASE to handle variations and re.DOTALL for multi-line extraction
+            # Boundary 1: RESUMO (start) to Palavras-Chave (end)
+            resumo_match = re.search(r"RESUMO\s*(.*?)\s*Palavras[- ]Chave", text, re.IGNORECASE | re.DOTALL)
+            if resumo_match:
+                resumo = resumo_match.group(1).strip()
+                
+                # Regra de Limpeza: Se o resumo extraído ainda contém lixo do início do PDF
+                # ou se o usuário detectou o padrão de pontos no início do dado extraído.
+                # Nota: A regex acima já tenta pegar *após* a palavra RESUMO, 
+                # mas se houver múltiplos "RESUMO" ou o texto for ruidoso, limpamos manualmente.
+                if resumo.startswith('....') or 'RESUMO' in resumo.upper():
+                    # Pega apenas o que vem após a última ocorrência da palavra RESUMO (caso ela tenha vindo no grupo)
+                    if 'RESUMO' in resumo.upper():
+                        resumo = re.split(r'RESUMO', resumo, flags=re.IGNORECASE)[-1].strip()
+                    # Remove pontos iniciais se sobrarem
+                    resumo = re.sub(r'^[\.\s]+', '', resumo)
+            
+            # Boundary 2: Palavras-Chave (start) to the first "."
+            kw_match = re.search(r"Palavras[- ]Chave[:s]*\s*([^.]*)", text, re.IGNORECASE | re.DOTALL)
+            if kw_match:
+                palavras_chave = kw_match.group(1).strip()
+
+            return resumo, palavras_chave
+
         except Exception as e:
-            print(f"Error generating summary: {e}")
-            return f"Error gathering summary: {str(e)}"
+            print(f"Erro ao extrair dados do PDF {pdf_path}: {e}")
+            return None, None
 
     def buscar_links_por_tipo(self, driver, termo_busca, tipo_material_codigo, tipo_material_nome):
         print(f"\n--- Iniciando busca por: {tipo_material_nome} ---")
@@ -152,8 +169,22 @@ class FurbScraper(BaseScraper):
     def extrair_detalhes_da_pagina(self, driver, url_detalhe, tipo_documento):
         try:
             driver.get(url_detalhe)
-            wait = WebDriverWait(driver, 10)
+            wait = WebDriverWait(driver, 20) # Aumentado para lidar com lentidão
+            
+            # Aguarda os metadados básicos
             wait.until(EC.presence_of_element_located((By.CLASS_NAME, 'info_obra')))
+            
+            # Aguarda especificamente a tabela de exemplares (onde fica o PDF)
+            # Como nem todos possuem PDF, usamos um try-except curto para não travar o processo
+            try:
+                wait_pdf = WebDriverWait(driver, 5)
+                wait_pdf.until(EC.presence_of_element_located((By.CLASS_NAME, 'exemplar')))
+            except:
+                pass # Se não carregar em 5s, prosseguimos (pode não ter PDF)
+
+            # Pequena pausa extra para garantir carregamento de scripts AJAX
+            time.sleep(2)
+            
             soup = BeautifulSoup(driver.page_source, 'html.parser')
             
             # Normalização do tipo
@@ -173,10 +204,11 @@ class FurbScraper(BaseScraper):
                 'assuntos': [],
                 'autores_secundarios': [],
                 'link_pdf': None,
+                'palavras_chave': None,
                 'fonte_url': url_detalhe,
                 'ano': None,
                 'caminho_local': None,
-                'resumo_llm': None,
+                'resumo_llm': None, # We'll store the extracted abstract here to maintain DB compatibility
                 'referencia': None
             }
 
@@ -190,7 +222,6 @@ class FurbScraper(BaseScraper):
 
                     if header == 'Autor': 
                         # Clean Author Name: Remove numbers/symbols, reorder: "lastname, firstname" -> "firstname lastname"
-                        import re
                         raw_author = re.sub(r'[0-9\-\.]', '', value).strip() # Remove numbers, dashes, dots
                         if ',' in raw_author:
                             parts = raw_author.split(',')
@@ -204,20 +235,22 @@ class FurbScraper(BaseScraper):
                             dados_obra['autor'] = raw_author
 
                     elif header == 'Título': 
-                        # Clean Title: Remove [recurso eletrônico] and everything after /
-                        import re
-                        clean_title = value.replace('[recurso eletrônico]', '').strip()
-                        # Normalize colon spacing: "Word : Description" -> "Word: Description"
-                        clean_title = re.sub(r'\s*:\s*', ': ', clean_title)
+                        # Clean Title: Remove [recurso eletrônico]
+                        raw_title = value.replace('[recurso eletrônico]', '').strip()
                         
+                        # Normalize colon spacing: "Word : Description" -> "Word: Description"
+                        clean_title = re.sub(r'\s*:\s*', ': ', raw_title)
+                        
+                        # Apply '/' removal ONLY to the last occurrence if it exists
+                        # This avoids cutting off valid parts of titles that use '/' in their names
                         if '/' in clean_title:
-                            clean_title = clean_title.split('/')[0]
-                        dados_obra['titulo'] = clean_title.strip()
+                            clean_title = clean_title.rsplit('/', 1)[0].strip()
+                        
+                        dados_obra['titulo'] = clean_title
                         
                         # Fallback for Year: Look for any 4-digit pattern after the slash '/'
                         if not dados_obra.get('ano'):
                              try:
-                                 import re
                                  # Regex explanation:
                                  # \/        : Match literal slash
                                  # .*?       : Match any character (non-greedy)
@@ -231,7 +264,6 @@ class FurbScraper(BaseScraper):
 
 
                     elif header == 'Imprenta':
-                         import re
                          match = re.search(r'\d{4}', value)
                          if match:
                              dados_obra['ano'] = int(match.group(0))
@@ -258,7 +290,6 @@ class FurbScraper(BaseScraper):
             
             # --- Extract Referência via Selenium Interaction ---
             try:
-                import time
                 wait = WebDriverWait(driver, 3) # Wait up to 3 seconds for modal
                 
                 # Check for "Referência" link (generic text search)
@@ -325,10 +356,12 @@ class FurbScraper(BaseScraper):
                 local_path = self.download_pdf(dados_obra['link_pdf'], dados_obra['titulo'])
                 dados_obra['caminho_local'] = local_path
                 
-                # Generate Summary (if key exists)
-                if local_path and self.model:
-                     print("Gerando resumo com LLM...")
-                     dados_obra['resumo_llm'] = self.generate_summary(local_path)
+                # Extrair Resumo e Palavras-Chave do PDF
+                if local_path:
+                    print(f"Extraindo Resumo e Palavras-Chave do PDF: {dados_obra['titulo']}")
+                    resumo, kws = self.extract_from_pdf(local_path)
+                    dados_obra['resumo_llm'] = resumo
+                    dados_obra['palavras_chave'] = kws
 
             return dados_obra
         except Exception as e:
@@ -354,7 +387,8 @@ class FurbScraper(BaseScraper):
             driver.quit()
         return results
 
-    def run(self, existing_urls=None):
+    def run(self, existing_urls=None, force_update=False):
+        self.force_update = force_update
         TERMO_DE_BUSCA = 'desenvolvimento regional'
         TIPOS_A_BUSCAR = {
             'DS': 'Dissertação',
@@ -378,14 +412,17 @@ class FurbScraper(BaseScraper):
             unique_links = list(set(links_com_tipo))
             
     
-            # Filter out existing URLs
-            new_links = [l for l in unique_links if l[0] not in existing_urls]
+            # Filter out existing URLs unless force_update is True
+            if hasattr(self, 'force_update') and self.force_update:
+                new_links = unique_links
+            else:
+                new_links = [l for l in unique_links if l[0] not in existing_urls]
                 
         finally:
             # Close the initial driver used for searching
             driver.quit()
 
-        print(f"\nTotal encontrado: {len(unique_links)}. Já existentes: {len(unique_links) - len(new_links)}. Novos para processar: {len(new_links)}")
+        print(f"\nTotal encontrado: {len(unique_links)}. Novos/Forçados para processar: {len(new_links)}")
         
         if not new_links:
             print("Nenhum item novo para coletar.")

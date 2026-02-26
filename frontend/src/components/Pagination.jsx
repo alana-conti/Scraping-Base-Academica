@@ -6,6 +6,14 @@ const Pagination = ({ currentPage, totalCount, pageSize, onPageChange }) => {
 
     if (totalPages <= 1) return null;
 
+    const handleFirst = () => {
+        onPageChange(1);
+    };
+
+    const handleLast = () => {
+        onPageChange(totalPages);
+    };
+
     const handlePrevious = () => {
         if (currentPage > 1) {
             onPageChange(currentPage - 1);
@@ -34,11 +42,17 @@ const Pagination = ({ currentPage, totalCount, pageSize, onPageChange }) => {
                     <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
                         <Button
                             variant="secondary"
+                            onClick={handleFirst}
+                            disabled={currentPage === 1}
+                        >
+                            &lt;&lt;
+                        </Button>
+                        <Button
+                            variant="secondary"
                             onClick={handlePrevious}
                             disabled={currentPage === 1}
-                            className="mr-2"
                         >
-                            Anterior
+                            &lt;
                         </Button>
                         <span className="inline-flex items-center px-4 py-2 text-sm font-semibold text-gray-700 ring-1 ring-inset ring-gray-300 focus:outline-offset-0">
                             Página {currentPage} de {totalPages}
@@ -47,28 +61,48 @@ const Pagination = ({ currentPage, totalCount, pageSize, onPageChange }) => {
                             variant="secondary"
                             onClick={handleNext}
                             disabled={currentPage === totalPages}
-                            className="ml-2"
                         >
-                            Próxima
+                            &gt;
+                        </Button>
+                        <Button
+                            variant="secondary"
+                            onClick={handleLast}
+                            disabled={currentPage === totalPages}
+                        >
+                            &gt;&gt;
                         </Button>
                     </nav>
                 </div>
             </div>
             {/* Mobile View */}
-            <div className="flex flex-1 justify-between sm:hidden">
+            <div className="flex flex-1 justify-between sm:hidden gap-2">
+                <Button
+                    variant="secondary"
+                    onClick={handleFirst}
+                    disabled={currentPage === 1}
+                >
+                    &lt;&lt;
+                </Button>
                 <Button
                     variant="secondary"
                     onClick={handlePrevious}
                     disabled={currentPage === 1}
                 >
-                    Anterior
+                    &lt;
                 </Button>
                 <Button
                     variant="secondary"
                     onClick={handleNext}
                     disabled={currentPage === totalPages}
                 >
-                    Próxima
+                    &gt;
+                </Button>
+                <Button
+                    variant="secondary"
+                    onClick={handleLast}
+                    disabled={currentPage === totalPages}
+                >
+                    &gt;&gt;
                 </Button>
             </div>
         </div>
