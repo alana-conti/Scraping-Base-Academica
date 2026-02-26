@@ -29,7 +29,7 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
         # Update existing fields (specifically those that might be new/changed)
         existing.titulo = publication_data.get('titulo', existing.titulo)
         existing.link_pdf = publication_data.get('link_pdf', existing.link_pdf)
-        existing.resumo_llm = publication_data.get('resumo_llm', existing.resumo_llm)
+        existing.resumo = publication_data.get('resumo', existing.resumo)
         existing.palavras_chave = publication_data.get('palavras_chave', existing.palavras_chave)
         existing.referencia = publication_data.get('referencia', existing.referencia)
         existing.coorientador = publication_data.get('coorientador', existing.coorientador)

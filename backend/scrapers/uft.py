@@ -154,8 +154,8 @@ class UftScraper(BaseScraper):
             "dc.contributor.author":   "autor",
             "dc.title":                "titulo",
             "dc.date.issued":          "ano",
-            "dc.description.resumo":   "resumo_llm",
-            "dc.description.abstract": "resumo_llm_en",
+            "dc.description.resumo":   "resumo",
+            "dc.description.abstract": "resumo_en",
             "dc.type":                 "tipo_documento",
             "dc.subject":              "assuntos",
             "dc.contributor.advisor":  "orientador",
@@ -176,7 +176,7 @@ class UftScraper(BaseScraper):
             "fonte_url": url,
             "ano": None,
             "caminho_local": None,
-            "resumo_llm": None,
+            "resumo": None,
             "referencia": None,
         }
 
@@ -244,12 +244,12 @@ class UftScraper(BaseScraper):
                         dados["tipo_documento"] = "Tese"
                     else:
                         dados["tipo_documento"] = value
-            elif field == "resumo_llm":
-                dados["resumo_llm"] = value
-            elif field == "resumo_llm_en":
+            elif field == "resumo":
+                dados["resumo"] = value
+            elif field == "resumo_en":
                 # Prefer Portuguese summary if available, else English
-                if not dados["resumo_llm"]:
-                    dados["resumo_llm"] = value
+                if not dados["resumo"]:
+                    dados["resumo"] = value
             elif field == "titulo":
                 dados["titulo"] = value
             else:

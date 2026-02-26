@@ -120,7 +120,7 @@ const Dashboard = () => {
         { header: 'Coorientador', accessor: 'coorientador', render: (row) => row.coorientador || 'N/A', className: 'min-w-[150px] whitespace-normal' },
         {
             header: 'Resumo',
-            render: (row) => row.resumo_llm ? <div className="text-xs max-h-24 overflow-y-auto" title={row.resumo_llm}>{row.resumo_llm}</div> : 'N/A',
+            render: (row) => row.resumo ? <div className="text-xs max-h-24 overflow-y-auto" title={row.resumo}>{row.resumo}</div> : 'N/A',
             className: 'min-w-[250px] whitespace-normal'
         },
         {

@@ -118,16 +118,27 @@ def read_publications(
     # Map to DTO
     publications_dto = []
     for pub in result["data"]:
-        pub_dict = {c.name: getattr(pub, c.name) for c in pub.__table__.columns}
-        
-        # Add relationships info
-        ppg_name = pub.ppg.nome_programa if pub.ppg else "N/A"
-        uni_name = pub.ppg.university.name if pub.ppg and pub.ppg.university else "N/A"
-        
-        pub_dict["ppg"] = ppg_name
-        pub_dict["universidade"] = uni_name
-        
-        publications_dto.append(dtos.PublicationDTO(**pub_dict))
+        pub_data = {
+            "id": pub.id,
+            "tipo_documento": pub.tipo_documento,
+            "autor": pub.autor,
+            "titulo": pub.titulo,
+            "orientador": pub.orientador,
+            "coorientador": pub.coorientador,
+            "referencia": pub.referencia,
+            "assuntos": pub.assuntos,
+            "autores_secundarios": pub.autores_secundarios,
+            "link_pdf": pub.link_pdf,
+            "palavras_chave": pub.palavras_chave,
+            "fonte_url": pub.fonte_url,
+            "ano": pub.ano,
+            "caminho_local": pub.caminho_local,
+            "resumo": pub.resumo,
+            "scraped_at": pub.scraped_at,
+            "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
+            "universidade": pub.ppg.university.name if pub.ppg and pub.ppg.university else "N/A"
+        }
+        publications_dto.append(dtos.PublicationDTO(**pub_data))
     
     return {"data": publications_dto, "total": result["total"]}
 
@@ -161,7 +172,7 @@ def export_csv(db: Session = Depends(get_db)):
             "Fonte_URL": p.fonte_url,
             "Ano": p.ano,
             "Caminho_Local": p.caminho_local,
-            "Resumo_LLM": p.resumo_llm
+            "Resumo": p.resumo
         })
     
     df = pd.DataFrame(data)
@@ -194,7 +205,7 @@ def export_excel(db: Session = Depends(get_db)):
             "Fonte_URL": p.fonte_url,
             "Ano": p.ano,
             "Caminho_Local": p.caminho_local,
-            "Resumo_LLM": p.resumo_llm
+            "Resumo": p.resumo
         })
     
     df = pd.DataFrame(data)

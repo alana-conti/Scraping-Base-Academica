@@ -145,7 +145,7 @@ class UtfprScraper(BaseScraper):
             "Autor(es):":         "autor",
             "Título:":            "titulo",
             "Data do documento:": "ano",
-            "Resumo:":            "resumo_llm",
+            "Resumo:":            "resumo",
             "Tipo de obra:":      "tipo_documento",
             "Assunto:":           "assuntos",
             "Palavras-chave:":    "assuntos",
@@ -166,7 +166,7 @@ class UtfprScraper(BaseScraper):
             "fonte_url": url,
             "ano": None,
             "caminho_local": None,
-            "resumo_llm": None,
+            "resumo": None,
             "referencia": None,
         }
 

@@ -49,7 +49,7 @@ class Publication(Base):
     fonte_url = Column(String, unique=True, nullable=False) # Fonte_URL
     ano = Column(Integer, nullable=True) # Ano
     caminho_local = Column(String, nullable=True) # Caminho_Local
-    resumo_llm = Column(Text, nullable=True) # Resumo_LLM
+    resumo = Column("resumo_llm", Text, nullable=True) # Resumo_LLM
     
     # Internal usage
     ppg_id = Column(Integer, ForeignKey('ppgs.id'))

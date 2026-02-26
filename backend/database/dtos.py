@@ -19,7 +19,7 @@ class PublicationDTO(BaseModel):
     fonte_url: str
     ano: Optional[int] = None
     caminho_local: Optional[str] = None
-    resumo_llm: Optional[str] = None
+    resumo: Optional[str] = None
     scraped_at: Optional[datetime] = None
     
     # Novos campos solicitados

@@ -208,7 +208,7 @@ class FurbScraper(BaseScraper):
                 'fonte_url': url_detalhe,
                 'ano': None,
                 'caminho_local': None,
-                'resumo_llm': None, # We'll store the extracted abstract here to maintain DB compatibility
+                'resumo': None, # We'll store the extracted abstract here to maintain DB compatibility
                 'referencia': None
             }
 
@@ -360,7 +360,7 @@ class FurbScraper(BaseScraper):
                 if local_path:
                     print(f"Extraindo Resumo e Palavras-Chave do PDF: {dados_obra['titulo']}")
                     resumo, kws = self.extract_from_pdf(local_path)
-                    dados_obra['resumo_llm'] = resumo
+                    dados_obra['resumo'] = resumo
                     dados_obra['palavras_chave'] = kws
 
             return dados_obra

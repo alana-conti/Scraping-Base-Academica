@@ -146,7 +146,7 @@ class UniscScraper(BaseScraper):
             "Autor(es):":         "autor",
             "Título:":            "titulo",
             "Data do documento:": "ano",
-            "Resumo:":            "resumo_llm",
+            "Resumo:":            "resumo",
             "Tipo de obra:":      "tipo_documento",
             "Assunto:":           "assuntos",
             "Orientador(es):":    "orientador",
@@ -167,7 +167,7 @@ class UniscScraper(BaseScraper):
             "fonte_url": url,
             "ano": None,
             "caminho_local": None,
-            "resumo_llm": None,
+            "resumo": None,
             "referencia": None,
         }
 
@@ -227,7 +227,7 @@ class UniscScraper(BaseScraper):
                 dados["assuntos"] = res_text
                 dados["palavras_chave"] = res_text
 
-            # --- All other text fields (titulo, resumo_llm, tipo_documento) ---
+            # --- All other text fields (titulo, resumo, tipo_documento) ---
             else:
                 if field == "tipo_documento":
                     val = value_td.get_text(strip=True)
