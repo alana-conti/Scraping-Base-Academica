@@ -85,3 +85,11 @@ def get_publication_stats(db: Session):
         "teses": teses,
         "dissertacoes": dissertacoes
     }
+
+def delete_publication(db: Session, publication_id: int):
+    pub = db.query(models.Publication).filter(models.Publication.id == publication_id).first()
+    if pub:
+        db.delete(pub)
+        db.commit()
+        return True
+    return False
