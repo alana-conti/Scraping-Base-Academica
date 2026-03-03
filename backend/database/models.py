@@ -22,6 +22,12 @@ class PPG(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     nome_programa = Column(String, nullable=False)
+    sigla = Column(String, nullable=True)
+    nota_capes = Column(String, nullable=True)
+    ano_criacao = Column(Integer, nullable=True)
+    oferta = Column(String, nullable=True)
+    area_concentracao = Column(String, nullable=True)
+    linhas_pesquisa = Column(Text, nullable=True)
     
     university_id = Column(Integer, ForeignKey('universities.id'), nullable=False)
     
