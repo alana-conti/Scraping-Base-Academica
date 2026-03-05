@@ -9,6 +9,7 @@ import { Table as TableIcon, BarChart3 as ChartIcon } from 'lucide-react';
 const PalavrasChave = () => {
     const [loading, setLoading] = useState(true);
     const [keywordsData, setKeywordsData] = useState([]);
+    const [totalKeywords, setTotalKeywords] = useState(0);
     const [limit, setLimit] = useState(50);
     const [viewMode, setViewMode] = useState('table');
     const [keywordsByPpg, setKeywordsByPpg] = useState([]);
@@ -35,7 +36,8 @@ const PalavrasChave = () => {
                     getKeywordsByYear(),
                     getKeywordsByGrade()
                 ]);
-                setKeywordsData(general);
+                setKeywordsData(general.keywords);
+                setTotalKeywords(general.total);
                 setKeywordsByPpg(byPpg);
                 setKeywordsByYear(byYear);
                 setKeywordsByGrade(byGrade);
@@ -491,6 +493,11 @@ const PalavrasChave = () => {
                 </div>
                 {viewMode === 'table' ? (
                     <div id="table-keywords-general" className="overflow-x-auto p-6 bg-white">
+                        <div className="mb-4 flex items-center justify-between">
+                            <div className="text-sm text-gray-600 bg-blue-50 px-3 py-1 rounded-full border border-blue-100 font-medium">
+                                Total de Palavras-Chave Únicas encontradas: <span className="text-blue-700 font-bold">{totalKeywords.toLocaleString('pt-BR')}</span>
+                            </div>
+                        </div>
                         <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>

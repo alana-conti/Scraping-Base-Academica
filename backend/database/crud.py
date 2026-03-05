@@ -218,7 +218,11 @@ def get_analytics_keywords(db: Session, limit: int = 50):
                     
     # Sort descending and limit
     sorted_keywords = sorted(keyword_counts.items(), key=lambda x: x[1], reverse=True)
-    return [{"palavra": k, "frequencia": v} for k, v in sorted_keywords[:limit]]
+    
+    return {
+        "total": len(keyword_counts),
+        "keywords": [{"palavra": k, "frequencia": v} for k, v in sorted_keywords[:limit]]
+    }
 
 def get_analytics_keywords_by_ppg(db: Session):
     from sqlalchemy import func
