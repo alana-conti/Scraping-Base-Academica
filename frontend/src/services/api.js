@@ -28,3 +28,18 @@ export const getStats = async () => {
     const response = await api.get('/stats')
     return response.data
 }
+
+export const getPpgTypesStats = async () => {
+    const response = await api.get('/analytics/ppg-types');
+    return response.data;
+};
+
+export const getPpgYearsStats = async () => {
+    const response = await api.get('/analytics/ppg-years');
+    return response.data;
+};
+
+export const getPpgMissingStats = async () => {
+    const response = await api.get('/analytics/ppg-missing');
+    return response.data;
+};

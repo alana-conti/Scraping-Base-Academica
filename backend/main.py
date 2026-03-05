@@ -220,3 +220,16 @@ def export_excel(db: Session = Depends(get_db)):
     df.to_excel(filepath, index=False)
     
     return FileResponse(filepath, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename=filename)
+
+@app.get("/analytics/ppg-types")
+def analytics_ppg_types(db: Session = Depends(get_db)):
+    return crud.get_analytics_ppg_types(db)
+
+@app.get("/analytics/ppg-years")
+def analytics_ppg_years(db: Session = Depends(get_db)):
+    return crud.get_analytics_ppg_years(db)
+
+@app.get("/analytics/ppg-missing")
+def analytics_ppg_missing(db: Session = Depends(get_db)):
+    return crud.get_analytics_ppg_missing(db)
+

@@ -93,3 +93,96 @@ def delete_publication(db: Session, publication_id: int):
         db.commit()
         return True
     return False
+
+def get_analytics_ppg_types(db: Session):
+    from sqlalchemy import func
+    # Group by PPG name and document type
+    results = db.query(
+        models.University.name,
+        models.PPG.nome_programa,
+        models.PPG.sigla,
+        models.Publication.tipo_documento,
+        func.count(models.Publication.id).label('count')
+    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+     .join(models.University, models.PPG.university_id == models.University.id)\
+     .group_by(models.University.name, models.PPG.nome_programa, models.PPG.sigla, models.Publication.tipo_documento).all()
+    
+    # Format into dict: {(uni_name, ppg_name): {"Mestrado": X, "Doutorado": Y, "Universidade": Z, "PPG": ppg_name, "Sigla": sigla}}
+    data = {}
+    for uni_name, ppg_name, sigla, tipo, count in results:
+        key = (uni_name, ppg_name)
+        if key not in data:
+            label = f"{uni_name}/{sigla}" if sigla else uni_name
+            data[key] = {"Mestrado": 0, "Doutorado": 0, "Universidade": uni_name, "PPG": ppg_name, "label": label}
+        
+        # Normalize types
+        t = (tipo or "").lower()
+        if "disserta" in t or "mestrado" in t:
+            data[key]["Mestrado"] += count
+        elif "tese" in t or "doutorado" in t:
+            data[key]["Doutorado"] += count
+            
+    # Convert to list format
+    return [{"universidade": v["Universidade"], "ppg": v["PPG"], "label": v["label"], "mestrado": v["Mestrado"], "doutorado": v["Doutorado"]} for v in data.values()]
+
+def get_analytics_ppg_years(db: Session):
+    from sqlalchemy import func
+    results = db.query(
+        models.University.name,
+        models.PPG.nome_programa,
+        models.PPG.sigla,
+        models.PPG.ano_criacao,
+        models.Publication.ano,
+        models.Publication.tipo_documento,
+        func.count(models.Publication.id).label('count')
+    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+     .join(models.University, models.PPG.university_id == models.University.id)\
+     .filter(models.Publication.ano.isnot(None))\
+     .group_by(models.University.name, models.PPG.nome_programa, models.PPG.sigla, models.PPG.ano_criacao, models.Publication.ano, models.Publication.tipo_documento)\
+     .order_by(models.University.name, models.PPG.nome_programa, models.PPG.sigla, models.PPG.ano_criacao, models.Publication.ano).all()
+     
+    data = {}
+    for uni_name, ppg_name, sigla, ano_criacao, ano, tipo, count in results:
+        key = (uni_name, ppg_name)
+        if key not in data:
+            label = f"{uni_name}/{sigla}" if sigla else uni_name
+            data[key] = {"anos": {}, "Universidade": uni_name, "PPG": ppg_name, "label": label, "ano_criacao": ano_criacao}
+            
+        ano_int = int(ano)
+        if ano_int not in data[key]["anos"]:
+            data[key]["anos"][ano_int] = {"total": 0, "mestrado": 0, "doutorado": 0}
+            
+        data[key]["anos"][ano_int]["total"] += count
+        
+        t = (tipo or "").lower()
+        if "disserta" in t or "mestrado" in t:
+            data[key]["anos"][ano_int]["mestrado"] += count
+        elif "tese" in t or "doutorado" in t:
+            data[key]["anos"][ano_int]["doutorado"] += count
+        
+    return [{"universidade": v["Universidade"], "ppg": v["PPG"], "label": v["label"], "ano_criacao": v["ano_criacao"], "anos": v["anos"]} for v in data.values()]
+
+def get_analytics_ppg_missing(db: Session):
+    from sqlalchemy import func, case
+    
+    # Check if string is null, entirely whitespace, 'n/a', etc.
+    resumo_nulo = case(
+        ((models.Publication.resumo == None) | (models.Publication.resumo == '') | (models.Publication.resumo == 'N/A') | (models.Publication.resumo == 'n/a'), 1),
+        else_=0
+    )
+    palavras_nulas = case(
+        ((models.Publication.palavras_chave == None) | (models.Publication.palavras_chave == '') | (models.Publication.palavras_chave == 'N/A') | (models.Publication.palavras_chave == 'n/a'), 1),
+        else_=0
+    )
+    
+    results = db.query(
+        models.University.name,
+        models.PPG.nome_programa,
+        func.sum(resumo_nulo).label('falta_resumo'),
+        func.sum(palavras_nulas).label('falta_palavras_chave')
+    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+     .join(models.University, models.PPG.university_id == models.University.id)\
+     .group_by(models.University.name, models.PPG.nome_programa).all()
+     
+    return [{"universidade": r[0], "ppg": r[1], "falta_resumo": int(r[2] or 0), "falta_palavras_chave": int(r[3] or 0)} for r in results]
+
