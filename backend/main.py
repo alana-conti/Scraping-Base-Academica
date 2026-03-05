@@ -142,6 +142,7 @@ def read_publications(
             "resumo": pub.resumo,
             "scraped_at": pub.scraped_at,
             "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
+            "sigla": pub.ppg.sigla if pub.ppg else "N/A",
             "universidade": pub.ppg.university.name if pub.ppg and pub.ppg.university else "N/A"
         }
         publications_dto.append(dtos.PublicationDTO(**pub_data))
@@ -233,3 +234,18 @@ def analytics_ppg_years(db: Session = Depends(get_db)):
 def analytics_ppg_missing(db: Session = Depends(get_db)):
     return crud.get_analytics_ppg_missing(db)
 
+@app.get("/analytics/keywords")
+def analytics_keywords(limit: int = 50, db: Session = Depends(get_db)):
+    return crud.get_analytics_keywords(db, limit)
+
+@app.get("/analytics/keywords-by-ppg")
+def analytics_keywords_by_ppg(db: Session = Depends(get_db)):
+    return crud.get_analytics_keywords_by_ppg(db)
+
+@app.get("/analytics/keywords-by-year")
+def analytics_keywords_by_year(db: Session = Depends(get_db)):
+    return crud.get_analytics_keywords_by_year(db)
+
+@app.get("/analytics/keywords-by-grade")
+def analytics_keywords_by_grade(db: Session = Depends(get_db)):
+    return crud.get_analytics_keywords_by_grade(db)

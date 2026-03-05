@@ -25,3 +25,4 @@ class PublicationDTO(BaseModel):
     # Novos campos solicitados
     universidade: Optional[str] = None
     ppg: Optional[str] = None
+    sigla: Optional[str] = None

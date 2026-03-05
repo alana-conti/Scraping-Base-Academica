@@ -95,6 +95,7 @@ const Dashboard = () => {
             accessor: 'ppg',
             className: 'min-w-[200px] whitespace-normal text-xs'
         },
+        { header: 'Sigla', accessor: 'sigla', className: 'w-24 whitespace-nowrap' },
         { header: 'Título', accessor: 'titulo', className: 'min-w-[300px] whitespace-normal' },
         { header: 'Autor', accessor: 'autor', className: 'min-w-[200px] whitespace-normal' },
         { header: 'Tipo', accessor: 'tipo_documento', className: 'w-24 whitespace-nowrap' },

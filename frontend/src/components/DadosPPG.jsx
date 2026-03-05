@@ -132,15 +132,19 @@ const DadosPPG = () => {
                 <BarChart
                     layout="vertical"
                     data={typesData}
-                    margin={{ top: 30, right: 50, left: 80, bottom: 20 }}
+                    margin={{ top: 50, right: 60, left: 100, bottom: 40 }}
                 >
                     <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={true} />
-                    <XAxis type="number" />
+                    <XAxis
+                        type="number"
+                        label={{ value: 'TOTAL DE TRABALHOS', position: 'insideBottom', offset: -5, style: { fontSize: '11px', fontWeight: 'bold' } }}
+                    />
                     <YAxis
                         type="category"
                         dataKey="label"
-                        width={80}
+                        width={150}
                         tick={{ fontSize: 11 }}
+                        label={{ value: 'UNIVERSIDADES/PPGS', position: 'insideTopLeft', offset: 0, dy: -35, dx: 150, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
                     />
                     <Tooltip
                         contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}
@@ -160,6 +164,34 @@ const DadosPPG = () => {
 
     const YearsChart = () => {
         const [currentSlide, setCurrentSlide] = useState(0);
+        const [hiddenPpgs, setHiddenPpgs] = useState(new Set());
+
+        const handleLegendClick = (o) => {
+            const { dataKey } = o;
+            setHiddenPpgs(prev => {
+                const next = new Set(prev);
+                if (next.has(dataKey)) {
+                    next.delete(dataKey);
+                } else {
+                    next.add(dataKey);
+                }
+                return next;
+            });
+        };
+
+        const renderLegendText = (value, entry) => {
+            const isHidden = hiddenPpgs.has(entry.dataKey);
+            return (
+                <span style={{
+                    color: isHidden ? '#cbd5e1' : '#475569',
+                    cursor: 'pointer',
+                    fontWeight: isHidden ? 'normal' : '500',
+                    transition: 'color 0.2s'
+                }}>
+                    {value}
+                </span>
+            );
+        };
 
         const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#0ea5e9', '#6366f1', '#a855f7', '#ec4899', '#f43f5e', '#8b5cf6', '#d946ef', '#10b981', '#3b82f6'];
         const ppgKeys = Array.from(new Set(yearsData.map(row => row.label || `${row.universidade}/${row.ppg}`)));
@@ -230,10 +262,15 @@ const DadosPPG = () => {
                     <div className="h-full w-full flex flex-col items-center pb-6">
                         <h4 className="font-semibold text-gray-700 mb-4 text-center">Evolução da Produção de Teses e Dissertações de Todos os PPGs</h4>
                         <ResponsiveContainer width="100%" height="85%">
-                            <LineChart data={chartDataTotal} margin={{ top: 10, right: 30, left: 10, bottom: 20 }}>
+                            <LineChart data={chartDataTotal} margin={{ top: 50, right: 30, left: 40, bottom: 50 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="name" />
-                                <YAxis />
+                                <XAxis
+                                    dataKey="name"
+                                    label={{ value: 'ANOS', position: 'insideBottom', offset: -10, style: { fontSize: '11px', fontWeight: 'bold' } }}
+                                />
+                                <YAxis
+                                    label={{ value: 'TOTAL DE TRABALHOS', position: 'insideTopLeft', offset: 0, dy: -35, dx: 60, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
+                                />
                                 <Tooltip content={<CustomTooltipTotal />} cursor={{ fill: 'transparent' }} />
                                 <Legend wrapperStyle={{ paddingTop: '20px' }} />
                                 <Line type="monotone" dataKey="mestrado" name="Mestrado (Dissertações)" stroke="#3b82f6" strokeWidth={3} activeDot={{ r: 8 }} />
@@ -247,14 +284,32 @@ const DadosPPG = () => {
                     <div className="h-full w-full flex flex-col items-center pb-6">
                         <h4 className="font-semibold text-gray-700 mb-4 text-center">Evolução da Produção de Teses por PPG</h4>
                         <ResponsiveContainer width="100%" height="85%">
-                            <LineChart data={chartDataTeses} margin={{ top: 10, right: 30, left: 10, bottom: 20 }}>
+                            <LineChart data={chartDataTeses} margin={{ top: 50, right: 30, left: 40, bottom: 50 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="name" />
-                                <YAxis />
+                                <XAxis
+                                    dataKey="name"
+                                    label={{ value: 'ANOS', position: 'insideBottom', offset: -10, style: { fontSize: '11px', fontWeight: 'bold' } }}
+                                />
+                                <YAxis
+                                    label={{ value: 'TOTAL DE TESES', position: 'insideTopLeft', offset: 0, dy: -35, dx: 60, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
+                                />
                                 <Tooltip contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', zIndex: 1000 }} />
-                                <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '20px' }} />
+                                <Legend
+                                    wrapperStyle={{ fontSize: '11px', paddingTop: '20px' }}
+                                    onClick={handleLegendClick}
+                                    formatter={renderLegendText}
+                                />
                                 {activePpgKeysTeses.map((key, idx) => (
-                                    <Line key={key} type="monotone" dataKey={key} name={key} stroke={colors[idx % colors.length]} strokeWidth={2} activeDot={{ r: 6 }} />
+                                    <Line
+                                        key={key}
+                                        type="monotone"
+                                        dataKey={key}
+                                        name={key}
+                                        stroke={colors[idx % colors.length]}
+                                        strokeWidth={2}
+                                        activeDot={{ r: 6 }}
+                                        hide={hiddenPpgs.has(key)}
+                                    />
                                 ))}
                             </LineChart>
                         </ResponsiveContainer>
@@ -265,14 +320,32 @@ const DadosPPG = () => {
                     <div className="h-full w-full flex flex-col items-center pb-6">
                         <h4 className="font-semibold text-gray-700 mb-4 text-center">Evolução da Produção de Dissertações por PPG</h4>
                         <ResponsiveContainer width="100%" height="85%">
-                            <LineChart data={chartDataDissertacoes} margin={{ top: 10, right: 30, left: 10, bottom: 20 }}>
+                            <LineChart data={chartDataDissertacoes} margin={{ top: 50, right: 30, left: 40, bottom: 50 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="name" />
-                                <YAxis />
+                                <XAxis
+                                    dataKey="name"
+                                    label={{ value: 'ANOS', position: 'insideBottom', offset: -10, style: { fontSize: '11px', fontWeight: 'bold' } }}
+                                />
+                                <YAxis
+                                    label={{ value: 'TOTAL DE DISSERTAÇÕES', position: 'insideTopLeft', offset: 0, dy: -35, dx: 60, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
+                                />
                                 <Tooltip contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', zIndex: 1000 }} />
-                                <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '20px' }} />
+                                <Legend
+                                    wrapperStyle={{ fontSize: '11px', paddingTop: '20px' }}
+                                    onClick={handleLegendClick}
+                                    formatter={renderLegendText}
+                                />
                                 {activePpgKeysDissertacoes.map((key, idx) => (
-                                    <Line key={key} type="monotone" dataKey={key} name={key} stroke={colors[idx % colors.length]} strokeWidth={2} activeDot={{ r: 6 }} />
+                                    <Line
+                                        key={key}
+                                        type="monotone"
+                                        dataKey={key}
+                                        name={key}
+                                        stroke={colors[idx % colors.length]}
+                                        strokeWidth={2}
+                                        activeDot={{ r: 6 }}
+                                        hide={hiddenPpgs.has(key)}
+                                    />
                                 ))}
                             </LineChart>
                         </ResponsiveContainer>
@@ -287,6 +360,7 @@ const DadosPPG = () => {
                     onClick={prevSlide}
                     className="absolute left-4 top-1/2 -translate-y-1/2 z-10 p-2 bg-gray-100/80 hover:bg-gray-200 text-gray-700 rounded-full shadow-md transition-opacity"
                     title="Gráfico Anterior"
+                    data-html2canvas-ignore
                 >
                     <ChevronLeft size={24} />
                 </button>
@@ -299,11 +373,12 @@ const DadosPPG = () => {
                     onClick={nextSlide}
                     className="absolute right-4 top-1/2 -translate-y-1/2 z-10 p-2 bg-gray-100/80 hover:bg-gray-200 text-gray-700 rounded-full shadow-md transition-opacity"
                     title="Próximo Gráfico"
+                    data-html2canvas-ignore
                 >
                     <ChevronRight size={24} />
                 </button>
 
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex space-x-2">
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex space-x-2" data-html2canvas-ignore>
                     {[0, 1, 2].map((idx) => (
                         <div key={idx} className={`h-2 w-2 rounded-full ${currentSlide === idx ? 'bg-blue-600' : 'bg-gray-300'}`}></div>
                     ))}
@@ -347,8 +422,8 @@ const DadosPPG = () => {
                     </div>
                     <ActionButtons
                         onCsv={() => exportToCSV([
-                            ['Universidade', 'Programa de Pós-graduação', 'Mestrado (Dissertações)', 'Doutorado (Teses)'],
-                            ...typesData.map(row => [row.universidade, row.ppg, row.mestrado, row.doutorado])
+                            ['Universidade', 'Programa de Pós-graduação', 'Mestrado (Dissertações)', 'Doutorado (Teses)', 'Total'],
+                            ...typesData.map(row => [row.universidade, row.ppg, row.mestrado, row.doutorado, row.total])
                         ], 'tipos_trabalhos_ppg')}
                         onImage={() => exportToImage(viewModeTypes === 'table' ? 'table-types' : 'chart-types', 'tipos_trabalhos_ppg')}
                     />
@@ -360,8 +435,9 @@ const DadosPPG = () => {
                                 <tr>
                                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Universidade</th>
                                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Programa de Pós-graduação</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Mestrado (Dissertações)</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Doutorado (Teses)</th>
+                                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Mestrado (Dissertações)</th>
+                                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Doutorado (Teses)</th>
+                                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Total</th>
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
@@ -369,8 +445,9 @@ const DadosPPG = () => {
                                     <tr key={idx} className="hover:bg-gray-50">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 border border-gray-200">{row.universidade}</td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 border border-gray-200">{row.ppg}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 border border-gray-200">{row.mestrado}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 border border-gray-200">{row.doutorado}</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">{row.mestrado}</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">{row.doutorado}</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">{row.total}</td>
                                     </tr>
                                 ))}
                             </tbody>

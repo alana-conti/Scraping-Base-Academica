@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import NavBar from '../components/NavBar';
 import DadosPPG from '../components/DadosPPG';
+import PalavrasChave from '../components/PalavrasChave';
 
 const Analises = () => {
     const [selectedAspect, setSelectedAspect] = useState('dados_ppgs');
@@ -9,6 +10,8 @@ const Analises = () => {
         switch (selectedAspect) {
             case 'dados_ppgs':
                 return <DadosPPG />;
+            case 'palavras_chave':
+                return <PalavrasChave />;
             default:
                 return (
                     <div className="p-4 text-gray-500">
@@ -36,6 +39,15 @@ const Analises = () => {
                                     }`}
                             >
                                 Dados dos PPGs
+                            </button>
+                            <button
+                                onClick={() => setSelectedAspect('palavras_chave')}
+                                className={`w-full flex items-center px-3 py-2 text-sm font-medium rounded-md ${selectedAspect === 'palavras_chave'
+                                    ? 'bg-indigo-50 text-indigo-700'
+                                    : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                                    }`}
+                            >
+                                Palavras-chave
                             </button>
                             {/* Future aspects can be added here */}
                         </nav>
