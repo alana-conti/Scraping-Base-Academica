@@ -71,3 +71,8 @@ export const getKeywordsByGrade = async () => {
     const response = await api.get('/analytics/keywords-by-grade');
     return response.data;
 };
+
+export const getSampleStats = async () => {
+    const response = await api.get('/analytics/sample');
+    return response.data;
+};

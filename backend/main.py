@@ -263,3 +263,6 @@ def analytics_keywords_by_year(db: Session = Depends(get_db)):
 @app.get("/analytics/keywords-by-grade")
 def analytics_keywords_by_grade(db: Session = Depends(get_db)):
     return crud.get_analytics_keywords_by_grade(db)
+@app.get("/analytics/sample")
+def analytics_sample(db: Session = Depends(get_db)):
+    return crud.get_analytics_sample(db)

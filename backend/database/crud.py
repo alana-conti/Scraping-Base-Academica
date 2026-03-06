@@ -448,3 +448,128 @@ def get_analytics_keywords_by_grade(db: Session):
         })
         
     return result
+
+def get_analytics_sample(db: Session):
+    import pandas as pd
+    import os
+    from sqlalchemy import func
+    
+    # Try different paths for robustness
+    paths_to_try = [
+        r'c:\Users\vande\Documents\Mestrado Alana\Maiko-dissertação\Scraping Teses e Dissertações\Informações PPGs.xlsx',
+        'Informações PPGs.xlsx',
+        '../Informações PPGs.xlsx',
+        os.path.join(os.getcwd(), 'Informações PPGs.xlsx')
+    ]
+    
+    excel_path = None
+    for p in paths_to_try:
+        if os.path.exists(p):
+            excel_path = p
+            break
+            
+    if not excel_path:
+        print(f"CRITICAL: Excel file not found in any of these paths: {paths_to_try}. Current CWD: {os.getcwd()}")
+        return []
+    
+    try:
+        print(f"Loading sample from: {excel_path}")
+        df_excel = pd.read_excel(excel_path)
+        # Handle NaN values
+        df_excel = df_excel.where(pd.notnull(df_excel), None)
+        print(f"Successfully loaded {len(df_excel)} rows from sample.")
+    except Exception as e:
+        print(f"Error reading Excel at {excel_path}: {e}")
+        return []
+
+    # Get DB data with counts
+    results = db.query(
+        models.University.name.label('universidade'),
+        models.PPG.nome_programa.label('ppg'),
+        models.PPG.sigla.label('sigla'),
+        models.PPG.id.label('ppg_id'),
+        func.count(models.Publication.id).label('total_pubs')
+    ).join(models.PPG, models.University.id == models.PPG.university_id)\
+     .outerjoin(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+     .group_by(models.University.name, models.PPG.nome_programa, models.PPG.sigla, models.PPG.id).all()
+    
+    db_data = []
+    for r in results:
+        # Get specific counts for docs
+        teses = db.query(models.Publication).filter(models.Publication.ppg_id == r.ppg_id, models.Publication.tipo_documento.ilike('%tese%')).count()
+        dissertacoes = db.query(models.Publication).filter(models.Publication.ppg_id == r.ppg_id, models.Publication.tipo_documento.ilike('%disserta%')).count()
+        
+        db_data.append({
+            "universidade": r.universidade, 
+            "ppg": r.ppg, 
+            "sigla": r.sigla, 
+            "ppg_id": r.ppg_id,
+            "total_pubs": r.total_pubs,
+            "teses": teses,
+            "dissertacoes": dissertacoes
+        })
+    
+    final_sample = []
+    
+    for _, row in df_excel.iterrows():
+        # Match by normalized name
+        u_name = str(row['IES2']).strip().upper()
+        p_name = str(row['Programa2']).strip().upper()
+        
+        match = next((db_row for db_row in db_data 
+                     if db_row['universidade'].strip().upper() == u_name 
+                     and db_row['ppg'].strip().upper() == p_name), None)
+        
+        # Mapeamento de Notas 2025 fornecido pelo usuário (ajustado para os nomes no Excel)
+        grades_2025_map = {
+            ("UNIOESTE", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E AGRONEGÓCIO"): "6",
+            ("UNISC", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "6",
+            ("UFRJ", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO URBANO E REGIONAL"): "5",
+            ("UFRGS", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO URBANO E REGIONAL"): "5",
+            ("UNIJUÍ", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
+            ("FURB", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
+            ("UFT", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
+            ("UCAM", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO REGIONAL E GESTÃO DA CIDADE"): "5",
+            ("UTFPR", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
+            ("UNIFACS", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E URBANO"): "4",
+            ("UNITAU", "PROGRAMA DE PÓS-GRADUAÇÃO EM GESTÃO E DESENVOLVIMENTO REGIONAL"): "4",
+            ("UNIVAP", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO URBANO E REGIONAL"): "4",
+            ("PUC GOIÁS", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E DIREITO À CIDADE"): "4",
+            ("UNC", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "4",
+            ("UFRN", "PROGRAMA DE PÓS-GRADUAÇÃO EM ESTUDOS URBANOS E REGIONAIS"): "4",
+            ("UNITAU", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO E DESENVOLVIMENTO REGIONAL"): "4",
+            ("FACCAT", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "4",
+            ("UNIALFA", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "3",
+            ("UEPB", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "3",
+            ("UEMA", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO SOCIOESPACIAL E REGIONAL"): "3",
+            ("UEMS", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E DE SISTEMAS PRODUTIVOS"): "3",
+            ("UFF", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL, AMBIENTE E POLÍTICAS PÚBLICAS"): "3",
+            ("CEFET-RJ", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E SISTEMAS PRODUTIVOS"): "3",
+            ("UFRGS-LITORAL NORTE", "PROGRAMA DE PÓS-GRADUAÇÃO EM DINÂMICAS REGIONAIS E DESENVOLVIMENTO"): "3",
+            ("UEMG", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E MEIO AMBIENTE"): "3",
+            ("UNIFESSPA", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO E DESENVOLVIMENTO REGIONAL E URBANO NA AMAZÔNIA"): "3",
+            ("UFNT", "PROGRAMA DE PÓS-GRADUAÇÃO EM DEMANDAS POPULARES E DINÂMICAS REGIONAIS"): "3"
+        }
+        
+        match_key = (u_name, p_name)
+        nota_2025 = grades_2025_map.get(match_key, "-")
+
+        item = {
+            "universidade": row['IES2'],
+            "ppg": row['Programa2'],
+            "sigla": row['Sigla2'],
+            "nota_capes": row['Nota Parcial 2025 (Avaliação Quadrienal CAPES)'],
+            "nota_2025": nota_2025,
+            "ano_criacao": row['Ano de Criação'],
+            "oferta": row['Oferta'],
+            "area": row['Área de Concentração'],
+            "linhas": row['Linhas de Pesquisa'],
+            "fonte": row['Fonte'],
+            "no_banco": match is not None,
+            "total_pubs": match['total_pubs'] if match else 0,
+            "teses": match['teses'] if match else 0,
+            "dissertacoes": match['dissertacoes'] if match else 0
+        }
+        final_sample.append(item)
+        
+    return final_sample

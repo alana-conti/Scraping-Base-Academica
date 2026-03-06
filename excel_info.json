@@ -1,0 +1,76 @@
+{
+  "columns": [
+    "university_id",
+    "IES2",
+    "Programa2",
+    "Sigla2",
+    "Nota Parcial 2025 (Avaliação Quadrienal CAPES)",
+    "Ano de Criação",
+    "Oferta",
+    "Área de Concentração",
+    "Linhas de Pesquisa",
+    "Fonte"
+  ],
+  "head": [
+    {
+      "university_id": 1,
+      "IES2": "FURB",
+      "Programa2": "Programa de Pós-graduação em Desenvolvimento Regional",
+      "Sigla2": "PPGDR",
+      "Nota Parcial 2025 (Avaliação Quadrienal CAPES)": 5,
+      "Ano de Criação": 2000,
+      "Oferta": "Mestrado e Doutorado",
+      "Área de Concentração": "DESENVOLVIMENTO REGIONAL SUSTENTAVEL",
+      "Linhas de Pesquisa": "DINAMICAS SOCIOECONOMICAS NO TERRITORIO; ESTADO, SOCIEDADE E DESENVOLVIMENTO NO TERRITÓRIO ",
+      "Fonte": "\nSPIESS, Maiko R. Programa de Pós-Graduação em Desenvolvimento Regional FURB. Acervo PPGDR. Blumenau, [2025]. Disponível em: https://acervoppgdr-ddggskvexo7cmwwcftx76d.streamlit.app/. Acesso em: 20 nov. 2025.\n\n"
+    },
+    {
+      "university_id": 2,
+      "IES2": "UNISC",
+      "Programa2": "Programa de Pós-graduação em Desenvolvimento Regional",
+      "Sigla2": "PPGDR",
+      "Nota Parcial 2025 (Avaliação Quadrienal CAPES)": 7,
+      "Ano de Criação": 1994,
+      "Oferta": "Mestrado e Doutorado",
+      "Área de Concentração": "DESENVOLVIMENTO REGIONAL",
+      "Linhas de Pesquisa": "ORGANIZAÇÕES, MERCADO E DESENVOLVIMENTO - L3; TERRITÓRIO, PLANEJAMENTO E SUSTENTABILIDADE - L1; ESTADO, INSTITUIÇÕES E DEMOCRACIA - L2 ",
+      "Fonte": "UNIVERSIDADE DE SANTA CRUZ DO SUL. Teses e Dissertações. Santa Cruz do Sul. Disponível em: https://www.unisc.br/pt/. Acesso em: 20 nov. 2025."
+    },
+    {
+      "university_id": 3,
+      "IES2": "UTFPR",
+      "Programa2": "Programa de Pós-graduação em Desenvolvimento Regional",
+      "Sigla2": "PPGDR-PB",
+      "Nota Parcial 2025 (Avaliação Quadrienal CAPES)": 5,
+      "Ano de Criação": 2010,
+      "Oferta": "Mestrado e Doutorado",
+      "Área de Concentração": "DESENVOLVIMENTO REGIONAL SUSTENTÁVEL",
+      "Linhas de Pesquisa": "REGIONALIDADE E DESENVOLVIMENTO; EDUCAÇÃO E DESENVOLVIMENTO ",
+      "Fonte": "UNIVERSIDADE TECNOLÓGICA FEDERAL DO PARANÁ. Programa de Pós-Graduação em Desenvolvimento Regional. Produção Acadêmica. Pato Branco. Disponível em: https://www.utfpr.edu.br/cursos/coordenacoes/stricto-sensu/ppgdr-pb/producao-academica. Acesso em: 20 nov. 2025."
+    },
+    {
+      "university_id": 4,
+      "IES2": "UFT",
+      "Programa2": "Programa de Pós-graduação em Desenvolvimento Regional",
+      "Sigla2": "PPGDR",
+      "Nota Parcial 2025 (Avaliação Quadrienal CAPES)": 6,
+      "Ano de Criação": 2007,
+      "Oferta": "Mestrado e Doutorado",
+      "Área de Concentração": "DESENVOLVIMENTO REGIONAL",
+      "Linhas de Pesquisa": "1 SOCIEDADE, POLITICAS PUBLICAS E DESENVOLVIMENTO REGIONAL; 2 ECONOMIA, PLANEJAMENTO E DESENVOLVIMENTO REGIONAL ",
+      "Fonte": "UNIVERSIDADE FEDERAL DO TOCANTINS. Repositório Institucional. Palmas. Disponível em: https://repositorio.uft.edu.br/handle/11612/24. Acesso em: 20 nov. 2025."
+    },
+    {
+      "university_id": 5,
+      "IES2": "UNIFACS",
+      "Programa2": "Programa de Pós-graduação em Desenvolvimento Regional e Urbano",
+      "Sigla2": "PPGDRU",
+      "Nota Parcial 2025 (Avaliação Quadrienal CAPES)": 5,
+      "Ano de Criação": 1999,
+      "Oferta": "Mestrado e Doutorado",
+      "Área de Concentração": "PROCESSOS URBANOS E REGIONAIS DO DESENVOLVIMENTO",
+      "Linhas de Pesquisa": "DESENVOLVIMENTO E POLÍTICAS REGIONAIS; DESENVOLVIMENTO URBANO, POLÍTICAS URBANAS E REDES DE CIDADES ",
+      "Fonte": "UNIVERSIDADE SALVADOR. Biblioteca Digital de Teses e Dissertações. Salvador. Disponível em: https://tede.unifacs.br/tede/. Acesso em: 20 nov. 2025."
+    }
+  ]
+}
