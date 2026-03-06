@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, joinedload
 from .database import models, connection, crud, dtos
+import json
 from .scrapers.base import BaseScraper
 from .scrapers.furb import FurbScraper
 from .scrapers.unisc import UniscScraper
@@ -117,9 +118,17 @@ def read_publications(
     type: str = None, 
     sort_by: str = 'id',
     order: str = 'asc',
+    filters: str = None,
     db: Session = Depends(get_db)
 ):
-    result = crud.get_publications(db, skip=skip, limit=limit, type_filter=type, sort_by=sort_by, order=order)
+    filters_dict = None
+    if filters:
+        try:
+            filters_dict = json.loads(filters)
+        except json.JSONDecodeError:
+            pass
+    
+    result = crud.get_publications(db, skip=skip, limit=limit, type_filter=type, sort_by=sort_by, order=order, filters=filters_dict)
     
     # Map to DTO
     publications_dto = []
@@ -151,6 +160,11 @@ def read_publications(
 @app.get("/stats")
 def read_stats(db: Session = Depends(get_db)):
     return crud.get_publication_stats(db)
+
+@app.get("/universities/")
+def read_universities(db: Session = Depends(get_db)):
+    universities = db.query(models.University).all()
+    return [{"id": u.id, "name": u.name, "region": u.region} for u in universities]
 
 @app.get("/export/csv")
 def export_csv(db: Session = Depends(get_db)):

@@ -7,7 +7,7 @@ import Table from '../components/Table';
 import Spinner from '../components/Spinner';
 import Tabs from '../components/Tabs';
 import Pagination from '../components/Pagination';
-import { getPublications, startFurbScrape, downloadCSV, downloadExcel, getStats, api } from '../services/api';
+import { getPublications, startFurbScrape, downloadCSV, downloadExcel, getStats, getUniversities, api } from '../services/api';
 
 const Dashboard = () => {
     const [publications, setPublications] = useState([]);
@@ -24,6 +24,17 @@ const Dashboard = () => {
     // Sorting State
     const [sortConfig, setSortConfig] = useState({ key: 'id', direction: 'asc' });
 
+    // Filters State
+    const [filters, setFilters] = useState({
+        universidade: '',
+        titulo: '',
+        autor: '',
+        orientador: '',
+        palavras_chave: '',
+        ano: ''
+    });
+    const [universities, setUniversities] = useState([]);
+
     const fetchData = async () => {
         setLoading(true);
         try {
@@ -36,13 +47,17 @@ const Dashboard = () => {
             // Publications with Sorting
             // Note: api.get is used directly here to pass sort params if getPublications doesn't support them yet
             // Or we update getPublications in api.js. Let's use api.get directly for custom params to be safe.
+            const activeFilters = Object.fromEntries(
+                Object.entries(filters).filter(([_, value]) => value !== '')
+            );
             const response = await api.get('/publications/', {
                 params: {
                     skip,
                     limit: PAGE_SIZE,
                     type: activeTab,
                     sort_by: sortConfig.key,
-                    order: sortConfig.direction
+                    order: sortConfig.direction,
+                    filters: Object.keys(activeFilters).length > 0 ? JSON.stringify(activeFilters) : null
                 }
             });
 
@@ -58,10 +73,39 @@ const Dashboard = () => {
 
     useEffect(() => {
         fetchData();
-    }, [currentPage, activeTab, sortConfig]);
+    }, [currentPage, activeTab, sortConfig, filters]);
+
+    useEffect(() => {
+        const fetchUniversities = async () => {
+            try {
+                const data = await getUniversities();
+                setUniversities(data);
+            } catch (error) {
+                console.error("Failed to fetch universities", error);
+            }
+        };
+        fetchUniversities();
+    }, []);
 
     const handleTabChange = (tabId) => {
         setActiveTab(tabId);
+        setCurrentPage(1);
+    };
+
+    const handleFilterChange = (key, value) => {
+        setFilters(prev => ({ ...prev, [key]: value }));
+        setCurrentPage(1);
+    };
+
+    const clearFilters = () => {
+        setFilters({
+            universidade: '',
+            titulo: '',
+            autor: '',
+            orientador: '',
+            palavras_chave: '',
+            ano: ''
+        });
         setCurrentPage(1);
     };
 
@@ -89,14 +133,14 @@ const Dashboard = () => {
 
     const columns = [
         { header: 'ID', accessor: 'id', className: 'w-16 whitespace-nowrap' },
-        { header: 'Universidade', accessor: 'universidade', className: 'w-24 whitespace-nowrap' },
+        { header: 'Universidade', accessor: 'universidade', filterable: true, filterKey: 'universidade', className: 'w-24 whitespace-nowrap' },
         {
             header: 'PPG',
             accessor: 'ppg',
             className: 'min-w-[200px] whitespace-normal text-xs'
         },
-        { header: 'Título', accessor: 'titulo', className: 'min-w-[300px] whitespace-normal' },
-        { header: 'Autor', accessor: 'autor', className: 'min-w-[200px] whitespace-normal' },
+        { header: 'Título', accessor: 'titulo', filterable: true, filterKey: 'titulo', className: 'min-w-[300px] whitespace-normal' },
+        { header: 'Autor', accessor: 'autor', filterable: true, filterKey: 'autor', className: 'min-w-[200px] whitespace-normal' },
         { header: 'Tipo', accessor: 'tipo_documento', className: 'w-24 whitespace-nowrap' },
         {
             header: (
@@ -114,9 +158,11 @@ const Dashboard = () => {
                 </button>
             ),
             accessor: 'ano',
+            filterable: true,
+            filterKey: 'ano',
             className: 'w-24 whitespace-nowrap'
         },
-        { header: 'Orientador', accessor: 'orientador', className: 'min-w-[150px] whitespace-normal' },
+        { header: 'Orientador', accessor: 'orientador', filterable: true, filterKey: 'orientador', className: 'min-w-[150px] whitespace-normal' },
         { header: 'Coorientador', accessor: 'coorientador', render: (row) => row.coorientador || 'N/A', className: 'min-w-[150px] whitespace-normal' },
         {
             header: 'Resumo',
@@ -126,6 +172,8 @@ const Dashboard = () => {
         {
             header: 'Palavras-chave',
             accessor: 'palavras_chave',
+            filterable: true,
+            filterKey: 'palavras_chave',
             render: (row) => row.palavras_chave ? <div className="text-xs italic text-indigo-700" title={row.palavras_chave}>{row.palavras_chave}</div> : 'N/A',
             className: 'min-w-[200px] whitespace-normal'
         },
@@ -219,15 +267,27 @@ const Dashboard = () => {
                     <Card title="Dados Coletados">
                         <div className="mb-4 flex justify-between items-center">
                             <Tabs tabs={tabs} activeTab={activeTab} onTabChange={handleTabChange} />
-                            <Button variant="secondary" onClick={fetchData} className="text-sm">
-                                Atualizar Lista
-                            </Button>
+                            <div className="flex gap-2">
+                                <Button variant="secondary" onClick={clearFilters} className="text-sm">
+                                    Limpar Filtros
+                                </Button>
+                                <Button variant="secondary" onClick={fetchData} className="text-sm">
+                                    Atualizar Lista
+                                </Button>
+                            </div>
                         </div>
+                        
                         {loading ? (
                             <Spinner className="py-10" />
                         ) : (
                             <>
-                                <Table data={publications} columns={columns} />
+                                <Table 
+                                    data={publications} 
+                                    columns={columns} 
+                                    filters={filters}
+                                    onFilterChange={handleFilterChange}
+                                    universities={universities}
+                                />
                                 <Pagination
                                     currentPage={currentPage}
                                     totalCount={totalCount}

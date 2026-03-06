@@ -48,13 +48,36 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
     db.refresh(db_pub)
     return db_pub
 
-def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: str = None, sort_by: str = 'id', order: str = 'asc'):
+def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: str = None, sort_by: str = 'id', order: str = 'asc', filters: dict = None):
     query = db.query(models.Publication).options(
         joinedload(models.Publication.ppg).joinedload(models.PPG.university)
     )
     
     if type_filter and type_filter != 'all':
         query = query.filter(models.Publication.tipo_documento == type_filter)
+    
+    # Apply filters
+    if filters:
+        # Universidade filter - requires join with PPG and University
+        if filters.get('universidade'):
+            query = query.join(models.Publication.ppg).join(models.PPG.university)
+            query = query.filter(models.University.name.ilike(f"%{filters['universidade']}%"))
+        
+        # Text filters using ilike (case-insensitive contains)
+        if filters.get('titulo'):
+            query = query.filter(models.Publication.titulo.ilike(f"%{filters['titulo']}%"))
+        
+        if filters.get('autor'):
+            query = query.filter(models.Publication.autor.ilike(f"%{filters['autor']}%"))
+        
+        if filters.get('orientador'):
+            query = query.filter(models.Publication.orientador.ilike(f"%{filters['orientador']}%"))
+        
+        if filters.get('palavras_chave'):
+            query = query.filter(models.Publication.palavras_chave.ilike(f"%{filters['palavras_chave']}%"))
+        
+        if filters.get('ano'):
+            query = query.filter(models.Publication.ano == filters['ano'])
         
     total = query.count()
     

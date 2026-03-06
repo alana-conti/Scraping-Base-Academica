@@ -6,8 +6,17 @@ export const api = axios.create({
     baseURL: API_URL,
 });
 
-export const getPublications = async (skip = 0, limit = 50, type = 'all') => {
-    const response = await api.get(`/publications/?skip=${skip}&limit=${limit}&type=${type}`);
+export const getPublications = async (skip = 0, limit = 50, type = 'all', filters = null) => {
+    let url = `/publications/?skip=${skip}&limit=${limit}&type=${type}`;
+    if (filters) {
+        url += `&filters=${encodeURIComponent(JSON.stringify(filters))}`;
+    }
+    const response = await api.get(url);
+    return response.data;
+};
+
+export const getUniversities = async () => {
+    const response = await api.get('/universities/');
     return response.data;
 };
 
