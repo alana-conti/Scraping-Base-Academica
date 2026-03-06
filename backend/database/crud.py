@@ -146,7 +146,16 @@ def get_analytics_ppg_types(db: Session):
             data[key]["Doutorado"] += count
             
     # Convert to list format
-    return [{"universidade": v["Universidade"], "ppg": v["PPG"], "label": v["label"], "mestrado": v["Mestrado"], "doutorado": v["Doutorado"]} for v in data.values()]
+    return [
+        {
+            "universidade": v["Universidade"], 
+            "ppg": v["PPG"], 
+            "label": v["label"], 
+            "mestrado": v["Mestrado"], 
+            "doutorado": v["Doutorado"],
+            "total": v["Mestrado"] + v["Doutorado"]
+        } for v in data.values()
+    ]
 
 def get_analytics_ppg_years(db: Session):
     from sqlalchemy import func
@@ -209,3 +218,211 @@ def get_analytics_ppg_missing(db: Session):
      
     return [{"universidade": r[0], "ppg": r[1], "falta_resumo": int(r[2] or 0), "falta_palavras_chave": int(r[3] or 0)} for r in results]
 
+def get_analytics_keywords(db: Session, limit: int = 50):
+    import re
+    # Fetch all non-null keywords
+    publications = db.query(models.Publication.palavras_chave).filter(
+        models.Publication.palavras_chave.isnot(None),
+        models.Publication.palavras_chave != '',
+        models.Publication.palavras_chave != 'N/A',
+        models.Publication.palavras_chave != 'n/a'
+    ).all()
+
+    keyword_counts = {}
+    
+    for (keywords_str,) in publications:
+        if keywords_str:
+            # Split by comma or semicolon
+            keywords = re.split(r'[,;]\s*', keywords_str)
+            for kw in keywords:
+                cleaned = kw.strip().title()
+                if cleaned and len(cleaned) > 2:
+                    keyword_counts[cleaned] = keyword_counts.get(cleaned, 0) + 1
+                    
+    # Sort descending and limit
+    sorted_keywords = sorted(keyword_counts.items(), key=lambda x: x[1], reverse=True)
+    
+    return {
+        "total": len(keyword_counts),
+        "keywords": [{"palavra": k, "frequencia": v} for k, v in sorted_keywords[:limit]]
+    }
+
+def get_analytics_keywords_by_ppg(db: Session):
+    from sqlalchemy import func
+    import re
+    from collections import Counter
+
+    # Fetch all publications with PPG and University info
+    publications = db.query(
+        models.University.name.label('university_name'),
+        models.PPG.nome_programa,
+        models.PPG.sigla,
+        models.Publication.palavras_chave
+    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+     .join(models.University, models.PPG.university_id == models.University.id).all()
+
+    # Group keywords and count publications by PPG AND Year
+    ppg_data = {}
+    for uni_name, ppg_name, sigla, kw_str, year in db.query(
+        models.University.name,
+        models.PPG.nome_programa,
+        models.PPG.sigla,
+        models.Publication.palavras_chave,
+        models.Publication.ano
+    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+     .join(models.University, models.PPG.university_id == models.University.id).all():
+        
+        key = (uni_name, ppg_name, sigla)
+        if key not in ppg_data:
+            ppg_data[key] = {
+                "Geral": {"total_pubs": 0, "keywords": Counter()},
+                "years": {}
+            }
+        
+        # Add to General
+        ppg_data[key]["Geral"]["total_pubs"] += 1
+        
+        # Add to specific year if available
+        if year:
+            if year not in ppg_data[key]["years"]:
+                ppg_data[key]["years"][year] = {"total_pubs": 0, "keywords": Counter()}
+            ppg_data[key]["years"][year]["total_pubs"] += 1
+
+        if kw_str and kw_str not in ['N/A', 'n/a', '']:
+            keywords = re.split(r'[,;]\s*', kw_str)
+            for kw in keywords:
+                cleaned = kw.strip().title()
+                if cleaned and len(cleaned) > 2:
+                    # Add to General
+                    ppg_data[key]["Geral"]["keywords"][cleaned] += 1
+                    # Add to specific year
+                    if year:
+                        ppg_data[key]["years"][year]["keywords"][cleaned] += 1
+
+    # Format result
+    result = []
+    for (uni_name, ppg_name, sigla), stats in ppg_data.items():
+        label = f"{uni_name}/{sigla}" if sigla else f"{uni_name}/{ppg_name}"
+        
+        # Calculate total keywords
+        total_keywords_all = sum(stats["Geral"]["keywords"].values())
+        
+        # Format general top keywords
+        general_top = [{"palavra": k, "frequencia": v} for k, v in stats["Geral"]["keywords"].most_common(50)]
+        
+        # Format years breakdown
+        years_breakdown = {}
+        for year, year_stats in stats["years"].items():
+            years_breakdown[str(year)] = {
+                "total_publications": year_stats["total_pubs"],
+                "total_keywords": sum(year_stats["keywords"].values()),
+                "top_keywords": [{"palavra": k, "frequencia": v} for k, v in year_stats["keywords"].most_common(50)]
+            }
+        
+        result.append({
+            "universidade": uni_name,
+            "ppg": ppg_name,
+            "sigla": sigla,
+            "label": label,
+            "total_publications": stats["Geral"]["total_pubs"],
+            "total_keywords": total_keywords_all,
+            "years_data": {
+                "Geral": {
+                    "total_publications": stats["Geral"]["total_pubs"],
+                    "total_keywords": total_keywords_all,
+                    "top_keywords": general_top
+                },
+                **years_breakdown
+            }
+        })
+
+    return sorted(result, key=lambda x: x["total_publications"], reverse=True)
+
+def get_analytics_keywords_by_year(db: Session):
+    import re
+    from collections import Counter
+
+    # Fetch all publications with year and keywords
+    publications = db.query(
+        models.Publication.ano,
+        models.Publication.palavras_chave
+    ).filter(models.Publication.ano.isnot(None)).all()
+
+    # Group keywords and count publications by year
+    year_data = {}
+    for year, kw_str in publications:
+        if year not in year_data:
+            year_data[year] = {"total_pubs": 0, "keywords": Counter()}
+        
+        year_data[year]["total_pubs"] += 1
+        
+        if kw_str and kw_str not in ['N/A', 'n/a', '']:
+            # Split by comma or semicolon
+            keywords = re.split(r'[,;]\s*', kw_str)
+            for kw in keywords:
+                cleaned = kw.strip().title()
+                if cleaned and len(cleaned) > 2:
+                    year_data[year]["keywords"][cleaned] += 1
+
+    # Format result
+    result = []
+    for year, stats in year_data.items():
+        # Get top 50 keywords WITH counts (expanded limit)
+        top_kws = [{"palavra": k, "frequencia": v} for k, v in stats["keywords"].most_common(50)]
+        
+        result.append({
+            "year": year,
+            "top_keywords": top_kws,
+            "total_publications": stats["total_pubs"],
+            "total_keywords": sum(stats["keywords"].values())
+        })
+
+    # Sort by year descending for the table
+    return sorted(result, key=lambda x: x["year"], reverse=True)
+
+def get_analytics_keywords_by_grade(db: Session):
+    import re
+    from collections import Counter
+    
+    # Initialize data for grades 1 to 7
+    grade_data = {str(i): {"total_pubs": 0, "keywords": Counter()} for i in range(1, 8)}
+    
+    # Fetch publications with their PPG grade
+    results = db.query(
+        models.PPG.nota_capes,
+        models.Publication.palavras_chave
+    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id).all()
+    
+    for nota, kw_str in results:
+        # Normalize grade - some might be numbers, some strings
+        if not nota:
+            continue
+            
+        cleaned_nota = str(nota).strip()
+        if cleaned_nota not in grade_data:
+            # We only care about 1-7 as per objective, but let's handle unexpected
+            continue
+            
+        grade_data[cleaned_nota]["total_pubs"] += 1
+        
+        if kw_str and kw_str not in ['N/A', 'n/a', '']:
+            keywords = re.split(r'[,;]\s*', kw_str)
+            for kw in keywords:
+                cleaned_kw = kw.strip().title()
+                if cleaned_kw and len(cleaned_kw) > 2:
+                    grade_data[cleaned_nota]["keywords"][cleaned_kw] += 1
+                    
+    # Format result
+    result = []
+    for grade in sorted(grade_data.keys()):
+        stats = grade_data[grade]
+        top_kws = [{"palavra": k, "frequencia": v} for k, v in stats["keywords"].most_common(50)]
+        
+        result.append({
+            "nota": grade,
+            "top_keywords": top_kws,
+            "total_publications": stats["total_pubs"],
+            "total_keywords": sum(stats["keywords"].values())
+        })
+        
+    return result

@@ -52,3 +52,22 @@ export const getPpgMissingStats = async () => {
     const response = await api.get('/analytics/ppg-missing');
     return response.data;
 };
+
+export const getKeywordsStats = async (limit = 50) => {
+    const response = await api.get(`/analytics/keywords?limit=${limit}`);
+    return response.data;
+};
+export const getKeywordsByPPG = async () => {
+    const response = await api.get('/analytics/keywords-by-ppg');
+    return response.data;
+};
+
+export const getKeywordsByYear = async () => {
+    const response = await api.get('/analytics/keywords-by-year');
+    return response.data;
+};
+
+export const getKeywordsByGrade = async () => {
+    const response = await api.get('/analytics/keywords-by-grade');
+    return response.data;
+};

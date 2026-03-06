@@ -139,6 +139,9 @@ const Dashboard = () => {
             accessor: 'ppg',
             className: 'min-w-[200px] whitespace-normal text-xs'
         },
+        { header: 'Sigla', accessor: 'sigla', className: 'w-24 whitespace-nowrap' },
+        { header: 'Título', accessor: 'titulo', className: 'min-w-[300px] whitespace-normal' },
+        { header: 'Autor', accessor: 'autor', className: 'min-w-[200px] whitespace-normal' },
         { header: 'Título', accessor: 'titulo', filterable: true, filterKey: 'titulo', className: 'min-w-[300px] whitespace-normal' },
         { header: 'Autor', accessor: 'autor', filterable: true, filterKey: 'autor', className: 'min-w-[200px] whitespace-normal' },
         { header: 'Tipo', accessor: 'tipo_documento', className: 'w-24 whitespace-nowrap' },
@@ -276,14 +279,14 @@ const Dashboard = () => {
                                 </Button>
                             </div>
                         </div>
-                        
+
                         {loading ? (
                             <Spinner className="py-10" />
                         ) : (
                             <>
-                                <Table 
-                                    data={publications} 
-                                    columns={columns} 
+                                <Table
+                                    data={publications}
+                                    columns={columns}
                                     filters={filters}
                                     onFilterChange={handleFilterChange}
                                     universities={universities}
