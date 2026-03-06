@@ -185,45 +185,7 @@ const Dashboard = () => {
             render: (row) => row.palavras_chave ? <div className="text-xs italic text-indigo-700" title={row.palavras_chave}>{row.palavras_chave}</div> : 'N/A',
             className: 'min-w-[200px] whitespace-normal'
         },
-        { header: 'Sigla', accessor: 'sigla', filterable: true, filterKey: 'sigla', className: 'w-24 whitespace-nowrap' },
-        { header: 'Título', accessor: 'titulo', filterable: true, filterKey: 'titulo', className: 'min-w-[300px] whitespace-normal' },
-        { header: 'Autor', accessor: 'autor', filterable: true, filterKey: 'autor', className: 'min-w-[200px] whitespace-normal' },
-        { header: 'Tipo', accessor: 'tipo_documento', className: 'w-24 whitespace-nowrap' },
-        {
-            header: (
-                <button
-                    onClick={() => requestSort('ano')}
-                    className="flex items-center text-xs font-medium text-gray-500 uppercase tracking-wider hover:text-gray-700 focus:outline-none w-full"
-                    title="Ordenar por Ano"
-                >
-                    ANO
-                    {sortConfig.key === 'ano' && (
-                        <span className="ml-1 text-xs">
-                            {sortConfig.direction === 'asc' ? '▲' : '▼'}
-                        </span>
-                    )}
-                </button>
-            ),
-            accessor: 'ano',
-            filterable: true,
-            filterKey: 'ano',
-            className: 'w-24 whitespace-nowrap'
-        },
-        { header: 'Orientador', accessor: 'orientador', filterable: true, filterKey: 'orientador', className: 'min-w-[150px] whitespace-normal' },
-        { header: 'Coorientador', accessor: 'coorientador', render: (row) => row.coorientador || 'N/A', className: 'min-w-[150px] whitespace-normal' },
-        {
-            header: 'Resumo',
-            render: (row) => row.resumo ? <div className="text-xs max-h-24 overflow-y-auto" title={row.resumo}>{row.resumo}</div> : 'N/A',
-            className: 'min-w-[250px] whitespace-normal'
-        },
-        {
-            header: 'Palavras-chave',
-            accessor: 'palavras_chave',
-            filterable: true,
-            filterKey: 'palavras_chave',
-            render: (row) => row.palavras_chave ? <div className="text-xs italic text-indigo-700" title={row.palavras_chave}>{row.palavras_chave}</div> : 'N/A',
-            className: 'min-w-[200px] whitespace-normal'
-        },
+
 
         // New Independent Columns
         {
