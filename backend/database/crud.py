@@ -79,10 +79,32 @@ def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: 
         if filters.get('ano'):
             query = query.filter(models.Publication.ano == filters['ano'])
         
+        # PPG filter - requires join with PPG
+        if filters.get('ppg'):
+            query = query.join(models.Publication.ppg)
+            query = query.filter(models.PPG.nome_programa.ilike(f"%{filters['ppg']}%"))
+        
+        # Sigla filter - requires join with PPG
+        if filters.get('sigla'):
+            query = query.join(models.Publication.ppg)
+            query = query.filter(models.PPG.sigla.ilike(f"%{filters['sigla']}%"))
+        
     total = query.count()
     
-    # Sorting logic
-    sort_column = getattr(models.Publication, sort_by, models.Publication.id)
+    # Sorting logic - handle related table fields
+    sort_column = None
+    if sort_by in ['universidade', 'ppg', 'sigla']:
+        query = query.join(models.Publication.ppg)
+        if sort_by == 'universidade':
+            query = query.join(models.PPG.university)
+            sort_column = models.University.name
+        elif sort_by == 'ppg':
+            sort_column = models.PPG.nome_programa
+        elif sort_by == 'sigla':
+            sort_column = models.PPG.sigla
+    else:
+        sort_column = getattr(models.Publication, sort_by, models.Publication.id)
+    
     if order == 'desc':
         query = query.order_by(sort_column.desc())
     else:

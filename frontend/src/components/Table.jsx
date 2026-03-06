@@ -2,7 +2,15 @@ import React, { useState } from 'react';
 import { Filter } from 'lucide-react';
 import ColumnFilter from './ColumnFilter';
 
-const Table = ({ data, columns, filters = {}, onFilterChange, universities = [] }) => {
+const Table = ({ 
+    data, 
+    columns, 
+    filters = {}, 
+    onFilterChange, 
+    universities = [],
+    sortConfig = null,
+    onSortChange = null
+}) => {
     const [openFilterColumn, setOpenFilterColumn] = useState(null);
 
     if (!data || data.length === 0) {
@@ -20,8 +28,15 @@ const Table = ({ data, columns, filters = {}, onFilterChange, universities = [] 
         setOpenFilterColumn(null);
     };
 
+    const handleSortApply = (key, direction) => {
+        if (onSortChange) {
+            onSortChange(key, direction);
+        }
+    };
+
     const renderHeader = (col, idx) => {
         const hasActiveFilter = col.filterable && filters[col.filterKey];
+        const isSorted = sortConfig && col.sortKey && sortConfig.key === col.sortKey;
         
         const headerContent = (
             <div className="flex items-center gap-1">
@@ -32,8 +47,8 @@ const Table = ({ data, columns, filters = {}, onFilterChange, universities = [] 
                             e.stopPropagation();
                             handleFilterClick(col.filterKey);
                         }}
-                        className={`p-0.5 rounded hover:bg-gray-200 transition-colors ${hasActiveFilter ? 'text-indigo-600' : 'text-gray-400'}`}
-                        title="Filtrar"
+                        className={`p-0.5 rounded hover:bg-gray-200 transition-colors ${hasActiveFilter || isSorted ? 'text-indigo-600' : 'text-gray-400'}`}
+                        title="Filtrar e Ordenar"
                     >
                         <Filter className="h-4 w-4" />
                     </button>
@@ -56,6 +71,9 @@ const Table = ({ data, columns, filters = {}, onFilterChange, universities = [] 
                         filterValue={filters[col.filterKey]}
                         onFilterChange={handleFilterApply}
                         universities={universities}
+                        sortConfig={sortConfig}
+                        onSortChange={handleSortApply}
+                        sortKey={col.sortKey}
                     />
                 )}
             </th>

@@ -27,6 +27,8 @@ const Dashboard = () => {
     // Filters State
     const [filters, setFilters] = useState({
         universidade: '',
+        ppg: '',
+        sigla: '',
         titulo: '',
         autor: '',
         orientador: '',
@@ -100,12 +102,19 @@ const Dashboard = () => {
     const clearFilters = () => {
         setFilters({
             universidade: '',
+            ppg: '',
+            sigla: '',
             titulo: '',
             autor: '',
             orientador: '',
             palavras_chave: '',
             ano: ''
         });
+        setCurrentPage(1);
+    };
+
+    const clearSort = () => {
+        setSortConfig({ key: 'id', direction: 'asc' });
         setCurrentPage(1);
     };
 
@@ -123,25 +132,60 @@ const Dashboard = () => {
         }
     };
 
-    const requestSort = (key) => {
-        let direction = 'asc';
-        if (sortConfig.key === key && sortConfig.direction === 'asc') {
-            direction = 'desc';
+    const requestSort = (key, direction) => {
+        if (direction === null) {
+            setSortConfig({ key: 'id', direction: 'asc' });
+        } else if (direction) {
+            setSortConfig({ key, direction });
+        } else {
+            const newDirection = sortConfig.key === key && sortConfig.direction === 'asc' ? 'desc' : 'asc';
+            setSortConfig({ key, direction: newDirection });
         }
-        setSortConfig({ key, direction });
     };
 
     const columns = [
         { header: 'ID', accessor: 'id', className: 'w-16 whitespace-nowrap' },
-        { header: 'Universidade', accessor: 'universidade', filterable: true, filterKey: 'universidade', className: 'w-24 whitespace-nowrap' },
+        { header: 'Universidade', accessor: 'universidade', filterable: true, filterKey: 'universidade', sortable: true, sortKey: 'universidade', className: 'w-24 whitespace-nowrap' },
         {
             header: 'PPG',
             accessor: 'ppg',
+            filterable: true,
+            filterKey: 'ppg',
+            sortable: true,
+            sortKey: 'ppg',
             className: 'min-w-[200px] whitespace-normal text-xs'
         },
-        { header: 'Sigla', accessor: 'sigla', className: 'w-24 whitespace-nowrap' },
-        { header: 'Título', accessor: 'titulo', className: 'min-w-[300px] whitespace-normal' },
-        { header: 'Autor', accessor: 'autor', className: 'min-w-[200px] whitespace-normal' },
+        { header: 'Sigla', accessor: 'sigla', filterable: true, filterKey: 'sigla', sortable: true, sortKey: 'sigla', className: 'w-24 whitespace-nowrap' },
+        { header: 'Título', accessor: 'titulo', filterable: true, filterKey: 'titulo', sortable: true, sortKey: 'titulo', className: 'min-w-[300px] whitespace-normal' },
+        { header: 'Autor', accessor: 'autor', filterable: true, filterKey: 'autor', sortable: true, sortKey: 'autor', className: 'min-w-[200px] whitespace-nowrap' },
+        { header: 'Tipo', accessor: 'tipo_documento', className: 'w-24 whitespace-nowrap' },
+        {
+            header: 'ANO',
+            accessor: 'ano',
+            filterable: true,
+            filterKey: 'ano',
+            sortable: true,
+            sortKey: 'ano',
+            className: 'w-24 whitespace-nowrap'
+        },
+        { header: 'Orientador', accessor: 'orientador', filterable: true, filterKey: 'orientador', sortable: true, sortKey: 'orientador', className: 'min-w-[150px] whitespace-nowrap' },
+        { header: 'Coorientador', accessor: 'coorientador', render: (row) => row.coorientador || 'N/A', className: 'min-w-[150px] whitespace-nowrap' },
+        {
+            header: 'Resumo',
+            render: (row) => row.resumo ? <div className="text-xs max-h-24 overflow-y-auto" title={row.resumo}>{row.resumo}</div> : 'N/A',
+            className: 'min-w-[250px] whitespace-normal'
+        },
+        {
+            header: 'Palavras-chave',
+            accessor: 'palavras_chave',
+            filterable: true,
+            filterKey: 'palavras_chave',
+            sortable: true,
+            sortKey: 'palavras_chave',
+            render: (row) => row.palavras_chave ? <div className="text-xs italic text-indigo-700" title={row.palavras_chave}>{row.palavras_chave}</div> : 'N/A',
+            className: 'min-w-[200px] whitespace-normal'
+        },
+        { header: 'Sigla', accessor: 'sigla', filterable: true, filterKey: 'sigla', className: 'w-24 whitespace-nowrap' },
         { header: 'Título', accessor: 'titulo', filterable: true, filterKey: 'titulo', className: 'min-w-[300px] whitespace-normal' },
         { header: 'Autor', accessor: 'autor', filterable: true, filterKey: 'autor', className: 'min-w-[200px] whitespace-normal' },
         { header: 'Tipo', accessor: 'tipo_documento', className: 'w-24 whitespace-nowrap' },
@@ -271,6 +315,11 @@ const Dashboard = () => {
                         <div className="mb-4 flex justify-between items-center">
                             <Tabs tabs={tabs} activeTab={activeTab} onTabChange={handleTabChange} />
                             <div className="flex gap-2">
+                                {sortConfig.key !== 'id' && (
+                                    <Button variant="secondary" onClick={clearSort} className="text-sm">
+                                        Limpar Ordenação
+                                    </Button>
+                                )}
                                 <Button variant="secondary" onClick={clearFilters} className="text-sm">
                                     Limpar Filtros
                                 </Button>
@@ -290,6 +339,8 @@ const Dashboard = () => {
                                     filters={filters}
                                     onFilterChange={handleFilterChange}
                                     universities={universities}
+                                    sortConfig={sortConfig}
+                                    onSortChange={requestSort}
                                 />
                                 <Pagination
                                     currentPage={currentPage}
