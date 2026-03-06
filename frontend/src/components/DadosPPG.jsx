@@ -283,26 +283,50 @@ const DadosPPG = () => {
         );
     };
 
-    const UniversityAgeScatterPlot = () => {
+    const UniversityAgeScatterPlot = ({ type = 'total' }) => {
         const currentYear = 2024;
         const scatterData = yearsData.map(item => {
             const age = item.ano_criacao ? currentYear - item.ano_criacao : 0;
-            let totalPubs = 0;
-            Object.values(item.anos).forEach(yearData => {
-                totalPubs += (yearData.total || 0);
-            });
+            let val = 0;
+            if (type === 'total') {
+                Object.values(item.anos).forEach(yearData => {
+                    val += (yearData.total || 0);
+                });
+            } else {
+                Object.values(item.anos).forEach(yearData => {
+                    val += (yearData[type] || 0);
+                });
+            }
             return {
                 name: item.universidade,
                 ppg: item.ppg,
                 age: age,
-                total: totalPubs,
+                value: val,
                 label: `${item.universidade} (${item.ppg})`
             };
-        }).filter(d => d.age > 0);
+        }).filter(d => d.age > 0 && d.value > 0);
+
+        const titleMap = {
+            total: 'Produção Total',
+            mestrado: 'Produção de Dissertações',
+            doutorado: 'Produção de Teses'
+        };
+
+        const labelMap = {
+            total: 'Trabalhos',
+            mestrado: 'Dissertações',
+            doutorado: 'Teses'
+        };
+
+        const idMap = {
+            total: 'chart-scatter-age-total',
+            mestrado: 'chart-scatter-age-mestrado',
+            doutorado: 'chart-scatter-age-doutorado'
+        };
 
         return (
-            <div id="chart-scatter-age" className="p-10 h-[500px] w-full bg-white flex flex-col items-center">
-                <h4 className="font-bold text-gray-700 mb-8 text-center text-lg">Relação Idade da Universidade vs. Produção Total</h4>
+            <div id={idMap[type]} className="p-10 h-[500px] w-full bg-white flex flex-col items-center">
+                <h4 className="font-bold text-gray-700 mb-8 text-center text-lg">Relação Idade da Universidade vs. {titleMap[type]}</h4>
                 <ResponsiveContainer width="100%" height="90%">
                     <ScatterChart margin={{ top: 50, right: 50, bottom: 60, left: 40 }}>
                         <CartesianGrid strokeDasharray="3 3" />
@@ -316,9 +340,9 @@ const DadosPPG = () => {
                         />
                         <YAxis
                             type="number"
-                            dataKey="total"
-                            name="Trabalhos"
-                            label={{ value: 'Quantidade de Trabalhos', position: 'insideTopLeft', offset: 0, dy: -35, dx: 70, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
+                            dataKey="value"
+                            name={labelMap[type]}
+                            label={{ value: `Quantidade de ${labelMap[type]}`, position: 'insideTopLeft', offset: 0, dy: -35, dx: 70, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
                             tick={{ fontSize: 11 }}
                         />
                         <ZAxis type="category" dataKey="name" name="Universidade" />
@@ -338,8 +362,8 @@ const DadosPPG = () => {
                                                         <p className="text-sm font-bold text-gray-700">{data.age} anos</p>
                                                     </div>
                                                     <div>
-                                                        <p className="text-[10px] text-gray-400 uppercase font-bold text-right">Trabalhos</p>
-                                                        <p className="text-sm font-bold text-blue-600 text-right">{data.total}</p>
+                                                        <p className="text-[10px] text-gray-400 uppercase font-bold text-right">{labelMap[type]}</p>
+                                                        <p className="text-sm font-bold text-blue-600 text-right">{data.value}</p>
                                                     </div>
                                                 </div>
                                             </div>
@@ -349,7 +373,7 @@ const DadosPPG = () => {
                                 return null;
                             }}
                         />
-                        <Scatter name="Produção por Idade" data={scatterData} fill="#3b82f6">
+                        <Scatter name={titleMap[type]} data={scatterData} fill="#3b82f6">
                             {scatterData.map((entry, index) => (
                                 <Cell key={`cell-${index}`} fill={colors[index % colors.length]} fillOpacity={0.7} strokeWidth={1} stroke={colors[index % colors.length]} />
                             ))}
@@ -359,8 +383,8 @@ const DadosPPG = () => {
                             if (scatterData.length < 2) return null;
                             const n = scatterData.length;
                             const sumX = scatterData.reduce((acc, d) => acc + d.age, 0);
-                            const sumY = scatterData.reduce((acc, d) => acc + d.total, 0);
-                            const sumXY = scatterData.reduce((acc, d) => acc + (d.age * d.total), 0);
+                            const sumY = scatterData.reduce((acc, d) => acc + d.value, 0);
+                            const sumXY = scatterData.reduce((acc, d) => acc + (d.age * d.value), 0);
                             const sumX2 = scatterData.reduce((acc, d) => acc + (d.age * d.age), 0);
 
                             const slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
@@ -370,8 +394,8 @@ const DadosPPG = () => {
                             const maxX = Math.max(...scatterData.map(d => d.age));
 
                             const trendData = [
-                                { age: minX, total: slope * minX + intercept },
-                                { age: maxX, total: slope * maxX + intercept }
+                                { age: minX, value: slope * minX + intercept },
+                                { age: maxX, value: slope * maxX + intercept }
                             ];
 
                             return (
@@ -669,21 +693,27 @@ const DadosPPG = () => {
                                     ['Universidade', 'Programa de Pós-graduação', 'Mestrado (Dissertações)', 'Doutorado (Teses)', 'Total'],
                                     ...typesData.map(row => [row.universidade, row.ppg, row.mestrado, row.doutorado, row.total])
                                 ], 'tipos_trabalhos_ppg');
-                            } else if (viewModeTypes === 'chart' && currentSlideTypes === 3) {
+                            } else if (viewModeTypes === 'chart' && currentSlideTypes >= 3) {
                                 const currentYear = 2024;
-                                const csvData = [['Universidade', 'PPG', 'Ano Criação', 'Idade (Anos)', 'Total de Trabalhos']];
+                                const type = currentSlideTypes === 3 ? 'total' : (currentSlideTypes === 4 ? 'mestrado' : 'doutorado');
+                                const label = currentSlideTypes === 3 ? 'Total de Trabalhos' : (currentSlideTypes === 4 ? 'Dissertações' : 'Teses');
+                                const csvData = [['Universidade', 'PPG', 'Ano Criação', 'Idade (Anos)', label]];
                                 yearsData.forEach(item => {
-                                    let total = 0;
-                                    Object.values(item.anos).forEach(y => total += (y.total || 0));
+                                    let val = 0;
+                                    if (type === 'total') {
+                                        Object.values(item.anos).forEach(y => val += (y.total || 0));
+                                    } else {
+                                        Object.values(item.anos).forEach(y => val += (y[type] || 0));
+                                    }
                                     csvData.push([
                                         item.universidade,
                                         item.ppg,
                                         item.ano_criacao || '-',
                                         item.ano_criacao ? currentYear - item.ano_criacao : '-',
-                                        total
+                                        val
                                     ]);
                                 });
-                                exportToCSV(csvData, 'idade_vs_producao_universidades');
+                                exportToCSV(csvData, `idade_vs_producao_${type}`);
                             } else {
                                 const type = currentSlideTypes === 1 ? 'mestrado' : 'doutorado';
                                 const uniStats = getUniversityStats();
@@ -700,7 +730,9 @@ const DadosPPG = () => {
                                 if (currentSlideTypes === 0) elementId = 'chart-types';
                                 else if (currentSlideTypes === 1) elementId = 'histogram-university-mestrado';
                                 else if (currentSlideTypes === 2) elementId = 'histogram-university-doutorado';
-                                else if (currentSlideTypes === 3) elementId = 'chart-scatter-age';
+                                else if (currentSlideTypes === 3) elementId = 'chart-scatter-age-total';
+                                else if (currentSlideTypes === 4) elementId = 'chart-scatter-age-mestrado';
+                                else if (currentSlideTypes === 5) elementId = 'chart-scatter-age-doutorado';
                             }
                             exportToImage(elementId, `tipos_trabalhos_${viewModeTypes}_slide_${currentSlideTypes}`);
                         }}
@@ -735,7 +767,7 @@ const DadosPPG = () => {
                 {viewModeTypes === 'chart' && (
                     <div className="relative group">
                         <button
-                            onClick={() => setCurrentSlideTypes(prev => (prev - 1 + 4) % 4)}
+                            onClick={() => setCurrentSlideTypes(prev => (prev - 1 + 6) % 6)}
                             className="absolute left-2 top-1/2 -translate-y-1/2 z-10 p-2 bg-white/80 hover:bg-white rounded-full shadow-md text-gray-700 transition-all opacity-0 group-hover:opacity-100"
                             title="Anterior"
                             data-html2canvas-ignore
@@ -747,11 +779,13 @@ const DadosPPG = () => {
                             {currentSlideTypes === 0 && <TypesChart />}
                             {currentSlideTypes === 1 && <UniversityHistogram type="mestrado" />}
                             {currentSlideTypes === 2 && <UniversityHistogram type="doutorado" />}
-                            {currentSlideTypes === 3 && <UniversityAgeScatterPlot />}
+                            {currentSlideTypes === 3 && <UniversityAgeScatterPlot type="total" />}
+                            {currentSlideTypes === 4 && <UniversityAgeScatterPlot type="mestrado" />}
+                            {currentSlideTypes === 5 && <UniversityAgeScatterPlot type="doutorado" />}
                         </div>
 
                         <button
-                            onClick={() => setCurrentSlideTypes(prev => (prev + 1) % 4)}
+                            onClick={() => setCurrentSlideTypes(prev => (prev + 1) % 6)}
                             className="absolute right-2 top-1/2 -translate-y-1/2 z-10 p-2 bg-white/80 hover:bg-white rounded-full shadow-md text-gray-700 transition-all opacity-0 group-hover:opacity-100"
                             title="Próximo"
                             data-html2canvas-ignore
@@ -761,7 +795,7 @@ const DadosPPG = () => {
 
                         {/* Slide Indicators */}
                         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2" data-html2canvas-ignore>
-                            {[0, 1, 2, 3].map((idx) => (
+                            {[0, 1, 2, 3, 4, 5].map((idx) => (
                                 <button
                                     key={idx}
                                     onClick={() => setCurrentSlideTypes(idx)}
