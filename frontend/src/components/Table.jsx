@@ -1,21 +1,139 @@
-import React, { useState } from 'react';
-import { Filter } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Filter, GripVertical } from 'lucide-react';
+import {
+    DndContext,
+    closestCenter,
+    KeyboardSensor,
+    PointerSensor,
+    useSensor,
+    useSensors,
+} from '@dnd-kit/core';
+import {
+    arrayMove,
+    SortableContext,
+    sortableKeyboardCoordinates,
+    horizontalListSortingStrategy,
+    useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import ColumnFilter from './ColumnFilter';
+
+const SortableHeader = ({ col, hasActiveFilter, isSorted, filters, openFilterColumn, onFilterClick, onFilterApply, onSortApply, sortConfig, universities }) => {
+    const {
+        attributes,
+        listeners,
+        setNodeRef,
+        transform,
+        transition,
+        isDragging,
+    } = useSortable({ id: col.accessor || col.header });
+
+    const style = {
+        transform: CSS.Transform.toString(transform),
+        transition,
+        zIndex: isDragging ? 10 : 'auto',
+    };
+
+    const headerContent = (
+        <div className="flex items-center gap-1">
+            <button
+                {...attributes}
+                {...listeners}
+                className={`p-0.5 rounded cursor-grab hover:bg-gray-200 transition-colors touch-none ${isDragging ? 'cursor-grabbing text-indigo-600' : 'text-gray-400'}`}
+                title="Arrastar para reordenar"
+            >
+                <GripVertical className="h-4 w-4" />
+            </button>
+            <span>{col.header}</span>
+            {col.filterable && (
+                <button
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onFilterClick(col.filterKey);
+                    }}
+                    className={`p-0.5 rounded hover:bg-gray-200 transition-colors ${hasActiveFilter || isSorted ? 'text-indigo-600' : 'text-gray-400'}`}
+                    title="Filtrar e Ordenar"
+                >
+                    <Filter className="h-4 w-4" />
+                </button>
+            )}
+        </div>
+    );
+
+    return (
+        <th
+            ref={setNodeRef}
+            style={style}
+            scope="col"
+            className={`px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider relative ${col.headerClassName || ''} ${isDragging ? 'opacity-50 bg-indigo-50' : ''}`}
+        >
+            {headerContent}
+            {col.filterable && openFilterColumn === col.filterKey && (
+                <ColumnFilter
+                    isOpen={true}
+                    onClose={() => onFilterClick(null)}
+                    filterKey={col.filterKey}
+                    filterValue={filters[col.filterKey]}
+                    onFilterChange={onFilterApply}
+                    universities={universities}
+                    sortConfig={sortConfig}
+                    onSortChange={onSortApply}
+                    sortKey={col.sortKey}
+                />
+            )}
+        </th>
+    );
+};
 
 const Table = ({ 
     data, 
-    columns, 
+    columns: initialColumns, 
     filters = {}, 
     onFilterChange, 
     universities = [],
     sortConfig = null,
-    onSortChange = null
+    onSortChange = null,
+    onColumnsChange = null
 }) => {
+    const [columns, setColumns] = useState(initialColumns);
     const [openFilterColumn, setOpenFilterColumn] = useState(null);
+
+    useEffect(() => {
+        setColumns(initialColumns);
+    }, [initialColumns]);
+
+    const sensors = useSensors(
+        useSensor(PointerSensor, {
+            activationConstraint: {
+                distance: 8,
+            },
+        }),
+        useSensor(KeyboardSensor, {
+            coordinateGetter: sortableKeyboardCoordinates,
+        })
+    );
 
     if (!data || data.length === 0) {
         return <div className="p-4 text-center text-gray-500">No data available</div>;
     }
+
+    const handleDragEnd = (event) => {
+        const { active, over } = event;
+
+        if (active.id !== over.id) {
+            setColumns((items) => {
+                const oldIndex = items.findIndex((item) => (item.accessor || item.header) === active.id);
+                const newIndex = items.findIndex((item) => (item.accessor || item.header) === over.id);
+                const newColumns = arrayMove(items, oldIndex, newIndex);
+                
+                if (onColumnsChange) {
+                    onColumnsChange(newColumns);
+                }
+                
+                return newColumns;
+            });
+        }
+    };
 
     const handleFilterClick = (filterKey) => {
         setOpenFilterColumn(openFilterColumn === filterKey ? null : filterKey);
@@ -34,51 +152,7 @@ const Table = ({
         }
     };
 
-    const renderHeader = (col, idx) => {
-        const hasActiveFilter = col.filterable && filters[col.filterKey];
-        const isSorted = sortConfig && col.sortKey && sortConfig.key === col.sortKey;
-        
-        const headerContent = (
-            <div className="flex items-center gap-1">
-                <span>{col.header}</span>
-                {col.filterable && (
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            handleFilterClick(col.filterKey);
-                        }}
-                        className={`p-0.5 rounded hover:bg-gray-200 transition-colors ${hasActiveFilter || isSorted ? 'text-indigo-600' : 'text-gray-400'}`}
-                        title="Filtrar e Ordenar"
-                    >
-                        <Filter className="h-4 w-4" />
-                    </button>
-                )}
-            </div>
-        );
-
-        return (
-            <th
-                key={idx}
-                scope="col"
-                className={`px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider relative ${col.headerClassName || ''}`}
-            >
-                {headerContent}
-                {col.filterable && openFilterColumn === col.filterKey && (
-                    <ColumnFilter
-                        isOpen={true}
-                        onClose={() => setOpenFilterColumn(null)}
-                        filterKey={col.filterKey}
-                        filterValue={filters[col.filterKey]}
-                        onFilterChange={handleFilterApply}
-                        universities={universities}
-                        sortConfig={sortConfig}
-                        onSortChange={handleSortApply}
-                        sortKey={col.sortKey}
-                    />
-                )}
-            </th>
-        );
-    };
+    const columnIds = columns.map(col => col.accessor || col.header);
 
     return (
         <div className="flex flex-col">
@@ -88,7 +162,37 @@ const Table = ({
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
-                                    {columns.map((col, idx) => renderHeader(col, idx))}
+                                    <DndContext
+                                        sensors={sensors}
+                                        collisionDetection={closestCenter}
+                                        onDragEnd={handleDragEnd}
+                                    >
+                                        <SortableContext
+                                            items={columnIds}
+                                            strategy={horizontalListSortingStrategy}
+                                        >
+                                            {columns.map((col, idx) => {
+                                                const hasActiveFilter = col.filterable && filters[col.filterKey];
+                                                const isSorted = sortConfig && col.sortKey && sortConfig.key === col.sortKey;
+                                                
+                                                return (
+                                                    <SortableHeader
+                                                        key={col.accessor || col.header}
+                                                        col={col}
+                                                        hasActiveFilter={hasActiveFilter}
+                                                        isSorted={isSorted}
+                                                        filters={filters}
+                                                        openFilterColumn={openFilterColumn}
+                                                        onFilterClick={handleFilterClick}
+                                                        onFilterApply={handleFilterApply}
+                                                        onSortApply={handleSortApply}
+                                                        sortConfig={sortConfig}
+                                                        universities={universities}
+                                                    />
+                                                );
+                                            })}
+                                        </SortableContext>
+                                    </DndContext>
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
