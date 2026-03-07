@@ -35,16 +35,14 @@ const SortableHeader = ({ col, hasActiveFilter, isSorted, filters, openFilterCol
     };
 
     const headerContent = (
-        <div className="flex items-center gap-1">
-            <button
-                {...attributes}
-                {...listeners}
-                className={`p-0.5 rounded cursor-grab hover:bg-gray-200 transition-colors touch-none ${isDragging ? 'cursor-grabbing text-indigo-600' : 'text-gray-400'}`}
-                title="Arrastar para reordenar"
+        <div className="flex items-center gap-1 select-none">
+            <span
+                className={`p-0.5 ${isDragging ? 'text-indigo-600' : 'text-gray-400'}`}
+                title="Arraste para reordenar"
             >
                 <GripVertical className="h-4 w-4" />
-            </button>
-            <span>{col.header}</span>
+            </span>
+            <span className="cursor-default">{col.header}</span>
             {col.filterable && (
                 <button
                     onClick={(e) => {
@@ -65,7 +63,9 @@ const SortableHeader = ({ col, hasActiveFilter, isSorted, filters, openFilterCol
             ref={setNodeRef}
             style={style}
             scope="col"
-            className={`px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider relative ${col.headerClassName || ''} ${isDragging ? 'opacity-50 bg-indigo-50' : ''}`}
+            {...attributes}
+            {...listeners}
+            className={`px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider relative cursor-grab active:cursor-grabbing ${col.headerClassName || ''} ${isDragging ? 'opacity-70 bg-indigo-50 shadow-lg' : 'hover:bg-gray-100'}`}
         >
             {headerContent}
             {col.filterable && openFilterColumn === col.filterKey && (
