@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Card from './Card';
 import Spinner from './Spinner';
+import PyramidChart from './PyramidChart';
 import { getSampleStats } from '../services/api';
 import { Table as TableIcon, CheckCircle2, XCircle, Download, FileImage, ChevronDown, ChevronUp, Info } from 'lucide-react';
 import html2canvas from 'html2canvas';
@@ -27,6 +28,23 @@ const Amostra = () => {
     const [sampleData, setSampleData] = useState([]);
     const [expandedRows, setExpandedRows] = useState(new Set());
     const [error, setError] = useState(null);
+
+    const stats = useMemo(() => {
+        const total = sampleData.length;
+        if (total === 0) return { mapeado: "0", incompleto: "0", nao_mapeado: "0" };
+
+        const counts = sampleData.reduce((acc, row) => {
+            const status = row.status_mapeamento || "nao_mapeado";
+            acc[status] = (acc[status] || 0) + 1;
+            return acc;
+        }, {});
+
+        return {
+            mapeado: ((counts.mapeado || 0) / total * 100).toFixed(1),
+            incompleto: ((counts.incompleto || 0) / total * 100).toFixed(1),
+            nao_mapeado: ((counts.nao_mapeado || 0) / total * 100).toFixed(1)
+        };
+    }, [sampleData]);
 
     useEffect(() => {
         const fetchData = async () => {
@@ -129,6 +147,8 @@ const Amostra = () => {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-12">
+            <PyramidChart />
+
             <Card>
                 <div className="p-6 border-b border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center bg-white gap-4">
                     <div className="flex items-center gap-4">
@@ -221,15 +241,20 @@ const Amostra = () => {
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-5 whitespace-nowrap text-center">
-                                                    {row.no_banco ? (
+                                                    {row.status_mapeamento === "mapeado" ? (
                                                         <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-100 shadow-sm">
                                                             <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
                                                             <span className="text-[10px] font-black uppercase tracking-wider">Mapeado</span>
                                                         </div>
+                                                    ) : row.status_mapeamento === "incompleto" ? (
+                                                        <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-50 text-amber-700 rounded-full border border-amber-200 shadow-sm">
+                                                            <div className="w-2 h-2 bg-amber-400 rounded-full"></div>
+                                                            <span className="text-[10px] font-black uppercase tracking-wider">Incompleto</span>
+                                                        </div>
                                                     ) : (
                                                         <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-gray-50 text-gray-400 rounded-full border border-gray-200 opacity-60">
                                                             <div className="w-2 h-2 bg-gray-300 rounded-full"></div>
-                                                            <span className="text-[10px] font-black uppercase tracking-wider">Inexistente</span>
+                                                            <span className="text-[10px] font-black uppercase tracking-wider">Não Mapeado</span>
                                                         </div>
                                                     )}
                                                 </td>
@@ -310,11 +335,15 @@ const Amostra = () => {
                         <div className="flex items-center gap-4">
                             <div className="flex items-center gap-2">
                                 <div className="w-2.5 h-2.5 bg-emerald-500 rounded-full"></div>
-                                <span className="text-[9px] font-black text-gray-500 uppercase">Mapeado no Banco</span>
+                                <span className="text-[9px] font-black text-gray-500 uppercase">Mapeado no Banco ({stats.mapeado}%)</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="w-2.5 h-2.5 bg-amber-400 rounded-full"></div>
+                                <span className="text-[9px] font-black text-gray-500 uppercase">Mapeamento Incompleto ({stats.incompleto}%)</span>
                             </div>
                             <div className="flex items-center gap-2">
                                 <div className="w-2.5 h-2.5 bg-gray-300 rounded-full"></div>
-                                <span className="text-[9px] font-black text-gray-500 uppercase">Apenas na Planilha</span>
+                                <span className="text-[9px] font-black text-gray-500 uppercase">Não Mapeado ({stats.nao_mapeado}%)</span>
                             </div>
                         </div>
                     </div>

@@ -76,3 +76,13 @@ export const getSampleStats = async () => {
     const response = await api.get('/analytics/sample');
     return response.data;
 };
+
+export const getCapesPyramid = async () => {
+    const response = await api.get('/analytics/capes-pyramid');
+    return response.data;
+};
+
+export const getProgramsByGrade = async (grade, period) => {
+    const response = await api.get(`/analytics/programs-by-grade?grade=${grade}&period=${period}`);
+    return response.data;
+};

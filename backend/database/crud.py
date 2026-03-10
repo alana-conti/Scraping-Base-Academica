@@ -493,12 +493,41 @@ def get_analytics_sample(db: Session):
      .outerjoin(models.Publication, models.PPG.id == models.Publication.ppg_id)\
      .group_by(models.University.name, models.PPG.nome_programa, models.PPG.sigla, models.PPG.id).all()
     
+    from sqlalchemy import or_
+    
     db_data = []
     for r in results:
         # Get specific counts for docs
         teses = db.query(models.Publication).filter(models.Publication.ppg_id == r.ppg_id, models.Publication.tipo_documento.ilike('%tese%')).count()
         dissertacoes = db.query(models.Publication).filter(models.Publication.ppg_id == r.ppg_id, models.Publication.tipo_documento.ilike('%disserta%')).count()
         
+        # Check for incomplete data if there are publications
+        status_mapeamento = "nao_mapeado"
+        if r.total_pubs > 0:
+            # Columns to check for NULL or 'N/A' (excluding coorientador, autores_secundarios, caminho_local)
+            mandatory_cols = [
+                models.Publication.tipo_documento,
+                models.Publication.autor,
+                models.Publication.titulo,
+                models.Publication.orientador,
+                models.Publication.referencia,
+                models.Publication.palavras_chave,
+                models.Publication.ano,
+                models.Publication.link_pdf,
+                models.Publication.resumo,
+                models.Publication.assuntos
+            ]
+            
+            incomplete_query = db.query(models.Publication).filter(
+                models.Publication.ppg_id == r.ppg_id,
+                or_(*[or_(col == None, col == 'N/A') for col in mandatory_cols])
+            )
+            
+            if incomplete_query.count() > 0:
+                status_mapeamento = "incompleto"
+            else:
+                status_mapeamento = "mapeado"
+
         db_data.append({
             "universidade": r.universidade, 
             "ppg": r.ppg, 
@@ -506,7 +535,8 @@ def get_analytics_sample(db: Session):
             "ppg_id": r.ppg_id,
             "total_pubs": r.total_pubs,
             "teses": teses,
-            "dissertacoes": dissertacoes
+            "dissertacoes": dissertacoes,
+            "status_mapeamento": status_mapeamento
         })
     
     final_sample = []
@@ -566,6 +596,7 @@ def get_analytics_sample(db: Session):
             "linhas": row['Linhas de Pesquisa'],
             "fonte": row['Fonte'],
             "no_banco": match is not None,
+            "status_mapeamento": match['status_mapeamento'] if match else "nao_mapeado",
             "total_pubs": match['total_pubs'] if match else 0,
             "teses": match['teses'] if match else 0,
             "dissertacoes": match['dissertacoes'] if match else 0
@@ -573,3 +604,40 @@ def get_analytics_sample(db: Session):
         final_sample.append(item)
         
     return final_sample
+
+def get_capes_stats(db: Session):
+    from sqlalchemy import func
+    
+    def count_by_period(column):
+        results = db.query(column, func.count(models.PPG.id)).group_by(column).all()
+        # Create a dict with scores 3-7 (standard CAPES)
+        counts = {str(i): 0 for i in range(1, 8)}
+        for score, count in results:
+            if score and str(score) in counts:
+                counts[str(score)] = count
+        return counts
+
+    return {
+        "2021_2024": count_by_period(models.PPG.nota_2021_2024),
+        "2025_2028": count_by_period(models.PPG.nota_2025_2028)
+    }
+
+def get_programs_by_grade(db: Session, grade: str, period: str):
+    column = models.PPG.nota_2021_2024 if period == "2021_2024" else models.PPG.nota_2025_2028
+    
+    results = db.query(
+        models.University.name.label('universidade'),
+        models.University.acronym,
+        models.PPG.nome_programa,
+        models.PPG.sigla
+    ).join(models.University, models.PPG.university_id == models.University.id)\
+     .filter(column == grade).all()
+     
+    return [
+        {
+            "universidade": r.universidade,
+            "sigla_ies": r.acronym,
+            "programa": r.nome_programa,
+            "sigla_ppg": r.sigla
+        } for r in results
+    ]

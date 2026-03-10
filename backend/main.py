@@ -266,3 +266,11 @@ def analytics_keywords_by_grade(db: Session = Depends(get_db)):
 @app.get("/analytics/sample")
 def analytics_sample(db: Session = Depends(get_db)):
     return crud.get_analytics_sample(db)
+
+@app.get("/analytics/capes-pyramid")
+def read_capes_pyramid(db: Session = Depends(get_db)):
+    return crud.get_capes_stats(db)
+
+@app.get("/analytics/programs-by-grade")
+def read_programs_by_grade(grade: str, period: str, db: Session = Depends(get_db)):
+    return crud.get_programs_by_grade(db, grade, period)

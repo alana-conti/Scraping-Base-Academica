@@ -28,6 +28,8 @@ class PPG(Base):
     oferta = Column(String, nullable=True)
     area_concentracao = Column(String, nullable=True)
     linhas_pesquisa = Column(Text, nullable=True)
+    nota_2021_2024 = Column(String, nullable=True)
+    nota_2025_2028 = Column(String, nullable=True)
     
     university_id = Column(Integer, ForeignKey('universities.id'), nullable=False)
     
