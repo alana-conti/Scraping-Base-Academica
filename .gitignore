@@ -17,7 +17,6 @@ backend/database/*.db
 full_papers/
 downloads_pdfs/
 *.csv
-*.xlsx
 
 # Node / React / Frontend
 node_modules/
