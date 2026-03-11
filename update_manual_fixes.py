@@ -97,7 +97,7 @@ def apply_manual_fixes():
 if __name__ == "__main__":
     apply_manual_fixes()
 
- """
+"""
             272: "Inovação; Hélice Tríplice; Construção Social da Inovação; Imersão Social; Microrregião de Santa Cruz do Sul",
             273: "Educação a Distância; Universidade Comunitária; Território-Rede; Desenvolvimento Regional",
             274: "Emancipações Municipais; Capital Social; Desenvolvimento",
