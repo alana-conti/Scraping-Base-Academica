@@ -7,55 +7,97 @@ def apply_manual_fixes():
     try:
         # --- NOVAS CORREÇÕES DE PALAVRAS-CHAVE ---
         new_fixes = {
-            935: ""
-            936: ""
-            937: ""
-            938: ""
-            939: ""
-            940: ""
-            941: ""
-            942: ""
-            943: ""
-            944: ""
-            945: ""
-            946: ""
-            947: ""
-            948: ""
-            949: ""
-            950: ""
-            951: ""
-            952: ""
-            953: ""
-            954: ""
-            955: ""
-            956: ""
-            957: ""
-            958: ""
-            959: ""
-            960: ""
-            961: ""
-            962: ""
-            963: ""
-            964: ""
-            965: ""
-            966: ""
-            967: ""
-            968: ""
-            969: ""
-            970: ""
-            971: ""
-            972: ""
-            973: ""
-            974: ""
-            975: ""
-            976: ""
-            977: ""
-            978: ""
-            979: ""
-            980: ""
-            981: ""
+            935: "Planejamento Urbano; Participação Popular e Social; Planos de Bairro; Direito à Cidade Sustentável",
+            937: "Avaliação de imóveis; Variáveis ambientais; Planejamento urbano; Aprendizagem de Máquina",
+            938: "Segurança Alimentar; Povos indígenas; Escala Brasileira de Insegurança Alimentar; Desenvolvimento",
+            939: "Gestão social; Judicialização da saúde; Poder Judiciário; Poder Executivo; Sociedade Civil; Interesse bem compreendido; Tocantins",
+            940: "Agroindústria; Cadeia de valor; Gargalos; Desenvolvimento Regional; Pecuária de leite",
+            942: "Formas simbólicas espaciais; Palmas – TO; Monumentos; Identidade; Política",
+            945: "Conflitos Agrários; Justiça; Equidade; Geotecnologias; Governança Fundiária; Desenvolvimento Regional",
+            946: "Comunidades tradicionais; Invisibilidade; Reconhecimento; Construção da identidade quilombola; Cláusula da dignidade da pessoa negra",
+            947: "Inteligência artificial; Acesso à justiça; Acesso à jurisdição; Acesso à ordem jurídica justa",
+            951: "Propriedade; Instituições agrárias; Insegurança jurídica; Defraudação; Tocantins",
+            952: "Políticas públicas; Poder judiciário; Intervenção judicial; Processo estrutural; Desenvolvimento regional; Meio ambiente; Recursos hídricos",
+            953: "Políticas públicas; Pós-graduação; Desigualdades; Responsividade; Forças centrípetas e centrífugas; Epistemologia do Sul",
+            955: "Autismo; Políticas Públicas; Desigualdade; Inclusão Social",
+            957: "Espaço relacional; Homicídio; Região Norte; Desorganização social",
+            958: "Risco; Alagamento; Processo Hierárquico Analítico (AHP); Palmas; Drenagem urbana",
+            959: "Cooperativismo; Cooperativismo no Tocantins; Princípios cooperativistas; Desenvolvimento Regional",
+            960: "Desenvolvimento regional; Determinantes sociais; Internação hospitalar; Mortalidade",
+            961: "tecnologia; agronegócio; crescimento econômico; agricultura digital",
+            962: "Biodiesel; Modelo de Sistema Viável; MATOPIBA; Brasil",
+            964: "Prisão; Conversão evangélica; Análise de Correspondência Múltipla; Desenvolvimento regional",
+            968: "Mudanças climáticas; Economia política; Karl Polanyi; Justiça; Regime internacional de mudanças climáticas",
+            979: "Turismo Religioso; Desenvolvimento local; Natividade; Tocantins",
+            984: "Territorialidades; Políticas públicas; Quilombolas; Desenvolvimento regional e/ou local",
+            985: "(Sub)representação1 das mulheres; Paridade de gênero; Estado Democrático de Direito; Desenvolvimento sustentável; Tocantins",
+            986: "Equidad e Igualdad; Educación Superior hondureña; Acceso a la Educación Superior; Cobertura Educativa en Honduras",
+            988: "Compliance; Práticas administrativas; Contratações públicas; Transparência; Controle",
+            989: "Urbanização de Luzimangues; Dinâmica territorial; Movimento pendular; Direito à cidade",
+            991: "Piscicultura familiar; Associativismo; Mercados; Desenvolvimento regional; Políticas públicas; Inclusão produtiva",
+            992: "Mulheres; Empoderamento; Associações; Capim Dourado",
+            994: "Ensino; Aprendizagem; Desempenho da educação; Educação básica",
+            998: "Reassentados; Programas institucionais; Gênero",
+            999: "Política criminal; Alternativas penais; Reincidência criminal",
+            1000: "Bacia do Rio Formoso; Desenvolvimento Regional; Universidade Federal do Tocantins; Gestão de Alto Nível; Amicus Curiae",
+            1001: "Piscicultura; Desenvolvimento rural; Inovação; Extensão aquícola",
+            1002: "IPTU Progressivo; Aplicação; Palmas; Estatuto da Cidade",
+            1003: "Mudanças Ambientais; Planejamento; Transição de paisagem",
+            1004: "Políticas Públicas; Planejamento; Recurso Orçamentário; Desenvolvimento Regional",
+            1005: "Educação do Campo; Políticas Públicas; Classes Multisseriadas; Desenvolvimento Sustentável",
+            1006: "Desenvolvimento Regional; Análise Locacional; Região imediata de Araguatins -TO; Tocantins",
+            1007: "Expansão da Atividade canavieira; Análise Fatorial; Regressão Múltipla",
+            1009: "Governança pública; Fundos públicos de desenvolvimento econômico; Tocantins",
+            1011: "Transporte Escolar; Tribunal de Contas; Competência; Controle Externo; Políticas Públicas",
+            1012: "Gênero; Gestão; Cargos de Poder; Universidade; UFT",
+            1013: "Plano plurianual; Saúde; Educação; Emprego; renda; índice de Jaccard",
+            1014: "Desenvolvimento; Tocantins; Imprensa; Vozes",
+            1015: "Accountability; Contas governamentais; Pareceres Prévios; Tribunal de Contas",
+            1018: "Aquicultura; Cadeia global de valor; Exportação; Tilápia; Tocantins",
+            1019: "IGG; Governança Pública; Universidade Federal",
+            1034: "Agenda 2030; Iniciativa Cidades Emergentes e Sustentáveis (ICES); Metodologia Multicritério de Apoio à Decisão; Método MACBETH; Sustentabilidade Fiscal; Governança",
+            1035: "Desenvolvimento Regional; Emendas parlamentares; Poder Legislativo; Perfil parlamentar",
+            1037: "TOD; Adensamento; Avenida Teotônio Segurado; Plano Diretor; Mobilidade Urbana Sustentável",
+            1038: "Cadeia Global de Valor; Bovinocultura; Leite; Desenvolvimento",
+            1044: "Cadeia de valor; piscicultura; parques aquícolas federais; Parque Aquícola Sucupira",
+            1046: "Assistência Social; SUAS; Pacto de Aprimoramento; Federalismo",
+            1051: "Agricultura urbana; Hortas urbanas; Produção familiar em pequena escala; Palmas - TO",
+            1054: "Gestão Social; Conselho; Direito Humanos",
+            1058: "Desenvolvimento Regional; Usina Hidrelétrica; Institucionalismo; Peixe - TO",
+            1060: "Desenvolvimento Regional; Centro Norte; Sudeste do Pará; Índice de Desenvolvimento Regional",
+            1062: "Análise locacional; Análise espacial; Desenvolvimento Regional; Tocantins",
+            1063: "Gestão Social; Cidadania; Conselho",
+            1064: "Gestão Social; PRONAT; Território Nordeste do Tocantins",
+            1066: "Método de valoração contingente; Disposição a receber; Coleta seletiva",
+            1067: "Cadeia Global de Valor; Aquicultura; Governança",
+            1068: "Inovação; Hélice Tríplice; Planejamento Estratégico Situacional",
+            1069: "Capitalismo; Acumulação Flexível; Ordem Social/ Modelos de Mundos; Energia Elétrica e Momentos de Crises",
+            1070: "Palmas; PEUC; IPTU Progressivo no Tempo; Função Social da Propriedade Urbana",
+            1071: "Economia Comportamental; Diferença em diferenças; Programa Produtividade em Pesquisa",
+            1072: "Cooperativismo; Desenvolvimento; Tocantins; Liberdades de Sen",
+            1102: "Controle social; Gestão social; Democracia; cidadania",
+            1107: "Desenvolvimento Regional; Teorias da Decolonialidade; Gestão Social Brasileira"            
+        }
 
-            """
+        for pid, kws in new_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (Palavras-Chave)...")
+                pub.palavras_chave = kws
+
+        db.commit()
+        print("Correção manual aplicada com sucesso para os IDs selecionados.")
+            
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    apply_manual_fixes()
+
+ """
             272: "Inovação; Hélice Tríplice; Construção Social da Inovação; Imersão Social; Microrregião de Santa Cruz do Sul",
             273: "Educação a Distância; Universidade Comunitária; Território-Rede; Desenvolvimento Regional",
             274: "Emancipações Municipais; Capital Social; Desenvolvimento",
@@ -426,23 +468,4 @@ def apply_manual_fixes():
             662: "desenvolvimento regional; reciclagem de resíduos sólidos; catadores; disputa de poder; análise crítica do discurso",
             663: "Resíduo celulósico; Resíduo gorduroso; Compostagem aeróbia; Compostagem anaeróbia; Sustentabilidade",
             664: "Unidade de conservação; Resex; Extrativismo; Desenvolvimento Territorial; Práticas Tradicionais", 
-            """            
-        }
-
-        for pid, kws in new_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid} (Palavras-Chave)...")
-                pub.palavras_chave = kws
-
-        db.commit()
-        print("Correção manual aplicada com sucesso para os IDs selecionados.")
-            
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-    finally:
-        db.close()
-
-if __name__ == "__main__":
-    apply_manual_fixes()
+            """
