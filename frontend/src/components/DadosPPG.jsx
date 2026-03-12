@@ -8,6 +8,19 @@ import { Table as TableIcon, BarChart3 as ChartIcon, BarChart2 as HistogramIcon,
 
 const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#0ea5e9', '#6366f1', '#a855f7', '#ec4899', '#f43f5e', '#8b5cf6', '#d946ef', '#10b981', '#3b82f6'];
 
+const getColorClass = (value) => {
+    if (value === 0 || value === '-' || value === undefined || value === null) return 'text-gray-400 font-medium';
+    if (value <= 5) return 'text-emerald-600 font-semibold';
+    if (value <= 20) return 'text-blue-600 font-semibold';
+    if (value <= 50) return 'text-indigo-600 font-semibold';
+    return 'text-purple-600 font-bold';
+};
+
+const getMissingColorClass = (value) => {
+    if (value === 0 || value === '-' || value === undefined || value === null) return 'text-gray-400 font-medium';
+    return 'text-emerald-600 font-semibold';
+};
+
 const DadosPPG = () => {
     const [loading, setLoading] = useState(true);
     const [typesData, setTypesData] = useState([]);
@@ -874,8 +887,8 @@ const DadosPPG = () => {
                     <h3 className="text-lg font-bold text-gray-900">Dados Faltantes por PPG (N/A)</h3>
                     <ActionButtons
                         onCsv={() => exportToCSV([
-                            ['Universidade', 'Programa de Pós-graduação', 'Falta Resumo', 'Falta Palavras-chave'],
-                            ...missingData.map(row => [row.universidade, row.ppg, row.falta_resumo, row.falta_palavras_chave])
+                            ['Universidade', 'Programa de Pós-graduação', 'Sem Resumo', 'Sem Palavras-chave', 'Sem Tipo Doc', 'Sem Autor', 'Sem Título', 'Sem Orientador', 'Sem Coorientador', 'Sem Referência', 'Sem Assuntos', 'Sem PDF', 'Sem Ano'],
+                            ...missingData.map(row => [row.universidade, row.ppg, row.falta_resumo, row.falta_palavras_chave, row.falta_tipo_documento, row.falta_autor, row.falta_titulo, row.falta_orientador, row.falta_coorientador, row.falta_referencia, row.falta_assuntos, row.falta_link_pdf, row.falta_ano])
                         ], 'dados_faltantes_ppg')}
                         onImage={() => exportToImage('table-missing', 'dados_faltantes_ppg')}
                     />
@@ -886,8 +899,17 @@ const DadosPPG = () => {
                             <tr>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Universidade</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Programa de Pós-graduação</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Falta Resumo</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Falta Palavras-chave</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Resumo</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Palavras-chave</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Tipo Doc</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Autor</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Título</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Orientador</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Coorientador</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Referência</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Assuntos</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem PDF</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Ano</th>
                             </tr>
                         </thead>
                         <tbody className="bg-white divide-y divide-gray-200">
@@ -895,8 +917,17 @@ const DadosPPG = () => {
                                 <tr key={idx} className="hover:bg-gray-50">
                                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{row.universidade}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{row.ppg}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-red-500 font-semibold">{row.falta_resumo}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-orange-500 font-semibold">{row.falta_palavras_chave}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_resumo)}`}>{row.falta_resumo}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_palavras_chave)}`}>{row.falta_palavras_chave}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_tipo_documento)}`}>{row.falta_tipo_documento}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_autor)}`}>{row.falta_autor}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_titulo)}`}>{row.falta_titulo}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_orientador)}`}>{row.falta_orientador}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_coorientador)}`}>{row.falta_coorientador}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_referencia)}`}>{row.falta_referencia}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_assuntos)}`}>{row.falta_assuntos}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_link_pdf)}`}>{row.falta_link_pdf}</td>
+                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_ano)}`}>{row.falta_ano}</td>
                                 </tr>
                             ))}
                         </tbody>

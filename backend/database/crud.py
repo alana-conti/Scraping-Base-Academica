@@ -79,6 +79,12 @@ def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: 
         
         if filters.get('orientador'):
             query = query.filter(models.Publication.orientador.ilike(f"%{filters['orientador']}%"))
+            
+        if filters.get('coorientador'):
+            query = query.filter(models.Publication.coorientador.ilike(f"%{filters['coorientador']}%"))
+            
+        if filters.get('resumo'):
+            query = query.filter(models.Publication.resumo.ilike(f"%{filters['resumo']}%"))
         
         if filters.get('palavras_chave'):
             query = query.filter(models.Publication.palavras_chave.ilike(f"%{filters['palavras_chave']}%"))
@@ -235,17 +241,49 @@ def get_analytics_ppg_missing(db: Session):
         ((models.Publication.palavras_chave == None) | (models.Publication.palavras_chave == '') | (models.Publication.palavras_chave == 'N/A') | (models.Publication.palavras_chave == 'n/a'), 1),
         else_=0
     )
+    tipo_documento_nulo = case(((models.Publication.tipo_documento == None) | (models.Publication.tipo_documento == '') | (models.Publication.tipo_documento == 'N/A') | (models.Publication.tipo_documento == 'n/a'), 1), else_=0)
+    autor_nulo = case(((models.Publication.autor == None) | (models.Publication.autor == '') | (models.Publication.autor == 'N/A') | (models.Publication.autor == 'n/a'), 1), else_=0)
+    titulo_nulo = case(((models.Publication.titulo == None) | (models.Publication.titulo == '') | (models.Publication.titulo == 'N/A') | (models.Publication.titulo == 'n/a'), 1), else_=0)
+    orientador_nulo = case(((models.Publication.orientador == None) | (models.Publication.orientador == '') | (models.Publication.orientador == 'N/A') | (models.Publication.orientador == 'n/a'), 1), else_=0)
+    coorientador_nulo = case(((models.Publication.coorientador == None) | (models.Publication.coorientador == '') | (models.Publication.coorientador == 'N/A') | (models.Publication.coorientador == 'n/a'), 1), else_=0)
+    referencia_nula = case(((models.Publication.referencia == None) | (models.Publication.referencia == '') | (models.Publication.referencia == 'N/A') | (models.Publication.referencia == 'n/a'), 1), else_=0)
+    assuntos_nulos = case(((models.Publication.assuntos == None) | (models.Publication.assuntos == '') | (models.Publication.assuntos == 'N/A') | (models.Publication.assuntos == 'n/a'), 1), else_=0)
+    link_pdf_nulo = case(((models.Publication.link_pdf == None) | (models.Publication.link_pdf == '') | (models.Publication.link_pdf == 'N/A') | (models.Publication.link_pdf == 'n/a') | (models.Publication.id.in_([258, 323, 447, 673, 778, 867])), 1), else_=0)
+    ano_nulo = case(((models.Publication.ano == None), 1), else_=0)
     
     results = db.query(
         models.University.name,
         models.PPG.nome_programa,
         func.sum(resumo_nulo).label('falta_resumo'),
-        func.sum(palavras_nulas).label('falta_palavras_chave')
+        func.sum(palavras_nulas).label('falta_palavras_chave'),
+        func.sum(tipo_documento_nulo).label('falta_tipo_documento'),
+        func.sum(autor_nulo).label('falta_autor'),
+        func.sum(titulo_nulo).label('falta_titulo'),
+        func.sum(orientador_nulo).label('falta_orientador'),
+        func.sum(coorientador_nulo).label('falta_coorientador'),
+        func.sum(referencia_nula).label('falta_referencia'),
+        func.sum(assuntos_nulos).label('falta_assuntos'),
+        func.sum(link_pdf_nulo).label('falta_link_pdf'),
+        func.sum(ano_nulo).label('falta_ano')
     ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
      .join(models.University, models.PPG.university_id == models.University.id)\
      .group_by(models.University.name, models.PPG.nome_programa).all()
      
-    return [{"universidade": r[0], "ppg": r[1], "falta_resumo": int(r[2] or 0), "falta_palavras_chave": int(r[3] or 0)} for r in results]
+    return [{
+        "universidade": r[0], 
+        "ppg": r[1], 
+        "falta_resumo": int(r[2] or 0), 
+        "falta_palavras_chave": int(r[3] or 0),
+        "falta_tipo_documento": int(r[4] or 0),
+        "falta_autor": int(r[5] or 0),
+        "falta_titulo": int(r[6] or 0),
+        "falta_orientador": int(r[7] or 0),
+        "falta_coorientador": int(r[8] or 0),
+        "falta_referencia": int(r[9] or 0),
+        "falta_assuntos": int(r[10] or 0),
+        "falta_link_pdf": int(r[11] or 0),
+        "falta_ano": int(r[12] or 0)
+    } for r in results]
 
 def get_analytics_keywords(db: Session, limit: int = 50):
     import re

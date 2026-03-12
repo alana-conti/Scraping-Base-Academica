@@ -33,6 +33,8 @@ const Dashboard = () => {
         titulo: '',
         autor: '',
         orientador: '',
+        coorientador: '',
+        resumo: '',
         palavras_chave: '',
         ano: ''
     });
@@ -109,6 +111,8 @@ const Dashboard = () => {
             titulo: '',
             autor: '',
             orientador: '',
+            coorientador: '',
+            resumo: '',
             palavras_chave: '',
             ano: ''
         });
@@ -171,9 +175,14 @@ const Dashboard = () => {
             className: 'w-24 whitespace-nowrap'
         },
         { header: 'Orientador', accessor: 'orientador', filterable: true, filterKey: 'orientador', sortable: true, sortKey: 'orientador', className: 'min-w-[150px] whitespace-nowrap' },
-        { header: 'Coorientador', accessor: 'coorientador', render: (row) => row.coorientador || 'N/A', className: 'min-w-[150px] whitespace-nowrap' },
+        { header: 'Coorientador', accessor: 'coorientador', filterable: true, filterKey: 'coorientador', sortable: true, sortKey: 'coorientador', render: (row) => row.coorientador || 'N/A', className: 'min-w-[150px] whitespace-nowrap' },
         {
             header: 'Resumo',
+            accessor: 'resumo',
+            filterable: true,
+            filterKey: 'resumo',
+            sortable: true,
+            sortKey: 'resumo',
             render: (row) => row.resumo ? <div className="text-xs max-h-24 overflow-y-auto" title={row.resumo}>{row.resumo}</div> : 'N/A',
             className: 'min-w-[250px] whitespace-normal'
         },
