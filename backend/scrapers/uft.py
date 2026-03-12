@@ -25,6 +25,11 @@ class UftScraper(BaseScraper):
         self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
         if not os.path.exists(self.download_dir):
             os.makedirs(self.download_dir)
+        
+        # URLs to ignore during extraction as requested by the user
+        self.ignored_urls = {
+            "https://repositorio.uft.edu.br/handle/11612/7578"
+        }
 
     # ------------------------------------------------------------------ #
     #  Utilities                                                          #
@@ -315,8 +320,8 @@ class UftScraper(BaseScraper):
             
         existing_urls = existing_urls or set()
 
-        # Filter out existing URLs
-        new_links = [l for l in links_with_type.keys() if l not in existing_urls]
+        # Filter out existing URLs and ignored URLs
+        new_links = [l for l in links_with_type.keys() if l not in existing_urls and l not in self.ignored_urls]
 
         print(
             f"\nTotal encontrado: {len(links_with_type)}. "

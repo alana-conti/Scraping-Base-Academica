@@ -159,7 +159,7 @@ const PyramidChart = () => {
                             <div className="p-2 bg-indigo-500 text-white rounded-lg shadow-lg shadow-indigo-100">
                                 <GraduationCap size={20} />
                             </div>
-                            <h3 className="text-2xl font-black text-gray-800 tracking-tight">Distribuição CAPES</h3>
+                            <h3 className="text-2xl font-black text-gray-800 tracking-tight">Programas por Nota da CAPES</h3>
                         </div>
                         <p className="text-sm font-medium text-gray-500">Pirâmide de excelência acadêmica dos PPGs cadastrados</p>
                     </div>

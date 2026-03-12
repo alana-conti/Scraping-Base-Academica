@@ -2,8 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Card from './Card';
 import Spinner from './Spinner';
 import PyramidChart from './PyramidChart';
-import { getSampleStats } from '../services/api';
-import { Table as TableIcon, CheckCircle2, XCircle, Download, FileImage, ChevronDown, ChevronUp, Info } from 'lucide-react';
+import { getSampleStats, getAnalysisTrackingStats } from '../services/api';
+import { Table as TableIcon, Key, XCircle, Download, FileImage, ChevronDown, ChevronUp, FilePenLine, Quote, Info } from 'lucide-react';
 import html2canvas from 'html2canvas';
 
 const GradeBadge = ({ nota }) => {
@@ -23,9 +23,40 @@ const GradeBadge = ({ nota }) => {
     );
 };
 
+const TrackingPanel = ({ stats }) => {
+    if (!stats) return null;
+
+    const items = [
+        { label: "Publicações Coletadas", value: stats.total_collected, icon: <TableIcon size={20} />, color: "from-blue-500 to-blue-700" },
+        { label: "Análise de Palavras-chave", value: stats.keywords_analysis, icon: <Key size={20} />, color: "from-emerald-500 to-emerald-700" },
+        { label: "Análise de Resumos", value: stats.abstracts_analysis, icon: <FilePenLine size={20} />, color: "from-amber-500 to-amber-700" },
+        { label: "Análise de Citações", value: stats.citations_analysis, icon: <Quote size={20} />, color: "from-purple-500 to-purple-700" },
+    ];
+
+    return (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-2 animate-in fade-in slide-in-from-top-4 duration-1000">
+            {items.map((item, i) => (
+                <Card key={i} className="overflow-hidden border-none shadow-md hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+                    <div className={`h-1 bg-gradient-to-r ${item.color}`} />
+                    <div className="p-5 flex items-center gap-4 bg-white/50 backdrop-blur-sm">
+                        <div className={`p-3 rounded-xl bg-gradient-to-br ${item.color} text-white shadow-lg`}>
+                            {item.icon}
+                        </div>
+                        <div>
+                            <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest leading-none mb-1.5">{item.label}</p>
+                            <h4 className="text-2xl font-black text-gray-800 tabular-nums leading-none tracking-tight">{item.value.toLocaleString('pt-BR')}</h4>
+                        </div>
+                    </div>
+                </Card>
+            ))}
+        </div>
+    );
+};
+
 const Amostra = () => {
     const [loading, setLoading] = useState(true);
     const [sampleData, setSampleData] = useState([]);
+    const [trackingStats, setTrackingStats] = useState(null);
     const [expandedRows, setExpandedRows] = useState(new Set());
     const [error, setError] = useState(null);
 
@@ -49,11 +80,19 @@ const Amostra = () => {
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const data = await getSampleStats();
+                const [data, statsData] = await Promise.all([
+                    getSampleStats(),
+                    getAnalysisTrackingStats()
+                ]);
+
                 if (data && data.length > 0) {
                     setSampleData(data);
                 } else {
                     setError("Nenhum dado encontrado na amostra. Verifique o arquivo Excel no servidor.");
+                }
+                
+                if (statsData) {
+                    setTrackingStats(statsData);
                 }
             } catch (error) {
                 console.error("Error fetching sample data:", error);
@@ -123,7 +162,7 @@ const Amostra = () => {
     if (loading) return (
         <div className="flex flex-col items-center justify-center p-20">
             <Spinner />
-            <p className="mt-4 text-gray-500 font-medium">Carregando e processando amostra do Excel...</p>
+            <p className="mt-4 text-gray-500 font-medium">Carregando e processando informações da amostra...</p>
         </div>
     );
 
@@ -147,7 +186,7 @@ const Amostra = () => {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-12">
-            <PyramidChart />
+            <TrackingPanel stats={trackingStats} />
 
             <Card>
                 <div className="p-6 border-b border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center bg-white gap-4">
@@ -198,8 +237,9 @@ const Amostra = () => {
                             <tbody className="bg-white divide-y divide-gray-100">
                                 {sampleData.map((row, idx) => {
                                     const isExpanded = expandedRows.has(idx);
+                                    const rowKey = `${row.universidade}-${row.ppg}-${idx}`;
                                     return (
-                                        <React.Fragment key={idx}>
+                                        <React.Fragment key={rowKey}>
                                             <tr
                                                 onClick={() => toggleRow(idx)}
                                                 className={`group cursor-pointer transition-all duration-200 ${isExpanded ? 'bg-indigo-50/40' : 'hover:bg-gray-50/80'}`}
@@ -266,7 +306,7 @@ const Amostra = () => {
                                             </tr>
                                             {isExpanded && (
                                                 <tr className="bg-gradient-to-r from-gray-50/50 to-indigo-50/20">
-                                                    <td colSpan="9" className="px-8 py-8 border-b border-indigo-100/50">
+                                                    <td colSpan="10" className="px-8 py-8 border-b border-indigo-100/50">
                                                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 animate-in slide-in-from-top-2 duration-300">
                                                             <div className="lg:col-span-2 space-y-4">
                                                                 <div className="flex items-center gap-2">
@@ -349,6 +389,10 @@ const Amostra = () => {
                     </div>
                 </div>
             </Card>
+
+            <div className="pt-4">
+                <PyramidChart />
+            </div>
         </div>
     );
 };

@@ -86,3 +86,8 @@ export const getProgramsByGrade = async (grade, period) => {
     const response = await api.get(`/analytics/programs-by-grade?grade=${grade}&period=${period}`);
     return response.data;
 };
+
+export const getAnalysisTrackingStats = async () => {
+    const response = await api.get('/analytics/tracking');
+    return response.data;
+};

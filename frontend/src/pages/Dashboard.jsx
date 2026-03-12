@@ -26,6 +26,7 @@ const Dashboard = () => {
 
     // Filters State
     const [filters, setFilters] = useState({
+        id: '',
         universidade: '',
         ppg: '',
         sigla: '',
@@ -101,6 +102,7 @@ const Dashboard = () => {
 
     const clearFilters = () => {
         setFilters({
+            id: '',
             universidade: '',
             ppg: '',
             sigla: '',
@@ -144,7 +146,7 @@ const Dashboard = () => {
     };
 
     const columns = [
-        { header: 'ID', accessor: 'id', className: 'w-16 whitespace-nowrap' },
+        { header: 'ID', accessor: 'id', filterable: true, filterKey: 'id', sortable: true, sortKey: 'id', className: 'w-16 whitespace-nowrap' },
         { header: 'Universidade', accessor: 'universidade', filterable: true, filterKey: 'universidade', sortable: true, sortKey: 'universidade', className: 'w-24 whitespace-nowrap' },
         {
             header: 'PPG',

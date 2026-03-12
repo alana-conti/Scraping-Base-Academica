@@ -58,6 +58,13 @@ def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: 
     
     # Apply filters
     if filters:
+        # Specific ID filter
+        if filters.get('id'):
+            try:
+                query = query.filter(models.Publication.id == int(filters['id']))
+            except ValueError:
+                pass # Ignore if not a valid integer
+        
         # Universidade filter - requires join with PPG and University
         if filters.get('universidade'):
             query = query.join(models.Publication.ppg).join(models.PPG.university)
@@ -482,29 +489,45 @@ def get_analytics_sample(db: Session):
         print(f"Error reading Excel at {excel_path}: {e}")
         return []
 
-    # Get DB data with counts
+    # Get DB data with counts and details
     results = db.query(
         models.University.name.label('universidade'),
         models.PPG.nome_programa.label('ppg'),
         models.PPG.sigla.label('sigla'),
         models.PPG.id.label('ppg_id'),
+        models.PPG.nota_capes,
+        models.PPG.ano_criacao,
+        models.PPG.oferta,
+        models.PPG.area_concentracao,
+        models.PPG.linhas_pesquisa,
+        models.PPG.nota_2021_2024,
+        models.PPG.nota_2025_2028,
         func.count(models.Publication.id).label('total_pubs')
     ).join(models.PPG, models.University.id == models.PPG.university_id)\
      .outerjoin(models.Publication, models.PPG.id == models.Publication.ppg_id)\
-     .group_by(models.University.name, models.PPG.nome_programa, models.PPG.sigla, models.PPG.id).all()
+     .group_by(
+         models.University.name, 
+         models.PPG.nome_programa, 
+         models.PPG.sigla, 
+         models.PPG.id,
+         models.PPG.nota_capes,
+         models.PPG.ano_criacao,
+         models.PPG.oferta,
+         models.PPG.area_concentracao,
+         models.PPG.linhas_pesquisa,
+         models.PPG.nota_2021_2024,
+         models.PPG.nota_2025_2028
+     ).all()
     
     from sqlalchemy import or_
     
     db_data = []
     for r in results:
-        # Get specific counts for docs
         teses = db.query(models.Publication).filter(models.Publication.ppg_id == r.ppg_id, models.Publication.tipo_documento.ilike('%tese%')).count()
         dissertacoes = db.query(models.Publication).filter(models.Publication.ppg_id == r.ppg_id, models.Publication.tipo_documento.ilike('%disserta%')).count()
         
-        # Check for incomplete data if there are publications
         status_mapeamento = "nao_mapeado"
         if r.total_pubs > 0:
-            # Columns to check for NULL or 'N/A' (excluding coorientador, autores_secundarios, caminho_local)
             mandatory_cols = [
                 models.Publication.tipo_documento,
                 models.Publication.autor,
@@ -520,7 +543,7 @@ def get_analytics_sample(db: Session):
             
             incomplete_query = db.query(models.Publication).filter(
                 models.Publication.ppg_id == r.ppg_id,
-                or_(*[or_(col == None, col == 'N/A') for col in mandatory_cols])
+                or_(*[or_(col == None, col == 'N/A', col == 'n/a', col == '') for col in mandatory_cols])
             )
             
             if incomplete_query.count() > 0:
@@ -533,76 +556,117 @@ def get_analytics_sample(db: Session):
             "ppg": r.ppg, 
             "sigla": r.sigla, 
             "ppg_id": r.ppg_id,
+            "nota_capes": r.nota_capes,
+            "ano_criacao": r.ano_criacao,
+            "oferta": r.oferta,
+            "area": r.area_concentracao,
+            "linhas": r.linhas_pesquisa,
+            "nota_2021_2024": r.nota_2021_2024,
+            "nota_2025_2028": r.nota_2025_2028,
             "total_pubs": r.total_pubs,
             "teses": teses,
             "dissertacoes": dissertacoes,
             "status_mapeamento": status_mapeamento
         })
-    
-    final_sample = []
-    
+
+    # Mapeamento de Notas 2025 fornecido pelo usuário (ajustado para os nomes no Excel)
+    grades_2025_map = {
+        ("UNIOESTE", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E AGRONEGÓCIO"): "6",
+        ("UNISC", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "6",
+        ("UFRJ", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO URBANO E REGIONAL"): "5",
+        ("UFRGS", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO URBANO E REGIONAL"): "5",
+        ("UNIJUÍ", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
+        ("FURB", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
+        ("UFT", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
+        ("UCAM", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO REGIONAL E GESTÃO DA CIDADE"): "5",
+        ("UTFPR", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
+        ("UNIFACS", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E URBANO"): "4",
+        ("UNITAU", "PROGRAMA DE PÓS-GRADUAÇÃO EM GESTÃO E DESENVOLVIMENTO REGIONAL"): "4",
+        ("UNIVAP", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO URBANO E REGIONAL"): "4",
+        ("PUC GOIÁS", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E DIREITO À CIDADE"): "4",
+        ("UNC", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "4",
+        ("UFRN", "PROGRAMA DE PÓS-GRADUAÇÃO EM ESTUDOS URBANOS E REGIONAIS"): "4",
+        ("UNITAU", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO E DESENVOLVIMENTO REGIONAL"): "4",
+        ("FACCAT", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "4",
+        ("UNIALFA", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "3",
+        ("UEPB", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "3",
+        ("UEMA", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO SOCIOESPACIAL E REGIONAL"): "3",
+        ("UEMS", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E DE SISTEMAS PRODUTIVOS"): "3",
+        ("UFF", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL, AMBIENTE E POLÍTICAS PÚBLICAS"): "3",
+        ("CEFET-RJ", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E SISTEMAS PRODUTIVOS"): "3",
+        ("UEMG", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E MEIO AMBIENTE"): "3",
+        ("UNIFESSPA", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO E DESENVOLVIMENTO REGIONAL E URBANO NA AMAZÔNIA"): "3",
+        ("UFNT", "PROGRAMA DE PÓS-GRADUAÇÃO EM DEMANDAS POPULARES E DINÂMICAS REGIONAIS"): "3"
+    }
+
+    excel_lookup = {}
     for _, row in df_excel.iterrows():
-        # Match by normalized name
         u_name = str(row['IES2']).strip().upper()
         p_name = str(row['Programa2']).strip().upper()
-        
-        match = next((db_row for db_row in db_data 
-                     if db_row['universidade'].strip().upper() == u_name 
-                     and db_row['ppg'].strip().upper() == p_name), None)
-        
-        # Mapeamento de Notas 2025 fornecido pelo usuário (ajustado para os nomes no Excel)
-        grades_2025_map = {
-            ("UNIOESTE", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E AGRONEGÓCIO"): "6",
-            ("UNISC", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "6",
-            ("UFRJ", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO URBANO E REGIONAL"): "5",
-            ("UFRGS", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO URBANO E REGIONAL"): "5",
-            ("UNIJUÍ", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
-            ("FURB", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
-            ("UFT", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
-            ("UCAM", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO REGIONAL E GESTÃO DA CIDADE"): "5",
-            ("UTFPR", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "5",
-            ("UNIFACS", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E URBANO"): "4",
-            ("UNITAU", "PROGRAMA DE PÓS-GRADUAÇÃO EM GESTÃO E DESENVOLVIMENTO REGIONAL"): "4",
-            ("UNIVAP", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO URBANO E REGIONAL"): "4",
-            ("PUC GOIÁS", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E DIREITO À CIDADE"): "4",
-            ("UNC", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "4",
-            ("UFRN", "PROGRAMA DE PÓS-GRADUAÇÃO EM ESTUDOS URBANOS E REGIONAIS"): "4",
-            ("UNITAU", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO E DESENVOLVIMENTO REGIONAL"): "4",
-            ("FACCAT", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "4",
-            ("UNIALFA", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "3",
-            ("UEPB", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL"): "3",
-            ("UEMA", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO SOCIOESPACIAL E REGIONAL"): "3",
-            ("UEMS", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E DE SISTEMAS PRODUTIVOS"): "3",
-            ("UFF", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL, AMBIENTE E POLÍTICAS PÚBLICAS"): "3",
-            ("CEFET-RJ", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E SISTEMAS PRODUTIVOS"): "3",
-            ("UFRGS-LITORAL NORTE", "PROGRAMA DE PÓS-GRADUAÇÃO EM DINÂMICAS REGIONAIS E DESENVOLVIMENTO"): "3",
-            ("UEMG", "PROGRAMA DE PÓS-GRADUAÇÃO EM DESENVOLVIMENTO REGIONAL E MEIO AMBIENTE"): "3",
-            ("UNIFESSPA", "PROGRAMA DE PÓS-GRADUAÇÃO EM PLANEJAMENTO E DESENVOLVIMENTO REGIONAL E URBANO NA AMAZÔNIA"): "3",
-            ("UFNT", "PROGRAMA DE PÓS-GRADUAÇÃO EM DEMANDAS POPULARES E DINÂMICAS REGIONAIS"): "3"
-        }
-        
-        match_key = (u_name, p_name)
-        nota_2025 = grades_2025_map.get(match_key, "-")
+        if u_name != "UFRGS-LITORAL NORTE":
+            excel_lookup[(u_name, p_name)] = row
 
+    final_sample = []
+
+    # 1. Add DB items (supplementing with Excel data where necessary)
+    for db_item in db_data:
+        u_name = db_item['universidade'].strip().upper()
+        p_name = db_item['ppg'].strip().upper()
+        
+        if u_name == "UFRGS-LITORAL NORTE":
+            continue
+
+        match_key = (u_name, p_name)
+        
+        excel_row = excel_lookup.pop(match_key, None)
+        
+        # Determine grades
+        # Frontend Amostra.jsx usa 'nota_2025' para a coluna 'Nota 2021–2024' e 'nota_capes' para 'Nota 2025–2028'
+        nota_2021_2024_val = db_item['nota_2021_2024'] or grades_2025_map.get(match_key, "-")
+        nota_2025_2028_val = db_item['nota_2025_2028'] or (excel_row['Nota Parcial 2025 (Avaliação Quadrienal CAPES)'] if excel_row is not None else "-")
+
+        item = {
+            "universidade": db_item['universidade'],
+            "ppg": db_item['ppg'],
+            "sigla": db_item['sigla'] or (excel_row['Sigla2'] if excel_row is not None else None),
+            "nota_capes": nota_2025_2028_val,
+            "nota_2025": nota_2021_2024_val,
+            "ano_criacao": db_item['ano_criacao'] or (excel_row['Ano de Criação'] if excel_row is not None else None),
+            "oferta": db_item['oferta'] or (excel_row['Oferta'] if excel_row is not None else None),
+            "area": db_item['area'] or (excel_row['Área de Concentração'] if excel_row is not None else None),
+            "linhas": db_item['linhas'] or (excel_row['Linhas de Pesquisa'] if excel_row is not None else None),
+            "fonte": excel_row['Fonte'] if excel_row is not None else None,
+            "no_banco": excel_row is not None,
+            "status_mapeamento": db_item['status_mapeamento'],
+            "total_pubs": db_item['total_pubs'],
+            "teses": db_item['teses'],
+            "dissertacoes": db_item['dissertacoes']
+        }
+        final_sample.append(item)
+
+    # 2. Add remaining Excel items (those not in DB)
+    for match_key, row in excel_lookup.items():
+        nota_2021_2024_val = grades_2025_map.get(match_key, "-")
+        nota_2025_2028_val = row['Nota Parcial 2025 (Avaliação Quadrienal CAPES)']
         item = {
             "universidade": row['IES2'],
             "ppg": row['Programa2'],
             "sigla": row['Sigla2'],
-            "nota_capes": row['Nota Parcial 2025 (Avaliação Quadrienal CAPES)'],
-            "nota_2025": nota_2025,
+            "nota_capes": nota_2025_2028_val,
+            "nota_2025": nota_2021_2024_val,
             "ano_criacao": row['Ano de Criação'],
             "oferta": row['Oferta'],
             "area": row['Área de Concentração'],
             "linhas": row['Linhas de Pesquisa'],
             "fonte": row['Fonte'],
-            "no_banco": match is not None,
-            "status_mapeamento": match['status_mapeamento'] if match else "nao_mapeado",
-            "total_pubs": match['total_pubs'] if match else 0,
-            "teses": match['teses'] if match else 0,
-            "dissertacoes": match['dissertacoes'] if match else 0
+            "no_banco": False,
+            "status_mapeamento": "nao_mapeado",
+            "total_pubs": 0,
+            "teses": 0,
+            "dissertacoes": 0
         }
         final_sample.append(item)
-        
+
     return final_sample
 
 def get_capes_stats(db: Session):
@@ -641,3 +705,38 @@ def get_programs_by_grade(db: Session, grade: str, period: str):
             "sigla_ppg": r.sigla
         } for r in results
     ]
+
+def get_analysis_tracking_stats(db: Session):
+    # IDs a serem ignorados na análise de citações/PDF conforme solicitação do usuário
+    ignored_pdf_ids = [258, 323, 447, 673, 778, 867]
+    
+    total_collected = db.query(models.Publication.id).count()
+    
+    # Publicações com palavras-chave preenchidas (considerando nulo, vazio e N/A)
+    keywords_count = db.query(models.Publication.id).filter(
+        models.Publication.palavras_chave.isnot(None),
+        models.Publication.palavras_chave != '',
+        models.Publication.palavras_chave.notin_(['N/A', 'n/a', 'N/a'])
+    ).count()
+    
+    # Publicações com resumo preenchido
+    abstracts_count = db.query(models.Publication.id).filter(
+        models.Publication.resumo.isnot(None),
+        models.Publication.resumo != '',
+        models.Publication.resumo.notin_(['N/A', 'n/a', 'N/a'])
+    ).count()
+    
+    # Publicações com PDF disponível e não ignoradas
+    pdf_count = db.query(models.Publication.id).filter(
+        models.Publication.link_pdf.isnot(None),
+        models.Publication.link_pdf != '',
+        models.Publication.link_pdf.notin_(['N/A', 'n/a', 'N/a']),
+        ~models.Publication.id.in_(ignored_pdf_ids)
+    ).count()
+    
+    return {
+        "total_collected": total_collected,
+        "keywords_analysis": keywords_count,
+        "abstracts_analysis": abstracts_count,
+        "citations_analysis": pdf_count
+    }

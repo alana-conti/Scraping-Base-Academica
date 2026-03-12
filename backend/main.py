@@ -274,3 +274,7 @@ def read_capes_pyramid(db: Session = Depends(get_db)):
 @app.get("/analytics/programs-by-grade")
 def read_programs_by_grade(grade: str, period: str, db: Session = Depends(get_db)):
     return crud.get_programs_by_grade(db, grade, period)
+
+@app.get("/analytics/tracking")
+def read_analysis_tracking(db: Session = Depends(get_db)):
+    return crud.get_analysis_tracking_stats(db)

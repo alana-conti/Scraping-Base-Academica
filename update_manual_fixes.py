@@ -7,7 +7,75 @@ def apply_manual_fixes():
     try:
         # --- NOVAS CORREÇÕES DE PALAVRAS-CHAVE ---
         new_fixes = {
-            129: "Energia elétrica - Consumo; Energia elétrica - Aspectos econômicos; Desenvolvimento regional; Sistemas de energia elétrica - Administração",
+            0: ""
+        }
+
+        for pid, kws in new_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (Palavras-Chave)...")
+                pub.palavras_chave = kws
+                
+        # --- NOVAS CORREÇÕES DE ORIENTADOR ---
+        orientador_fixes = {
+            0: 
+        }
+        for pid, orientador in orientador_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (Orientador)...")
+                pub.orientador = orientador
+
+        # --- CORREÇÕES MANUAIS DE TÍTULO E REFERÊNCIA ---
+        
+        }
+        for pid, data in custom_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (Título e Referência)...")
+                pub.titulo = data["titulo"]
+                pub.referencia = data["referencia"]
+
+        # --- CORREÇÕES MANUAIS DE RESUMOS ---
+        abstract_fixes = {
+            0: "",
+        }
+
+        for pid, resumo in abstract_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (Resumo)...")
+                pub.resumo = resumo
+
+        db.commit()
+        print("Correção manual aplicada com sucesso para os IDs selecionados.")
+            
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    apply_manual_fixes()
+
+
+"""
+NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
+"""
+
+"""
+            985: 'O objetivo deste trabalho foi realizar uma análise sobre a equidade e o acesso à educação superior na Universidad Nacional Autónoma de Honduras no Valle de Sula (UNAH-VS). O objeto de estudo foi o sistema de admissões da UNAH-VS, avaliando, a princípio, os índices de candidatos provenientes de uma etnia ou grupo em desvantagem socioeconômica, bem como os procedimentos e políticas internas aplicados ao longo da existência da PAA (Prova de Aptidão Acadêmica) e, em segundo plano, do PASEE, para gerar e manter uma brecha de equidade social cada vez menor dentro do campus universitário. Utilizou-se uma metodologia quantitativa com dados secundários disponíveis; foram aplicadas entrevistas e consultas à base de dados do sistema de admissões da UNAH-VS, fornecidos pelo departamento de informática educativa. Com os dados coletados, iniciou-se uma análise das cifras e das possíveis causas de suas variações, considerando tanto as mudanças internas nos processos de admissão da UNAH-VS quanto os fatores sociais que puderam influenciar os resultados encontrados. Como resultado, observou-se que, mesmo considerando os processos de admissão, permanência e promoção da UNAH, a instituição criou e implementou, ao longo do tempo, políticas internas e melhorias consideráveis para fechar gradualmente a lacuna de desigualdade entre seus estudantes. Tais processos continuam recebendo modificações e o aumento orçamentário necessário; no entanto, a brecha não consegue ser totalmente fechada devido a fatores socioeconômicos externos em nível nacional.',
+            1043: 'Os parques aquícolas implantados pelo Governo do Brasil em águas públicas da união foram desenvolvidos com o objetivo de explorar o potencial aquícola e gerar desenvolvimento socioeconômico. Dentre os diversos Parques Aquícolas brasileiros, criou-se o Parque Aquícola Sucupira (PAS), localizado em Palmas estado de Tocantins, o qual selecionou seus ocupantes por meio de uma concorrência não onerosa junto à pescadores e pequenos produtores de baixa renda. O PAS está em funcionamento desde 2015, e apenas 30 das 198 áreas ofertadas estão ocupadas, embora o setor da piscicultura no Estado do Tocantins tenha apresentado um crescimento constante nos últimos anos. Além disso, verifica-se diversos problemas que tem dificultado a inserção econômica dos piscicultores do PAS na cadeia produtiva. Neste sentido, a presente pesquisa visa analisar a cadeia de valor do Parque Aquícola Sucupira, com a intenção de melhorar a inclusão e integração dos pequenos produtores na cadeia de valor, bem como analisar as políticas públicas aplicadas na implementação do PAS. Utilizou-se uma metodologia de abordagem mista predominantemente qualitativa com base na teoria de Cadeia de Valor Global. A pesquisa em termos de sua finalidade é exploratória, utilizando o método de estudo de caso, os dados utilizados são qualitativos e quantitativos. Esta análise permitiu conhecer os diferentes elos da cadeia de valor do PAS, bem como as principais dificuldades que impedem sua inserção na cadeia de valor da piscicultura. Das considerações finais obtidos, a principal é que os produtores de PAS estão sendo excluídos da cadeia de valor da piscicultura e que as políticas públicas de implementação do PAS não foram planejadas e executadas de forma adequada, especialmente pela influência do contexto institucional. A partir disso, ao final da dissertação, uma série de recomendações são feitas para a inclusão sustentável de pequenos produtores na cadeia.',
+            1106: 'A presente dissertação tem como finalidade a análise do conceito brasileiro de gestão social à luz da teoria do desenvolvimento regional e acadêmico. Adicionalmente as teorias da colonialidade e decolonialidade foram bases para a discussão proposta. Esta pesquisa esta inserida dentro do paradigma qualitativo. A metodologia de trabalho está divida em vários momentos, primeiro estão os instrumentos metodológicos: pesquisa bibliográfica e documental, num segundo momento esta a técnica da análise de conteúdo e, finalmente, se fazem interpretações sobre certos eixos transversais à gestão social. A intenção deste exercício é discutir sob alguns elementos que inter-relacionam com a gestão social brasileira e o desenvolvimento regional acadêmico. Posteriormente, identifica-se e descreve a concordância que há com a proposta da teoria decolonial. Por último, colocam-se argumentos a contrastar o conceito brasileiro com a definição no inglês e espanhol, de modo a elaborar uma “radiografia epistemológica” da gestão social na América, com isso se afirma que as propostas teóricas robustas no continente estão dentro da Escola Brasileira da Administração. Sinteticamente são mencionadas algumas das derivações dos conceitos e suas relações com as teorias pesquisadas nos últimos capítulos. No primeiro capítulo dos resultados apresentam-se os corolários sobre as relações entre o conceito geral de gestão social utilizado na América Latina e em seguida os significados específicos empregados no espanhol, português brasileiro e inglês. Para o segundo capítulo dos resultados colocam-se alguns dos vínculos entre a gestão social brasileira, a teoria da decolonialidad e as teorias do desenvolvimento. Ao final, nas considerações responde-se ao pressuposto científico de forma afirmativa que originou a realização desta pesquisa, sendo ele: a epistemologia da Gestão social é uma proposta de pensamento brasileiro que contribui ao desenvolvimento regional acadêmico que tem relações frágeis com as propostas hispanas e anglosaxonas deste mesmo conceito: não obstante, dentro de sua abordagem há uma relação direta com as propostas teóricas da colonialidad e decolonialidade.',
+            1260: 'As unidades de conservação (UC’s) da categoria de proteção integral, notadamente as do tipo Parque, vêm se transformando no palco preferencial para a prática do ecoturismo no Brasil, tendo recebido, somente no ano de 2019, um fluxo superior a 15 milhões de visitantes (ICMBIO, 2020). Por este motivo, essa modalidade de turismo, que em sua definição, busca promover a conservação dos recursos naturais e a valorização das culturas autóctones, necessita ser planejada para minimizar os seus eventuais impactos. Todavia, esta tarefa se constitui em um grande desafio para as instâncias municipais, estruturalmente menos preparadas, do ponto de vista financeiro e técnico, para assumir a gestão de espaços protegidos. O presente trabalho teve o objetivo de avaliar os níveis de implantação e de efetividade de gestão do Parque Natural Municipal do Espalhado, no município de Ibicoara, região da Chapada Diamantina (BA), no que tange à sua capacidade de controlar os impactos do uso público decorrente da atividade turística. Para isto utilizou-se dos métodos Rapid Assessment and Prioritization of Protected Areas Management (RAPPAM) desenvolvido pela WWF para avaliar a efetividade de gestão e o nível de implantação da Unidade, o Visitor Impact Management (VIM), para acompanhar e indicar medidas de mitigação voltadas para os impactos causados pela visitação, além da realização de pesquisa de levantamento junto aos turistas, através da aplicação de questionários estruturados. Os resultados encontrados demostraram que, a despeito das dificuldades enfrentadas, a unidade apresenta cinco dos seis parâmetros utilizados para aferir o seu nível de implantação, não contando apenas com a existência do plano de manejo. Já em relação à efetividade de gestão, dos dezesseis parâmetros avaliados pelo RAPPAM, a UC obteve um percentual alto em apenas cinco deles, resultado muito influenciado pela falta de instrumentos formais de planejamento. Em relação à verificação dos impactos ambientais causados pela visitação, destacaramse a variação da largura da trilha, a existência de trilhas não oficiais, árvores utilizadas como apoio para a transposição de obstáculos, raízes expostas, quebra e corte de galhos e vandalismo e impactos sociais decorrentes do encontro de grupos de visitantes. Para estes impactos foram estabelecidas medidas corretivas que ajudem a saná-los. Complementarmente, percebeu-se, que os referidos impactos ainda não são percebidos e não prejudicam a experiência dos visitantes.',
+            1428: 'A integração das práticas de Economia Circular (EC) no setor agroalimentar é fundamental para enfrentar restrições de recursos, desafios ambientais e promover o desenvolvimento regional. No entanto, as evidências empíricas sobre como a EC transforma modelos de negócios em diferentes contextos regionais ainda são limitadas, especialmente em comparações internacionais. Este estudo analisa a implementação da EC por meio de estudos de caso na Região Geográfica Intermediária (RGInt) de Cascavel, no Estado do Paraná, Brasil, e na Região Marche, Itália. Os objetivos são avaliar como as regulamentações nacionais incorporam os princípios da EC, identificar práticas adotadas no setor agroalimentar e examinar seu papel na transformação de modelos de negócios e no fomento ao desenvolvimento regional. A pesquisa adotou uma abordagem qualitativa, combinando entrevistas semiestruturadas e análise de estudos de caso. Os resultados revelam três achados principais. Primeiro, a implementação eficaz da EC requer equilibrar pragmatismo, inclusão, arranjos de governança e contextos sociopolíticos. O Brasil enfatiza iniciativas emergentes vinculadas à competitividade, enquanto a Itália incorpora a EC em um arcabouço mais estabelecido, embora fragmentado. Segundo, alinhar mentalidades a uma cultura orientada à circularidade ao longo do tempo exige a definição de metas claras, o desenvolvimento de estratégias de inovação empresarial e a avaliação contínua dos avanços sob a ótica da sustentabilidade (dimensões ambiental, social e econômica). Terceiro, as trajetórias regionais diferem: a RGInt Cascavel (Paraná) apresenta crescimento robusto impulsionado pela pecuária e pela diversificação, enquanto a Região Marche reflete uma estrutura madura em processo de reorientação para nichos de maior valor agregado. A pesquisa contribui ao fornecer evidências comparativas sobre a relação entre EC e desenvolvimento regional, oferecendo subsídios para empresas e formuladores de políticas públicas.',
+            1451: 'Os Produtos Florestais Não-Madeireiros (PFNMs) são produtos silvestres encontrados na floresta que atualmente vêm ganhando importância no mundo devido aos diferentes usos que proporcionam ao homem e seu meio ambiente. No Peru, existem mais de 130 desses produtos que são usados e consumidos localmente ou vendidos em pequenos mercados nacionais e internacionais. Nesse sentido, o problema que este estudo busca responder é: como esses produtos podem fazer parte do desenvolvimento econômico sustentável de uma comunidade? Com base no objetivo de identificar e analisar as possibilidades e limites para o desenvolvimento econômico sustentável através da produção de PFNMs, no distrito de José Crespo y Castillo, na província de Leoncio Prado na região de Huánuco. Para atingir o objetivo geral, busca traçar o ambiente socioeconômico dos produtores; identificar as espécies desses produtos; identificar a existência de políticas públicas e compreender a relevância do uso desses produtos não madeireiros. Os dados primários foram coletados por meio de uma entrevista semiestruturada com perguntas abertas e fechadas a 13 agricultores de três aldeias (Angashacu, Bajo Cotomono e La Victoria) que foram escolhidos aleatoriamente. Os dados secundários foram obtidos por meio de documentos de diversos órgãos governamentais, além de sites, relatórios anuais e artigos relacionados ao tema. Utilizou-se a análise descritiva, com base em todo o material teórico levantado no quadro deste estudo e nos questionários aplicados, para discutir o objeto de estudo. Finalmente, os resultados obtidos mostram mais 3 PFNMs coletados como buriti, unha de gato e sangue de Grado, em que a maior renda em 2020 é de 5.600,00 nuevos soles (Família 8) e a menor é de 400,00 nuevos soles (Família 8). 3), mas esses lucros obtidos variam porque o preço que cada entrevistado mencionou é diferente. Uma vez que suas fontes de renda não provêm apenas da extração desses recursos, mas também do trabalho não agrícola e dos benefícios de programas públicos fornecidos pelo Estado. Assim, destaca-se também seu desconhecimento das políticas públicas, uma vez que o Estado não possui políticas que ofereçam alternativas sustentáveis para o uso desses recursos.',
+            1682: 'O principal objetivo deste trabalho é analisar a intenção de empreender de alunos universitários brasileiros sob uma perspectiva integradora, levando em consideração tanto os fatores internos quanto os externos que podem influenciar essa decisão. Este objetivo global foi dividido em dois: a) Identificar os fatores que influenciam a intenção de empreender dos alunos e verificar se coincidem com os apontados em estudos anteriores, que não utilizam amostras de alunos brasileiros; b) Verificar se os fatores e sua importância na intenção de empreender mantêm-se independentemente da área geográfica (município onde o aluno reside). Acreditamos que a intenção de empreender é influenciada por fatores internos (relacionados às características psicológicas do empreendedor) e fatores externos. Portanto, para compreender melhor a intenção empreendedora dos indivíduos, é preciso considerar simultaneamente os diferentes fatores que nela interferem. Partindo de uma amostra de 550 alunos brasileiros, que estudam nos municípios de Foz do Iguaçu e Cascavel, e utilizando a análise de equações estruturais, nossos resultados mostram que a intenção de empreender dos alunos brasileiros pode ser explicada em função de três variáveis relacionadas à sua personalidade: autoeficácia, necessidade de realização e capacidade de inovação. Assim, a intenção de empreender está relacionada aos atributos de personalidade que permitem ao indivíduo ter autoconfiança, à necessidade de manter-se em constante movimento, buscando mudanças positivas em suas vidas, estabelecendo objetivos atraentes e aceitando situações competitivas e estimulantes. Além disso, a intenção de empreender também está relacionada à habilidade de ver as coisas sob diferentes pontos de vista, para apresentar soluções criativas, desenvolver novos produtos e novas formas de organização que resultem em novos produtos ou serviços no mercado. Por outro lado, nossos resultados permitem concluir que as variáveis que influenciam a intenção de empreender de alunos que vivem em países desenvolvidos não são as mesmas que explicam a intenção empreendedora no Brasil.',
+"""
+
+"""
+129: "Energia elétrica - Consumo; Energia elétrica - Aspectos econômicos; Desenvolvimento regional; Sistemas de energia elétrica - Administração",
             131: "Turismo - Blumenau (SC); Desenvolvimento regional - Blumenau (SC); Oktoberfest - Blumenau (SC)",
             185: "Fotografia - Itajaí, Médio Vale do (SC); Desenvolvimento regional - Itajaí, Médio Vale do (SC)",
             666: "mercantilização; renda; agricultura familiar; diversificação",
@@ -275,25 +343,11 @@ def apply_manual_fixes():
             932: "Análise de Custo-benefício; Arranjos Institucionais; Desenvolvimento Regional; Agência de Desenvolvimento; Planejamento; Framework Analítico",
             933: "Educação Superior; UTFPR; Currículo; Projeto Pedagógico de Curso",
             934: "Memória; Mediações; Histórias de Vida; Gênero; Cartografia Decolonial",
-        }
-
-        for pid, kws in new_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid} (Palavras-Chave)...")
-                pub.palavras_chave = kws
-
-        db.commit()
-        print("Correção manual aplicada com sucesso para os IDs selecionados.")
-            
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-    finally:
-        db.close()
-
-if __name__ == "__main__":
-    apply_manual_fixes()
+            985: "Equidade e Igualdade; Educação Superior hondurenha; Acesso à Educação Superior; Cobertura Educativa em Honduras",
+            1428: "Desenvolvimento sustentável; Desenvolvimento regional sustentável; Indústria agroalimentar; ODS 12; Simbiose; Do berço ao berço",
+            1451: "Conservação do meio ambiente; Valorização dos recursos naturais; Fontes de renda",
+            1682: "Empreendedorismo; Influência; Fatores; Características pessoais",
+"""
 
 """ UFT
             935: "Planejamento Urbano; Participação Popular e Social; Planos de Bairro; Direito à Cidade Sustentável",
