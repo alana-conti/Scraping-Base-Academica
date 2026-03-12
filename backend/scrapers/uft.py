@@ -29,6 +29,7 @@ class UftScraper(BaseScraper):
         # URLs to ignore during extraction as requested by the user
         self.ignored_urls = {
             "https://repositorio.uft.edu.br/handle/11612/7578"
+            "https://repositorio.uft.edu.br/handle/11612/3746"
         }
 
     # ------------------------------------------------------------------ #

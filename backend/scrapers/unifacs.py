@@ -217,6 +217,11 @@ class UnifacsScraper(BaseScraper):
         # URL restriction as requested by user
         EXCLUDED_URLS = [
             "https://repositorio.animaeducacao.com.br/items/f5d67433-11a1-4281-b016-f4ae28d39081"
+            "https://repositorio.animaeducacao.com.br/items/821430c2-c1b4-4e5a-8a21-5c80cb3745d0"
+            "https://repositorio.animaeducacao.com.br/items/2496a5b0-652b-4289-9faf-2b42b3877d82"
+            "https://repositorio.animaeducacao.com.br/items/98c0a45d-e75a-419e-9073-19ad71527aa4"
+            "https://repositorio.animaeducacao.com.br/items/b43ec8c9-d093-42ec-8a5e-8d2a92f6f558"
+            "https://repositorio.animaeducacao.com.br/items/bd3aded0-105a-43f7-be79-71dde240db66"
         ]
         
         # Note: existing_urls contains handle/items URLs, not UUIDs.
