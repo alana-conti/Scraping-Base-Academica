@@ -20,8 +20,13 @@ export const getUniversities = async () => {
     return response.data;
 };
 
-export const startFurbScrape = async () => {
-    const response = await api.post('/scrape');
+export const startScrape = async (universities = []) => {
+    const response = await api.post('/scrape', { universities });
+    return response.data;
+};
+
+export const getAvailableScrapers = async () => {
+    const response = await api.get('/scrapers');
     return response.data;
 };
 

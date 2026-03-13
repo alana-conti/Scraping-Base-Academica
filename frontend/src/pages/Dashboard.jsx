@@ -7,13 +7,15 @@ import Table from '../components/Table';
 import Spinner from '../components/Spinner';
 import Tabs from '../components/Tabs';
 import Pagination from '../components/Pagination';
-import { getPublications, startFurbScrape, downloadCSV, downloadExcel, getStats, getUniversities, api } from '../services/api';
+import ScrapeModal from '../components/ScrapeModal';
+import { getPublications, startScrape, downloadCSV, downloadExcel, getStats, getUniversities, api } from '../services/api';
 
 const Dashboard = () => {
     const [publications, setPublications] = useState([]);
     const [stats, setStats] = useState({ total: 0, teses: 0, dissertacoes: 0 });
     const [loading, setLoading] = useState(false);
     const [scraping, setScraping] = useState(false);
+    const [isScrapeModalOpen, setIsScrapeModalOpen] = useState(false);
     const [activeTab, setActiveTab] = useState('all');
 
     // Pagination State
@@ -124,10 +126,11 @@ const Dashboard = () => {
         setCurrentPage(1);
     };
 
-    const handleScrape = async () => {
+    const handleScrape = async (universitiesToScrape) => {
+        setIsScrapeModalOpen(false);
         setScraping(true);
         try {
-            await startFurbScrape();
+            await startScrape(universitiesToScrape);
             alert("Scraping finalizado com sucesso!");
             fetchData();
         } catch (error) {
@@ -250,7 +253,7 @@ const Dashboard = () => {
                     <div className="grid grid-cols-1 gap-6 mb-6 lg:grid-cols-3">
                         <Card title="Controles">
                             <div className="flex flex-col space-y-4">
-                                <Button onClick={handleScrape} loading={scraping}>
+                                <Button onClick={() => setIsScrapeModalOpen(true)} loading={scraping}>
                                     Iniciar Scraping
                                 </Button>
                                 <div className="text-sm text-gray-500">
@@ -327,6 +330,11 @@ const Dashboard = () => {
 
                 </div>
             </div>
+            <ScrapeModal 
+                isOpen={isScrapeModalOpen} 
+                onClose={() => setIsScrapeModalOpen(false)}
+                onStart={handleScrape}
+            />
         </>
     );
 };

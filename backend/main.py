@@ -1,4 +1,6 @@
 from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException
+from typing import List, Optional
+from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, joinedload
 from .database import models, connection, crud, dtos
@@ -31,12 +33,12 @@ app.add_middleware(
 
 # Scraper registry: maps university key to its scraper class
 SCRAPERS: dict[str, type[BaseScraper]] = {
-    #"furb": FurbScraper,
-    #"unisc": UniscScraper,
-    #"utfpr": UtfprScraper,
-    #"uft": UftScraper,
-    #"unifacs": UnifacsScraper,
-    #"unioeste": UnioesteScraper,
+    "furb": FurbScraper,
+    "unisc": UniscScraper,
+    "utfpr": UtfprScraper,
+    "uft": UftScraper,
+    "unifacs": UnifacsScraper,
+    "unioeste": UnioesteScraper,
     "ufnt": UfntScraper,
 }
 
@@ -84,17 +86,35 @@ def run_scraper_task(scraper: BaseScraper):
     finally:
         db.close()
 
+class ScrapeRequest(BaseModel):
+    universities: Optional[List[str]] = None
+
+@app.get("/scrapers")
+def get_scrapers():
+    # Retorna a lista de scrapers disponíveis (chaves do dicionário)
+    return [{"id": key, "name": key.upper()} for key in SCRAPERS.keys()]
+
 @app.post("/scrape")
-def trigger_scrape_all():
+def trigger_scrape_multiple(request: ScrapeRequest = None):
     results = {}
-    for key, scraper_class in SCRAPERS.items():
+    
+    # Se a lista de universidades for fornecida e não for vazia, usamos ela. Caso contrário, usamos todas.
+    target_scrapers = {}
+    if request and request.universities:
+        for u in request.universities:
+            if u.lower() in SCRAPERS:
+                target_scrapers[u.lower()] = SCRAPERS[u.lower()]
+    else:
+        target_scrapers = SCRAPERS
+        
+    for key, scraper_class in target_scrapers.items():
         try:
             scraper = scraper_class()
             run_scraper_task(scraper)
             results[key] = "success"
         except Exception as e:
             results[key] = f"failed: {str(e)}"
-    return {"message": "Scraping finished for all universities", "results": results}
+    return {"message": "Scraping finished", "results": results}
 
 @app.post("/scrape/{university}")
 def trigger_scrape(university: str):
