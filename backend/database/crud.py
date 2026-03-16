@@ -26,14 +26,25 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
     # Check if exists by source_url to avoid duplicates
     existing = db.query(models.Publication).filter(models.Publication.fonte_url == publication_data['fonte_url']).first()
     if existing:
-        # Update existing fields (specifically those that might be new/changed)
-        existing.titulo = publication_data.get('titulo', existing.titulo)
-        existing.link_pdf = publication_data.get('link_pdf', existing.link_pdf)
-        existing.resumo = publication_data.get('resumo', existing.resumo)
-        existing.palavras_chave = publication_data.get('palavras_chave', existing.palavras_chave)
-        existing.referencia = publication_data.get('referencia', existing.referencia)
-        existing.coorientador = publication_data.get('coorientador', existing.coorientador)
-        existing.orientador = publication_data.get('orientador', existing.orientador)
+        # Função auxiliar para verificar se o campo está vazio ou N/A
+        def is_empty_or_na(val):
+            return val is None or str(val).strip().upper() in ('', 'N/A')
+
+        # Update existing fields only if they were previously null or 'N/A'
+        if is_empty_or_na(existing.titulo):
+            existing.titulo = publication_data.get('titulo', existing.titulo)
+        if is_empty_or_na(existing.link_pdf):
+            existing.link_pdf = publication_data.get('link_pdf', existing.link_pdf)
+        if is_empty_or_na(existing.resumo):
+            existing.resumo = publication_data.get('resumo', existing.resumo)
+        if is_empty_or_na(existing.palavras_chave):
+            existing.palavras_chave = publication_data.get('palavras_chave', existing.palavras_chave)
+        if is_empty_or_na(existing.referencia):
+            existing.referencia = publication_data.get('referencia', existing.referencia)
+        if is_empty_or_na(existing.coorientador):
+            existing.coorientador = publication_data.get('coorientador', existing.coorientador)
+        if is_empty_or_na(existing.orientador):
+            existing.orientador = publication_data.get('orientador', existing.orientador)
         
         if publication_data.get('ano'):
             existing.ano = publication_data.get('ano')
