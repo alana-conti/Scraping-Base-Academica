@@ -13,6 +13,7 @@ from .scrapers.uft import UftScraper
 from .scrapers.unifacs import UnifacsScraper
 from .scrapers.unioeste import UnioesteScraper
 from .scrapers.ufnt import UfntScraper
+from .scrapers.cefet import CefetScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -40,6 +41,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     "unifacs": UnifacsScraper,
     "unioeste": UnioesteScraper,
     "ufnt": UfntScraper,
+    "cefet": CefetScraper,
 }
 
 # Initialize DB
@@ -67,15 +69,16 @@ def run_scraper_task(scraper: BaseScraper):
         print(f"Loaded {len(existing_urls)} completed URLs. Incomplete records will be re-scraped.")
 
         data = scraper.run(existing_urls=existing_urls)
+        print(f"DEBUG: Scraper returned {len(data)} items")
         
         # 1. Get/Create University
         uni = crud.get_or_create_university(db, name=university_name.upper(), region="Sul")
         
         # 2. Get/Create PPG (Associated with this specific University)
         ppg = crud.get_or_create_ppg(db, name=scraper.ppg_name, university_id=uni.id)
-        
         count = 0
         for item in data:
+            print(f"DEBUG: Saving record {count+1}/{len(data)}: {item.get('titulo', 'No Title')}")
             # 4. Create Publication associated with PPG
             crud.create_publication(db, item, ppg.id)
             count += 1

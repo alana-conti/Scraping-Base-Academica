@@ -38,10 +38,12 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
         if publication_data.get('ano'):
             existing.ano = publication_data.get('ano')
             
+        print(f"DEBUG: Updating existing record for URL: {publication_data['fonte_url']}")
         db.commit()
         db.refresh(existing)
         return existing
     
+    print(f"DEBUG: Creating new record for URL: {publication_data['fonte_url']}")
     db_pub = models.Publication(**publication_data, ppg_id=ppg_id)
     db.add(db_pub)
     db.commit()
