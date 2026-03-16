@@ -23,8 +23,9 @@ def get_or_create_ppg(db: Session, name: str, university_id: int):
     return ppg
 
 def create_publication(db: Session, publication_data: dict, ppg_id: int):
-    # Check if exists by source_url to avoid duplicates
-    existing = db.query(models.Publication).filter(models.Publication.fonte_url == publication_data['fonte_url']).first()
+    # Check if exists by title to avoid duplicates
+    existing = db.query(models.Publication).filter(models.Publication.titulo == publication_data.get('titulo')).first()
+        
     if existing:
         # Função auxiliar para verificar se o campo está vazio ou N/A
         def is_empty_or_na(val):
@@ -49,12 +50,12 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
         if publication_data.get('ano'):
             existing.ano = publication_data.get('ano')
             
-        print(f"DEBUG: Updating existing record for URL: {publication_data['fonte_url']}")
+        print(f"DEBUG: Updating existing record for Title: {publication_data.get('titulo')} / URL: {publication_data.get('fonte_url')}")
         db.commit()
         db.refresh(existing)
         return existing
     
-    print(f"DEBUG: Creating new record for URL: {publication_data['fonte_url']}")
+    print(f"DEBUG: Creating new record for Title: {publication_data.get('titulo')} / URL: {publication_data.get('fonte_url')}")
     db_pub = models.Publication(**publication_data, ppg_id=ppg_id)
     db.add(db_pub)
     db.commit()
