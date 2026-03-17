@@ -760,7 +760,7 @@ def get_programs_by_grade(db: Session, grade: str, period: str):
 
 def get_analysis_tracking_stats(db: Session):
     # IDs a serem ignorados na análise de citações/PDF conforme solicitação do usuário
-    ignored_pdf_ids = [258, 323, 447, 673, 778, 867]
+    ignored_pdf_ids = [258, 323, 447, 673, 778, 867, 1799]
     
     total_collected = db.query(models.Publication.id).count()
     
