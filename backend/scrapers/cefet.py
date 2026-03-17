@@ -38,7 +38,7 @@ class CefetScraper(BaseScraper):
     
     def download_pdf(self, url, title):
         if not url: return None
-        max_retries = 3
+        max_retries = 5
         for attempt in range(max_retries):
             try:
                 # Clean title for filename
@@ -49,7 +49,8 @@ class CefetScraper(BaseScraper):
                 if os.path.exists(filepath):
                     return filepath
                     
-                response = requests.get(url, stream=True, verify=False, timeout=60)
+                # Aumentado o timeout para 180 segundos conforme lógica FURB
+                response = requests.get(url, stream=True, verify=False, timeout=180)
                 if response.status_code == 200:
                     with open(filepath, 'wb') as f:
                         f.write(response.content)
@@ -60,12 +61,12 @@ class CefetScraper(BaseScraper):
                 print(f"Erro na tentativa {attempt+1} ao baixar PDF {url}: {e}")
             
             if attempt < max_retries - 1:
-                time.sleep(3) 
+                time.sleep(5) # Aumentado para 5 segundos entre tentativas conforme FURB
         return None
 
     def extract_from_pdf(self, pdf_path):
         """
-        Extrai Resumo do PDF (páginas iniciais).
+        Extrai Resumo e Palavras-Chave do PDF (páginas 4-15) usando lógica FURB.
         """
         if not pdf_path or not os.path.exists(pdf_path):
             return None, None
@@ -73,7 +74,7 @@ class CefetScraper(BaseScraper):
         try:
             text = ""
             with pdfplumber.open(pdf_path) as pdf:
-                # Limit to pages 4-15 (0-indexed: 3 to 14) usually where abstract is
+                # Limit to pages 4-15 (0-indexed: 3 to 14)
                 start_page = 3
                 end_page = min(len(pdf.pages), 15)
                 for i in range(start_page, end_page):
@@ -85,17 +86,23 @@ class CefetScraper(BaseScraper):
             resumo = None
             palavras_chave = None
 
-            # Boundary 1: RESUMO (start) to Palavras-Chave or Keywords
-            resumo_match = re.search(r"RESUMO\s*(.*?)\s*(?:Palavras[- ]Chave|Keywords)", text, re.IGNORECASE | re.DOTALL)
+            # Lógica FURB de extração (refinada para CEFET-RJ):
+            # Boundary 1: RESUMO (start) to Palavras-Chave or Keywords (end)
+            # Usando uma regex mais flexível para as âncoras
+            resumo_match = re.search(r"(?:RESUMO|Resumo)\s*(.*?)\s*(?:Palavras[- ]?Chave|Keywords|Palabras[- ]?clave|ABSTRACT)", text, re.IGNORECASE | re.DOTALL)
             if resumo_match:
                 resumo = resumo_match.group(1).strip()
+                
+                # Regra de Limpeza FURB adaptada:
                 if resumo.startswith('....') or 'RESUMO' in resumo.upper():
                     if 'RESUMO' in resumo.upper():
-                        resumo = re.split(r'RESUMO', resumo, flags=re.IGNORECASE)[-1].strip()
+                        # Divide pela última ocorrência da palavra resumo (caso ela tenha sido capturada no grupo)
+                        parts = re.split(r'RESUMO', resumo, flags=re.IGNORECASE)
+                        resumo = parts[-1].strip()
                     resumo = re.sub(r'^[\.\s]+', '', resumo)
             
-            # Boundary 2: Palavras-Chave (start) to the first "."
-            kw_match = re.search(r"Palavras[- ]Chave[:s]*\s*([^.]*)", text, re.IGNORECASE | re.DOTALL)
+            # Boundary 2: Palavras-Chave (start) to the first "." or next section
+            kw_match = re.search(r"(?:Palavras[- ]?Chave|Keywords)[:s]*\s*([^.]*)", text, re.IGNORECASE | re.DOTALL)
             if kw_match:
                 palavras_chave = kw_match.group(1).strip()
 
@@ -198,55 +205,57 @@ class CefetScraper(BaseScraper):
                     
                     table = tables[i]
                     
-                    # --- NOVO: Coletar data da publicação na listagem ---
-                    # A data geralmente está em uma linha que contém "Imprenta" ou na descrição resumida
+                    # --- NOVO: Coletar Título na listagem para De-duplicação ---
+                    # Selector identificado pelo subagent: td.td_ficha_dir (contém o título completo)
+                    titulo_ext = None
+                    try:
+                        titulo_td = table.find_element(By.CSS_SELECTOR, "td.td_ficha_dir")
+                        titulo_ext = titulo_td.text.strip().replace('\n', ' ')
+                        # Normalizar (remover ':' duplicados ou espaços extras)
+                        titulo_ext = re.sub(r'\s*:\s*', ': ', titulo_ext)
+                    except:
+                        pass
+
+                    if titulo_ext and existing_urls and titulo_ext in existing_urls:
+                        print(f"  [.] Registro {i+1}: '{titulo_ext[:50]}...' já processado. Pulando.")
+                        continue
+
+                    # --- Coletar data da publicação na listagem (fallback se detalhes falhar) ---
                     ano_ext = None
                     try:
                         texto_tabela = table.text
-                        # Busca padrão de ano (4 dígitos) próximo a termos de publicação
                         match_ano = re.search(r'(?:Imprenta|Ano|Data).*?(\d{4})', texto_tabela, re.IGNORECASE)
                         if match_ano:
                             ano_ext = int(match_ano.group(1))
-                        else:
-                            # Fallback generic year search in the table text
-                            years = re.findall(r'\b(20\d{2}|19\d{2})\b', texto_tabela)
-                            if years:
-                                ano_ext = int(years[0])
                     except:
                         pass
                     
                     # 2. Localizar link 'Detalhes'
                     detalhe_elt = None
                     try:
-                        # Tenta pelo link que contém "Detalhes" no texto ou classe link_serv
-                        links = table.find_elements(By.TAG_NAME, 'a')
-                        for l in links:
-                            if "detalhes" in l.text.lower() or "detalhes" in (l.get_attribute('onclick') or "").lower():
-                                detalhe_elt = l
-                                break
-                        
-                        if not detalhe_elt:
-                           detalhe_elt = table.find_element(By.CSS_SELECTOR, 'a.link_custom_negrito, a.link_serv')
+                        # Prioridade para o seletor fornecido pelo usuário
+                        detalhe_elt = table.find_element(By.CSS_SELECTOR, "a[title='Abrir detalhes...']")
                     except:
-                        pass
+                        try:
+                            # Tenta pelo link que contém "Detalhes" no texto ou classe link_serv
+                            links = table.find_elements(By.TAG_NAME, 'a')
+                            for l in links:
+                                if "detalhes" in l.text.lower() or "detalhes" in (l.get_attribute('onclick') or "").lower():
+                                    detalhe_elt = l
+                                    break
+                            
+                            if not detalhe_elt:
+                               detalhe_elt = table.find_element(By.CSS_SELECTOR, 'a.link_custom_negrito, a.link_serv')
+                        except:
+                            pass
                     
                     if not detalhe_elt:
                         print(f"  [-] Registro {i+1}: Link de detalhes não encontrado.")
                         continue
 
-                    # Identificando MFN pre-emptivamente
-                    txt_js = (detalhe_elt.get_attribute('onclick') or "") + (detalhe_elt.get_attribute('href') or "")
-                    match_mfn = re.findall(r"(\d{4,})", txt_js)
-                    pular = False
-                    if match_mfn:
-                        mfn = max([int(n) for n in match_mfn if n != '1'], default=None)
-                        if mfn:
-                            url_mfn = f"{self.base_url}/index.php?codigo_obra={mfn}&content=detalhes&Servidor=1"
-                            if url_mfn in existing_urls:
-                                print(f"  [.] Registro {i+1}: MFN={mfn} já processado anteriormente. Pulando.")
-                                pular = True
-                    
-                    if pular: continue
+                    if titulo_ext and existing_urls and titulo_ext in existing_urls:
+                        print(f"  [.] Registro {i+1}: '{titulo_ext[:50]}...' já processado. Pulando.")
+                        continue
 
                     # Clicar
                     driver.execute_script("arguments[0].scrollIntoView();", detalhe_elt)
@@ -257,20 +266,24 @@ class CefetScraper(BaseScraper):
                     dados = self.extrair_detalhes(driver, url_detalhe=None, ano_inicial_extraido=ano_ext, direto=False)
                     
                     if dados:
-                        if dados['fonte_url'] not in existing_urls:
-                            dados_finais.append(dados)
-                            existing_urls.add(dados['fonte_url'])
-                            total_coletado += 1
-                            print(f"  [+] Coletado: {dados['titulo'][:60]}... (Ano: {dados['ano']})")
-                        else:
-                            print(f"  [.] Já processado: {dados['titulo'][:60]}...")
+                        # O título dos detalhes pode ser mais preciso, mas usamos o da lista para o 'skip'
+                        final_title = dados.get('titulo') or titulo_ext
+                        if final_title and existing_urls and final_title in existing_urls:
+                             print(f"  [.] Já processado (Título): {final_title[:60]}...")
+                             continue
+                        
+                        dados_finais.append(dados)
+                        if final_title: existing_urls.add(final_title)
+                        total_coletado += 1
+                        suffix = "(com PDF)" if dados.get('link_pdf') else "(sem PDF)"
+                        print(f"  [+] Coletado {suffix}: {final_title[:60]}... (Ano: {dados['ano']})")
                     
                     # 4. Voltar para a lista usando o botão 'voltar' da aba/menu lateral
                     try:
                         driver.switch_to.default_content()
                         wait.until(EC.frame_to_be_available_and_switch_to_it((By.ID, "mainFrame")))
-                        # O seletor a.link_serv que contém 'voltar'
-                        voltar_btn = wait.until(EC.element_to_be_clickable((By.XPATH, "//a[contains(@class, 'link_serv') and contains(translate(., 'VOLTAR', 'voltar'), 'voltar')]")))
+                        # O seletor a.link_serv que contém 'voltar' ou chama volta_resultado
+                        voltar_btn = wait.until(EC.element_to_be_clickable((By.XPATH, "//a[contains(@class, 'link_serv') and (contains(translate(., 'VOLTAR', 'voltar'), 'voltar') or contains(@href, 'volta_resultado'))]")))
                         voltar_btn.click()
                     except:
                         driver.back()
@@ -284,30 +297,23 @@ class CefetScraper(BaseScraper):
                     time.sleep(2)
 
             # Próxima página - Melhorado para percorrer todas
+            # Próxima página - Usando seletores identificados (link_pag)
             try:
                 driver.switch_to.default_content()
                 wait.until(EC.frame_to_be_available_and_switch_to_it((By.ID, "mainFrame")))
-                # Tenta localizar o botão de Próxima na paginação
-                # No SophiA costuma ser um span ou a com title="Próxima"
-                next_btns = driver.find_elements(By.CSS_SELECTOR, 'span[title="Próxima"], a[title="Próxima"], a#lk_proxima')
+                
+                proximo_valor = pagina_atual + 1
+                selector_next = f'a.link_pag[title="Página {proximo_valor}"], a.link_pag[title="Próxima"], span[title="Próxima"], a#lk_proxima'
+                next_btns = driver.find_elements(By.CSS_SELECTOR, selector_next)
+                
                 if next_btns:
                     driver.execute_script("arguments[0].click();", next_btns[0])
                     pagina_atual += 1
                     print(f"\nMovendo para página {pagina_atual}...")
-                    time.sleep(4)
+                    time.sleep(5)
                 else:
-                    # Tenta localizar pelo texto ou número da próxima página
-                    try:
-                        current_page_elt = driver.find_element(By.CSS_SELECTOR, 'span.paginacao_ativa, b')
-                        next_page_num = int(current_page_elt.text.strip()) + 1
-                        next_page_link = driver.find_element(By.XPATH, f"//a[contains(@href, 'LinkPaginacao') and text()='{next_page_num}']")
-                        next_page_link.click()
-                        pagina_atual += 1
-                        print(f"\nMovendo para página {pagina_atual}...")
-                        time.sleep(4)
-                    except:
-                        print("Fim da paginação (não há mais botões de 'Próxima').")
-                        break
+                    print("Fim da paginação (não há mais botões para a próxima página).")
+                    break
             except Exception as e:
                 print(f"Erro ao tentar mudar de página: {e}")
                 break
@@ -330,13 +336,12 @@ class CefetScraper(BaseScraper):
             except:
                 pass
 
-            # Esperar carregar a tabela info_obra
+            # Esperar carregar algum elemento de detalhe
             try:
-                wait.until(EC.presence_of_element_located((By.CLASS_NAME, 'Inf. publicação ')))
+                wait.until(EC.presence_of_element_located((By.CLASS_NAME, 'td_detalhe_descricao')))
             except TimeoutException:
-                # No in-page cycle, as vezes ele demora ou já está lá
-                if "info_obra" not in driver.page_source:
-                    print("Aviso: Tabela 'info_obra' não localizada.")
+                if "td_detalhe_descricao" not in driver.page_source:
+                    print("Aviso: Elementos de detalhe ('td_detalhe_descricao') não localizados.")
                     return None
 
             soup = BeautifulSoup(driver.page_source, 'html.parser')
@@ -356,7 +361,7 @@ class CefetScraper(BaseScraper):
                 'orientador': None,
                 'coorientador': 'N/A',
                 'assuntos': [],
-                'autores_secundarios': [],
+                'autores_secundarios': "",
                 'link_pdf': None,
                 'palavras_chave': None,
                 'fonte_url': final_url,
@@ -366,51 +371,106 @@ class CefetScraper(BaseScraper):
                 'referencia': None
             }
 
-            info_table = soup.find('table', class_='info_obra')
-            if info_table:
-                for row in info_table.find_all('tr'):
-                    header = row.find('th').get_text(strip=True) if row.find('th') else ''
-                    data_cell = row.find('td')
-                    if not data_cell: continue
-                    value = data_cell.get_text(strip=True)
+            def formatar_nome_sophia(nome_bruto):
+                """
+                Formata nomes do padrão Sophia: 'Sobrenome, Nome' ou 'I.Sobrenome, Nome'
+                para 'Nome Sobrenome'. Lida com múltiplos nomes separados por numeração romana.
+                """
+                if not nome_bruto: return None
+                
+                # Remove numeração romana e pontos iniciais (ex: I., II.)
+                # E divide se houver múltiplos (separados por algarismos romanos seguidos de ponto)
+                partes_brutas = re.split(r'\s*[IVXLCDM]+\.\s*', nome_bruto)
+                partes_formatadas = []
+                
+                for p in partes_brutas:
+                    p = p.strip()
+                    if not p: continue
+                    
+                    # Se tiver parênteses com nome completo: 'Andrade, S. R. (Sandro dos Reis)'
+                    match_completo = re.search(r'\((.*?)\)', p)
+                    if match_completo:
+                        nome_limpo = match_completo.group(1).strip()
+                        # Pega o sobrenome que vem antes da primeira vírgula
+                        sobrenome = p.split(',')[0].strip()
+                        partes_formatadas.append(f"{nome_limpo} {sobrenome}")
+                        continue
 
-                    if header == 'Ent. princ.':  # Autor
-                        # Limpar conteúdo entre parênteses ex: "(Sandro dos Reis)"
-                        raw_author = re.sub(r'\(.*?\)', '', value).strip()
-                        raw_author = re.sub(r'[0-9\-\.]', '', raw_author).strip()
-                        if ',' in raw_author:
-                            parts = raw_author.split(',')
-                            if len(parts) >= 2:
-                                dados_obra['autor'] = f"{parts[1].strip()} {parts[0].strip()}"
-                            else:
-                                dados_obra['autor'] = raw_author
+                    if ',' in p:
+                        parts = [x.strip() for x in p.split(',')]
+                        if len(parts) >= 2:
+                            # Inverte: 'Motta, Wladmir Henriques' -> 'Wladmir Henriques Motta'
+                            partes_formatadas.append(f"{parts[1]} {parts[0]}")
                         else:
-                            dados_obra['autor'] = raw_author
+                            partes_formatadas.append(p)
+                    else:
+                        partes_formatadas.append(p)
+                
+                return '; '.join(partes_formatadas)
 
-                    elif header == 'Título':
-                        clean_title = value.replace('[recurso eletrônico]', '').strip()
-                        clean_title = re.sub(r'\s*:\s*', ': ', clean_title)
-                        if '/' in clean_title:
-                            clean_title = clean_title.rsplit('/', 1)[0].strip()
-                        dados_obra['titulo'] = clean_title
-                        
-                        if not dados_obra.get('ano'):
-                             year_match = re.search(r"\/.*?(\d{4})", value)
-                             if year_match:
-                                  dados_obra['ano'] = int(year_match.group(1))
+            # --- Extração por Rótulos (td_detalhe_descricao / td_detalhe_descricao_recuo) ---
+            labels = soup.find_all('td', class_=re.compile(r'td_detalhe_descricao'))
+            for label_td in labels:
+                label_text = label_td.get_text(strip=True).replace(':', '')
+                value_td = label_td.find_next_sibling('td')
+                if not value_td: continue
+                value = value_td.get_text(strip=True)
 
-                    elif header == 'Ano':
-                         match = re.search(r'\d{4}', value)
-                         if match:
-                             dados_obra['ano'] = int(match.group(0))
-                             
-                    elif header == 'Ent. sec.': # Orientador
-                        clean_orientador = value.replace('(Orient.)', '').strip()
-                        dados_obra['orientador'] = clean_orientador
+                if label_text == 'Ent. princ.':  # Autor
+                    dados_obra['autor'] = formatar_nome_sophia(value)
 
-                    elif header == 'Assunto': dados_obra['assuntos'].append(value)
+                elif label_text == 'Título':
+                    clean_title = value.replace('[recurso eletrônico]', '').strip()
+                    clean_title = re.sub(r'\s*:\s*', ': ', clean_title)
+                    if '/' in clean_title:
+                        clean_title = clean_title.rsplit('/', 1)[0].strip()
+                    dados_obra['titulo'] = clean_title
+                    
+                    if not dados_obra.get('ano'):
+                            year_match = re.search(r"\/.*?(\d{4})", value)
+                            if year_match:
+                                dados_obra['ano'] = int(year_match.group(1))
 
-            dados_obra['assuntos'] = ', '.join(dados_obra['assuntos'])
+                elif label_text == 'Ano':
+                        match = re.search(r'\d{4}', value)
+                        if match:
+                            dados_obra['ano'] = int(match.group(0))
+                            
+                elif label_text == 'Ent. sec.': # Pode ser Orientador
+                    if '(Orient.)' in value:
+                        val_limpo = value.replace('(Orient.)', '').strip()
+                        dados_obra['orientador'] = formatar_nome_sophia(val_limpo)
+
+                elif label_text == 'Assuntos':
+                    assuntos_list = []
+                    autlinks = value_td.find_all('table', class_='autLink')
+                    if autlinks:
+                        for al in autlinks:
+                            assuntos_list.append(al.get_text(strip=True))
+                    else:
+                        assuntos_list.append(value)
+                    dados_obra['assuntos'].extend(assuntos_list)
+
+                elif label_text == 'Gerais': # Frequentemente contém o orientador nas notas
+                    if 'Orientadores:' in value:
+                        match_orient = re.search(r'Orientadores:\s*([^.]+)', value)
+                        if match_orient:
+                            val_limpo = match_orient.group(1).strip()
+                            dados_obra['orientador'] = formatar_nome_sophia(val_limpo)
+
+                elif 'Site' in label_text: # Links para PDF
+                    a_link = value_td.find('a')
+                    if a_link and a_link.has_attr('href'):
+                        href = a_link['href']
+                        if label_text == 'Site 1':
+                            # Se é Site 1, pegamos independente do nome (pode ser link externo/sharepoint)
+                            dados_obra['link_pdf'] = href
+                        elif not dados_obra['link_pdf']:
+                            # Para outros Sites, verificamos se parece um PDF ou link de download
+                            if any(x in href.lower() for x in ['.pdf', 'download', 'sophia', 'sharepoint', 'my.sharepoint']):
+                                dados_obra['link_pdf'] = href
+
+            dados_obra['assuntos'] = '; '.join(list(set(dados_obra['assuntos']))) if isinstance(dados_obra['assuntos'], list) else dados_obra['assuntos']
 
             # --- Extrair Referência ---
             try:
@@ -442,26 +502,31 @@ class CefetScraper(BaseScraper):
 
             # --- Extrair PDF ---
             try:
-                pdf_elements = driver.find_elements(By.XPATH, "//a[contains(text(), 'Site') or contains(text(), 'Conteúdo') or contains(@href, '.pdf')]")
-                pdf_link = None
-                for el in pdf_elements:
-                    href = el.get_attribute('href')
-                    if href and ('.pdf' in href.lower() or 'download' in href.lower()):
-                        pdf_link = href
-                        break
-                
-                if not pdf_link:
-                     pdf_tag = soup.select_one('table.exemplar a[href*=".pdf"]')
-                     if pdf_tag:
-                          pdf_link = pdf_tag.get('href')
-
-                if pdf_link:
-                    if not pdf_link.startswith('http'):
-                        pdf_link = f"{self.base_url}/{pdf_link.lstrip('/')}"
-                    dados_obra['link_pdf'] = pdf_link
+                # Se não encontramos link_pdf via etiquetas (Site 1/2), tentamos busca genérica
+                if not dados_obra.get('link_pdf'):
+                    pdf_elements = driver.find_elements(By.XPATH, "//a[contains(text(), 'Site') or contains(text(), 'Conteúdo') or contains(@href, '.pdf')]")
+                    pdf_link = None
+                    for el in pdf_elements:
+                        href = el.get_attribute('href')
+                        if href and ('.pdf' in href.lower() or 'download' in href.lower() or 'sharepoint' in href.lower()):
+                            pdf_link = href
+                            break
                     
-                    print(f"Baixando PDF: {dados_obra['titulo']}")
-                    local_path = self.download_pdf(dados_obra['link_pdf'], dados_obra['titulo'] or "cefet_document")
+                    if not pdf_link:
+                         pdf_tag = soup.select_one('table.exemplar a[href*=".pdf"]')
+                         if pdf_tag:
+                              pdf_link = pdf_tag.get('href')
+                    
+                    if pdf_link:
+                        if not pdf_link.startswith('http'):
+                            pdf_link = f"{self.base_url}/{pdf_link.lstrip('/')}"
+                        dados_obra['link_pdf'] = pdf_link
+
+                # Se temos um link de PDF (seja via label ou busca), tentamos o download e extração
+                if dados_obra.get('link_pdf'):
+                    pdf_url = dados_obra['link_pdf']
+                    print(f"Baixando PDF: {dados_obra['titulo'][:60]}...")
+                    local_path = self.download_pdf(pdf_url, dados_obra['titulo'] or "cefet_document")
                     dados_obra['caminho_local'] = local_path
                     
                     if local_path:
@@ -470,7 +535,7 @@ class CefetScraper(BaseScraper):
                         dados_obra['resumo'] = resumo
                         dados_obra['palavras_chave'] = kws
             except Exception as e:
-                print("Erro ao tentar baixar PDF:", e)
+                print("Erro ao tentar baixar/extrair PDF:", e)
 
             return dados_obra
         except Exception as e:
@@ -491,3 +556,14 @@ class CefetScraper(BaseScraper):
             driver.quit()
 
         return dados_finais
+
+if __name__ == "__main__":
+    scraper = CefetScraper()
+    # For testing, we can pass an empty set to force processing the first results
+    results = scraper.run(existing_urls=set())
+    print(f"\nColetados {len(results)} registros.")
+    for res in results[:3]:
+        print(f"Título: {res['titulo']}")
+        print(f"Resumo: {res['resumo'][:100]}..." if res['resumo'] else "Resumo: N/A")
+        print(f"Palavras-chave: {res['palavras_chave']}")
+        print("-" * 30)

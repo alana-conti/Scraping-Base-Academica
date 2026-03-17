@@ -67,12 +67,16 @@ def run_scraper_task(scraper: BaseScraper):
     print(f"Starting {university_name} scraping task...")
     db = connection.SessionLocal()
     try:
-        # Get existing URLs that are fully scraped (have referencia)
-        # This allows the scraper to revisit pages that are in DB but missing new fields
-        existing_urls = set(crud.get_completed_source_urls(db))
-        print(f"Loaded {len(existing_urls)} completed URLs. Incomplete records will be re-scraped.")
+        # Get existing records for de-duplication
+        if university_name == "CEFET-RJ":
+            existing_data = set(crud.get_all_publication_titles(db))
+            print(f"Loaded {len(existing_data)} titles for de-duplication.")
+        else:
+            # Traditional URL-based de-duplication
+            existing_data = set(crud.get_completed_source_urls(db))
+            print(f"Loaded {len(existing_data)} completed URLs. Incomplete records will be re-scraped.")
 
-        data = scraper.run(existing_urls=existing_urls)
+        data = scraper.run(existing_urls=existing_data)
         print(f"DEBUG: Scraper returned {len(data)} items")
         
         # 1. Get/Create University

@@ -54,7 +54,7 @@ class Publication(Base):
     autores_secundarios = Column(String, nullable=True) # Autores_Secundarios
     link_pdf = Column(String, nullable=True) # Link_PDF
     palavras_chave = Column(String, nullable=True) # Palavras-chave
-    fonte_url = Column(String, unique=True, nullable=False) # Fonte_URL
+    fonte_url = Column(String, nullable=False) # Fonte_URL
     ano = Column(Integer, nullable=True) # Ano
     caminho_local = Column(String, nullable=True) # Caminho_Local
     resumo = Column("resumo_llm", Text, nullable=True) # Resumo_LLM
