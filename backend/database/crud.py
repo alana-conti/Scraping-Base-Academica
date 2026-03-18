@@ -320,7 +320,7 @@ def get_analytics_keywords(db: Session, limit: int = 50):
             # Split by comma or semicolon
             keywords = re.split(r'[,;]\s*', keywords_str)
             for kw in keywords:
-                cleaned = kw.strip().title()
+                cleaned = kw.strip().lower()
                 if cleaned and len(cleaned) > 2:
                     keyword_counts[cleaned] = keyword_counts.get(cleaned, 0) + 1
                     
@@ -376,7 +376,7 @@ def get_analytics_keywords_by_ppg(db: Session):
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
             keywords = re.split(r'[,;]\s*', kw_str)
             for kw in keywords:
-                cleaned = kw.strip().title()
+                cleaned = kw.strip().lower()
                 if cleaned and len(cleaned) > 2:
                     # Add to General
                     ppg_data[key]["Geral"]["keywords"][cleaned] += 1
@@ -445,7 +445,7 @@ def get_analytics_keywords_by_year(db: Session):
             # Split by comma or semicolon
             keywords = re.split(r'[,;]\s*', kw_str)
             for kw in keywords:
-                cleaned = kw.strip().title()
+                cleaned = kw.strip().lower()
                 if cleaned and len(cleaned) > 2:
                     year_data[year]["keywords"][cleaned] += 1
 
@@ -493,7 +493,7 @@ def get_analytics_keywords_by_grade(db: Session):
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
             keywords = re.split(r'[,;]\s*', kw_str)
             for kw in keywords:
-                cleaned_kw = kw.strip().title()
+                cleaned_kw = kw.strip().lower()
                 if cleaned_kw and len(cleaned_kw) > 2:
                     grade_data[cleaned_nota]["keywords"][cleaned_kw] += 1
                     
