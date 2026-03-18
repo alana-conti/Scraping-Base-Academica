@@ -300,34 +300,20 @@ class UnioesteScraper(BaseScraper):
         print(f"  UNIOESTE Scraper — Iniciando")
         print(f"{'='*60}\n")
 
-        link_to_type = {}
-        for coll_url, doc_type in self.collection_map.items():
-            links = self._get_item_links(coll_url)
-            for link in links:
-                if link not in link_to_type:
-                    link_to_type[link] = doc_type
-            
-        unique_links = list(link_to_type.keys())
+        item_links = self._get_item_links()
+        unique_links = list(set(item_links))
         existing_urls = existing_urls or set()
 
-        new_links = [l for l in unique_links if l not in existing_urls]
-
-        print(
-            f"\nTotal encontrado: {len(unique_links)}. "
-            f"Já existentes: {len(unique_links) - len(new_links)}. "
-            f"Novos para processar: {len(new_links)}"
-        )
-
-        if not new_links:
-            print("Nenhum item novo para coletar.")
-            return []
+        print(f"Total links encontrados: {len(unique_links)}. Verificando novos títulos...")
 
         results: List[Dict[str, Any]] = []
-        for link in tqdm(new_links, desc="Extraindo publicações"):
-            doc_type = link_to_type.get(link)
-            dados = self._extract_details(link, doc_type=doc_type)
-            if dados:
+        for link in tqdm(unique_links, desc="Processando"):
+            dados = self._extract_details(link)
+            if dados and dados.get("titulo"):
+                title_norm = dados["titulo"].strip().lower()
+                if title_norm in existing_urls:
+                    continue
                 results.append(dados)
 
-        print(f"\nScraping concluído. {len(results)} publicações extraídas.")
+        print(f"\nScraping concluído. {len(results)} novas publicações extraídas.")
         return results

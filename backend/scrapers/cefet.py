@@ -210,7 +210,7 @@ class CefetScraper(BaseScraper):
                     titulo_ext = None
                     try:
                         titulo_td = table.find_element(By.CSS_SELECTOR, "td.td_ficha_dir")
-                        titulo_ext = titulo_td.text.strip().replace('\n', ' ')
+                        titulo_ext = titulo_td.text.strip().replace('\n', ' ').lower()
                         # Normalizar (remover ':' duplicados ou espaços extras)
                         titulo_ext = re.sub(r'\s*:\s*', ': ', titulo_ext)
                     except:
@@ -268,12 +268,13 @@ class CefetScraper(BaseScraper):
                     if dados:
                         # O título dos detalhes pode ser mais preciso, mas usamos o da lista para o 'skip'
                         final_title = dados.get('titulo') or titulo_ext
-                        if final_title and existing_urls and final_title in existing_urls:
+                        final_title_norm = final_title.strip().lower()
+                        if final_title_norm and existing_urls and final_title_norm in existing_urls:
                              print(f"  [.] Já processado (Título): {final_title[:60]}...")
                              continue
                         
                         dados_finais.append(dados)
-                        if final_title: existing_urls.add(final_title)
+                        if final_title: existing_urls.add(final_title.strip().lower())
                         total_coletado += 1
                         suffix = "(com PDF)" if dados.get('link_pdf') else "(sem PDF)"
                         print(f"  [+] Coletado {suffix}: {final_title[:60]}... (Ano: {dados['ano']})")

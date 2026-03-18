@@ -145,11 +145,12 @@ def get_all_source_urls(db: Session):
     return [r.fonte_url for r in db.query(models.Publication.fonte_url).all()]
 
 # Returns URLs that have the 'referencia' field populated (not null)
+def get_completed_source_urls(db: Session):
     return [r.fonte_url for r in db.query(models.Publication.fonte_url).filter(models.Publication.referencia.isnot(None)).all()]
 
 def get_all_publication_titles(db: Session):
-    """Retorna uma lista de todos os títulos de publicações no banco."""
-    return [r.titulo for r in db.query(models.Publication.titulo).filter(models.Publication.titulo.isnot(None)).all()]
+    """Retorna uma lista de todos os títulos de publicações no banco, normalizados."""
+    return [r.titulo.strip().lower() for r in db.query(models.Publication.titulo).filter(models.Publication.titulo.isnot(None)).all()]
 
 def get_publication_stats(db: Session):
     total = db.query(models.Publication).count()

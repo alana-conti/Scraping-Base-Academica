@@ -6,8 +6,126 @@ def apply_manual_fixes():
     db = SessionLocal()
     try:
         
-        uema_fixes = {
-            1891: {
+        uems_fixes = {
+            1921: {"palavras_chave": "Universidade Pública; Sustentabilidade; Compras Públicas; Cultura Organizacional"},
+            1924: {
+                "resumo": "A piscicultura no Brasil tem se consolidado como uma importante fonte de alimento e renda. Em 2022, a produção de peixes de cultivo no país atingiu 860.355 toneladas, representando um crescimento de 2,3%, em relação, ao ano anterior e um aumento de 48,6%, desde 2014. A tilápia destaca-se como o principal peixe de cultivo, representando quase 64% da produção total. Mato Grosso do Sul, com seu potencial hídrico e clima favorável, tornou-se o segundo maior exportador de tilápia, com uma exportação de 4.177.454 toneladas para países norte-americanos. A produção intensiva de peixes, no entanto enfrenta desafios relacionados ao aparecimento de patologias, muitas vezes agravadas pelo estresse. Tradicionalmente, antibióticos têm sido usados como medida preventiva, mas trazem riscos ambientais e à saúde humana. Nesse contexto, os aditivos fitogênicos surgem como uma alternativa promissora, oferecendo uma abordagem sustentável, ao substituirem os métodos tradicionais. O objetivo deste trabalho foi avaliar a viabilidade do uso de aditivos fitogênicos na produção de tilápia (Oreochromis niloticus) em um sistema sem recirculação de água. O experimento utilizou 160 alevinos de tilápia do Nilo, distribuídos em 16 caixas de 100 litros, contendo 10 peixes cada. O delineamento experimental foi inteiramente casualizado com quatro tratamentos e quatro repetições: ração comercial (controle); ração comercial com probiótico comercial (2g/kg de ração – BM-PRO®); ração comercial com aditivos fitogênicos canela (Cinnamom zeylanium) (10 g/kg de ração) e gengibre (Zingiber officinale) (10 g/kg de ração). As biometrias foram realizadas no início, aos 15 e 45 dias de cultivo. Não houve efeito significativo (P>0,05) entre as variáveis analisadas tanto das histomorfométricas, na contagem de células intestinais quanto de desempenho zootécnico, com exceção da conversão alimentar (CAA). A taxa de conversão alimentar aparente (CAA) com gengibre apresentou diferença significativa (P<0,05) após 15 dias (1,38), em relação aos outros tratamentos após 45 dias (1,50), sendo inferior apenas ao tratamento com probiótico (0,90). A taxa de sobrevivência foi de 100%, em todos os tratamentos, durante o período experimental. Conclui-se que, nas condições experimentais sem a aplicação de desafios específicos, a incorporação de aditivos fitogênicos não promoveu diferenças significativas no desempenho zootécnico dos juvenis de tilápia do Nilo. O uso de canela mostrou-se viável, não afetando negativamente os parâmetros analisados. Estudos adicionais, contudo, com maior duração, incluindo desafios específicos e análises de parâmetros sanguíneos, se fazem necessários para que se possa avaliar melhor, a eficácia desses aditivos.",
+                "palavras_chave": "Alimentação; Alternativas; Ciências Econômicas; Produtividade"
+                },
+            1928: {"palavras_chave": "Leis; Políticas públicas; Mulheres; Mato Grosso do Sul; Desenvolvimento"},
+            1930: {"palavras_chave": "Telecomunicações; Desenvolvimento Regional; Redes; Território; Região Geográfica Imediata de Campo Grande–MS"},
+            1931: {"palavras_chave": "Sistemas produtivos; desenvolvimento regional; Caminho para os Ervais; erva-mate; produção agrícola"},
+            1933: {"palavras_chave": "Descolonialidade; Educação; Identidade; Interculturalidade; Tecnologia da Informação e Comunicação; Território"},
+            1936: {"resumo": "No atual cenário, de competitividade e globalização, muitos são os desafios que enfrentam os destinos turísticos em territórios de fronteira e as entidades neles inseridos. Tais desafios relacionam-se, em parte, à fragilidade das estruturas de governança e, muitas vezes, à ausência de políticas públicas específicas para o turismo, o que torna a paradiplomacia uma alternativa para essas demandas. Diante disso, o presente trabalho objetiva compreender a governança do turismo no território transfronteiriço que abrange as cidades gêmeas de Porto Murtinho (Brasil) e Carmelo Peralta (Paraguai) e as possibilidades de desenvolvimento. Como objetivos específicos, estabeleceram-se: caracterizar o estágio de desenvolvimento do sistema turístico local a partir da oferta, da demanda atual e da superestrutura turística; verificar aspectos legais, normativos e orientadores do turismo no território analisado; identificar estruturas de governança locais que tenham relação com o turismo e seu desenvolvimento e apreender as perspectivas sobre o turismo local a partir dos representantes destas estruturas. A pesquisa é um estudo de caso de natureza qualitativa, cujos dados foram coletados através de triangulação de documentos, revisão bibliográfica e entrevistas semiestruturadas. Compreendeu-se a governança do turismo em fronteiras como paradiplomacia turística, desde que aconteça em âmbito internacional, ocorra entre entes privados, públicos ou mistos. Neste âmbito, a Rota Bioceânica, a qual passará por este território, tem papel fundamental no que se refere ao turismo, integrando os países envolvidos, especialmente as duas cidades em questão, que estarão vinculadas territorialmente por uma ponte. Os resultados da pesquisa apresentaram a organização do turismo no Paraguai e as características da região do Alto Paraguai; o ambiente institucional do turismo no município de Porto Murtinho; os arranjos institucionais para o turismo local, bem como, a percepção dos sujeitos da pesquisa sobre o desenvolvimento do turismo naquele território transfronteiriço a partir da instalação da Rota de Integração Latino- Americana (RILA)."},
+            1937: {
+                "resumo": "A Proclamação da Independência no dia 05 de julho de 1975 marcou um momento histórico único nas ilhas de Cabo Verde. Entre as suas inúmeras consequências, pode-se citar a conquista da soberania, que ocorreu devido às lutas de libertação exercidas pelos movimentos anticoloniais endógenas. Imerso nesse cenário, encontra-se a mudança da matriz institucional, que apresentou no seu escopo arranjos institucionais (programas, projetos, políticas e jurisdições) que asseguraram uma estrutura política, econômica e administrativa centralizada e estatizada, inspiradas nos modelos socialistas soviéticas, considerada então, um fator determinante para o desenvolvimento de Cabo Verde. O presente trabalho buscou analisar as relações entre as instituições e desenvolvimento, visando compreender a efetividade das mudanças institucionais no processo de desenvolvimento de Cabo Verde no período de 1975 a 2019. Sendo um estudo de caso de natureza qualitativa, foi utilizada uma abordagem sócio- histórica, no qual as mudanças institucionais foram analisadas de maneira longitudinal, verificando os seus efeitos no processo de desenvolvimento das ilhas de Cabo Verde. O caso abarcou dois períodos históricos, a saber: o regime partido único (1975 a 1990) e a democratização após 1991 a 2019. Nada obstante, a hipótese comprovada sustentou que a mudança da matriz institucional ocorrida nas últimas quatro décadas e meia, contribuíram para melhoria da performance econômica daquelas ilhas, haja vista que passou a operar as instituições econômicas e políticas que prezam pela descentralização e democratização do processo de desenvolvimento, assim como a preservação dos direitos de propriedades. Para a Nova Economia Institucional – NEI, as instituições são construtos sociais, moldados pelos indivíduos para estabelecer, regras de convivência socioeconômicas, e consequentemente, influenciam no processo de desenvolvimento, estagnação ou atraso econômico do país, mediante a sua capacidade de incentivar atividades economicamente rentáveis. Estes que são instrumentos para obtenção de resultados socioeconomicamente eficientes e sustentáveis. Sendo assim, é plausível afirmar que a efetividade das instituições em Cabo Verde ocorreu devido a sua capacidade de preservação dos direitos de propriedades privadas, diversificação dos atores econômicos e políticos, bem como a multiplicação dos atores sociais na formação e execução de políticas públicas e a participação na vida política e econômica. De forma sucinto, conclui-se que, os arranjos institucionais, essencialmente, os programas, projetos, políticas, legislações, as estruturas organizacionais e ideológicas, moldados pelo legislativo cabo- verdiano, além de contribuírem no processo de desenvolvimento econômico de Cabo Verde, tem contribuído na construção de um ecossistema econômico que visa a valorização das potencialidades endógenas e exploração das habilidades e tecnologias que permitem a modernização do sistema produtivos e administrativos no arquipélago.",
+                "palavras_chave": "Instituições; Nova Economia Institucional; Arranjos e Ambientes Institucionais; Desenvolvimento; Cabo Verde"
+                },
+            1938: {"palavras_chave": "Universidades públicas; Sistemas de informações gerenciais; Desenvolvimento econômico"},
+            1940: {"palavras_chave": "Programa Bolsa Família; Pobreza; Mato Grosso do Sul; Fronteira Brasil-Paraguai"},
+            1941: {"palavras_chave": "Patrimonialização; Educação Patrimonial; Paisagem; Cultura Ervateira; Desenvolvimento Regional"},
+            1942: {"palavras_chave": "Gestão do Turismo; Destinos Turísticos Inteligentes; Governança Inteligente; Tecnologias da Informação e Comunicação"},
+            1944: {"palavras_chave": "Desenvolvimento fronteiriço; Faixa de fronteira sul mato-grossense; Indicadores socioeconômicos; Desenvolvimento socioeconômico"},
+            1945: {"palavras_chave": "Extensão Universitária; Ensino Superior; Universidade Pública; Desenvolvimento Local; Bolsas de Extensão"},
+            1946: {"palavras_chave": "Desenvolvimento local/regional; Educação profissional; Rede Federal"},
+            1947: {"palavras_chave": "Extensão Universitária; Universidade Pública; Desenvolvimento"},
+            1948: {"palavras_chave": "Fronteira; Cidades gêmeas; Políticas Públicas; Estudantes; Cursos de Medicina"},
+            1949: {"palavras_chave": "Atividades agrícolas e não agrícolas; Pluriatividade; Emprego; renda; Assentamento rural; feiras"},
+            1951: {"palavras_chave": "Indicação Geográfica; Desenvolvimento Regional; Erva-mate"},
+            1953: {"palavras_chave": "Viabilidade econômica; Energia Renovável; Avicultura de corte"},
+            1954: {"palavras_chave": "Reforma Agrária; Assentamento; Educação do campo; EaD"},
+            1955: {"palavras_chave": "Tecnologia; Educação; Ensino; Games"},
+            1956: {
+                "resumo": "A finalidade desta pesquisa historiográfica, que está dividida em dois ensaios, é de produzir um estudo dos fatores conflitantes de limites de fronteiras anteriores e posteriores a Guerra Guaçu: O primeiro ensaio realiza descrição com base teórica das causas geradoras, estimulada por uma interpretação territorial e de relações internacionais, para a revisão utilizaram-se as referências bibliográficas tradicionais, revisionistas e a neo-revisionistas existentes para compreensão dos avanços territoriais, na questão política de reassumir e permanecer, que se notabiliza no pós-guerra com as novas demarcações de limites de fronteira. O segundo ensaio inicia com interpelação das instituições e organizações sobre a concepção das dinâmicas territoriais, faz abordagem das problemáticas posteriores e os impactos no desenvolvimento sócio, histórico e cultural no âmbito regional, mediante levantamento, através de pesquisa de campo e meios digitais, com aplicação de questionário, que permitiu examinar por método descritivo e expositivo qualitativo, a percepção dos docentes da região fronteiriça do ensino básico e superior, essencialmente de Ponta Porã (BR) e Pedro Juan Caballero (PY), por meio das análises empíricas e embasamento teórico.",
+                "palavras_chave": "Histórico; Revisão; Território; Identificação"
+                },
+            1957: {"palavras_chave": "Planejamento e Industrialização; Projeto Indústria sem Fronteira; Cadeias produtivas"},
+            1958: {"palavras_chave": "Economia Étnica; Cultura Árabe; Desenvolvimento Regional; Capital Social; Redes Sociais"},
+            1961: {
+                "resumo": "Esta pesquisa visa fazer uma análise da Universidade Estadual de Mato Grosso do Sul (UEMS) com base na sua projeção para o desenvolvimento do Estado do Mato Grosso do Sul, tendo como pano de fundo o cenário das políticas públicas direcionadas para a Educação e, em sentido estrito, a educação superior. A partir da construção do programa de planejamento estratégico de desenvolvimento para o Estado, o qual se encontrava presente na elaboração do MS2020 (Plano de Estratégias de Longo Prazo para Mato Grosso do Sul), foi possível observar o delineamento das principais propostas para a educação e, com isso, verificar a inserção da UEMS no processo de melhoria das condições de vida da população atendida em suas unidades universitárias. Para tanto, procedeu-se à análise documental de uma gama de momentos conjugados com a contextualização e comparativo dos PDI’s da UEMS de 2002-2007 e 2014-2018; Análise documental; números do Ensino, Pesquisa e Extensão; índices de Evasão; fortalecimento das unidades; fortalecimento dos cursos; verticalização; bolsas Pibid, Pibic e Pibex; repasse financeiro para as unidades; assistência estudantil; Papos – Fundect; captação de recursos; profissionais formados; Educação à Distância (EaD/UAB); entre outros, por fim realizou-se uma varredura do desempenho das unidades e cursos com base na percepção de coordenações e gerências, mediante a aplicação de questionário fechado. Conclui-se que a UEMS promove efetivamente a interiorização do desenvolvimento no Mato Grosso do Sul. Conclui-se que a UEMS efetivamente buscou por em prática as metas e políticas direcionadas à democratização do acesso ao ensino superior disposta no MS2020, influenciando diretamente na promoção da melhoria das condições de vida da população e, portanto, da interiorização do desenvolvimento no Mato Grosso do Sul.",
+                "palavras_chave": "MS2020; Políticas Públicas para a educação superior; UEMS; Plano de desenvolvimento Institucional; interiorização do desenvolvimento"
+            },
+            1962: {"resumo": "Esta pesquisa, de cunho qualitativo, adota como estratégia o estudo de caso das cidades gêmeas Ponta Porã (Brasil) e Pedro Juan Caballero (Paraguai) a partir da observação do processo de transformação do espaço urbano desta conurbação internacional latino- americana. A revisão bibliográfica está centrada em autores que explanam acerca de desenvolvimento, planejamento e sociologia urbana que correlacionam os problemas urbanos à negação do usufruto do direito à cidade. Buscou-se compreender, através da análise da expansão das manchas urbanas, de que forma as distinções entre as legislações urbanísticas entre os dois países/municípios acarretam elementos específicos e comuns capazes de indicar os problemas urbanos existentes. Ainda que o Estatuto da Cidade e Plano Diretor (brasileiro), a Ley Orgánica Municipal e Plan de Ordenamiento Territorial y Urbano (paraguaio) denotem determinado grau de controle do uso e ocupação destas cidades, a situação de conurbação é ignorada. Aos moldes atuais, o aparato legislativo passa a ser questionado ao identificar-se o processo de segregação socioespacial do espaço urbano fronteiriço, que condiciona parcela da população a viver em slums paraguaios e na favela urbana brasileira. Por fim, é possível observar exemplos brasileiros de programas públicos de intervenções urbanas – sistema de transporte público BRT e Programa Favela-Bairro – a serem adaptados à realidade do objeto de estudo, em direção ao cumprimento da Agenda 2030 estabelecida pela ONU pela promoção do desenvolvimento urbano sustentável."},
+            1963: {"resumo": "Este trabalho apresenta uma pesquisa etnográfica elaborada junto ao Programa de Pós-Graduação em Desenvolvimento Regional e de Sistemas Produtivos da Universidade Estadual de Mato Grosso do Sul/ UEMS, Unidade Universitária de Ponta Porã, e desenvolvida com mulheres encarceradas. Iniciada em agosto de 2016, a pesquisa buscou, nas histórias de vidas de mulheres presas, a partir dos diálogos estabelecidos em momentos diversos, em visitas ao presídio, vislumbrar quais elementos as teriam levado ao crime. O campo do estudo é o Estabelecimento Penal Feminino de Ponta Porã, situado em um território de fronteira na região oeste do estado do Mato Grosso do Sul. A maioria das mulheres em situação de detenção responde por envolvimento com o tráfico. Acredita-se que os conhecimentos gerados a partir dos relatos possibilitaram contribuições a respeito da dinâmica existente no território mencionado, tanto no que se refere ao lugar que as mulheres ocupam no cenário do tráfico, como a presença desse elemento enquanto componente econômico e, portanto, presente nas questões referentes ao desenvolvimento regional na fronteira entre Brasil e Paraguai."},
+            1964: {"palavras_chave": "Atores e agentes; Confiança; Reconexão; Espaços Sociais"},
+            1965: {"palavras_chave": "Industrialização; Mato Grosso do Sul; Método Diferencial-Estrutural"},
+            1967: {"palavras_chave": "Sistemas Produtivos; Erva-Mate; Viabilidade Econômica; Desenvolvimento Local"},
+            1968: {"palavras_chave": "Ressocialização; Economia Criativa; Desenvolvimento Regional"},
+            1969: {"palavras_chave": "Desenvolvimento Regional; Educação; Robótica; Tecnologia; Inovação"},
+            1970: {"palavras_chave": "Desenvolvimento Regional; EaD; PNAP; UEMS"},
+            1971: {"palavras_chave": "Bens comuns compartilhados; Gestão na fronteira; Relações Internacionais"},
+            1972: {"palavras_chave": "Produção Agroecológica Integrada e Sustentável; Inovação; Sustentabilidade; Desenvolvimento rural"},
+            1974: {
+                "resumo": "O Governo Brasileiro atualmente volta suas atenções às compras governamentais e, portanto o mesmo tem se proposto a legislar com o intuito de melhorar o processo de aquisições governamental. Nesse sentido, pode-se destacar, como exemplo, o empenho em incluir um maior número de empresas de âmbito local e/ou regional, bem como micro e pequenas empresas ao processo de compra, a fim de fomentar o desenvolvimento tanto local como em todo território nacional. Nesse contexto, a presente dissertação visa abordar as compras governamentais como fonte contributiva para o desenvolvimento econômico local, de modo que as ações institucionais sejam propulsoras desse processo, tendo a devida consciência desse poder de compra governamental. A intenção é diagnosticar se as compras realizadas pela Universidade Estadual de Mato Grosso do Sul (UEMS) contribuíram para o desenvolvimento econômico local de modo que tenha proporcionado economicidade e circulado os recursos disponíveis dentro do próprio estado de Mato Grosso do Sul. Para cumprir com o objetivo, elabora-se uma revisão bibliográfica elencando as teorias desenvolvimentistas que reforçam o papel do Estado no processo de desenvolvimento e, mais especificamente, o papel das compras públicas. Em seguida, realiza-se um levantamento da legislação pertinente acerca do tema e uma análise crítica indicando o alcance e suas limitações. Por fim, desenvolve-se um estudo de caso na UEMS, por meio de levantamento dos processos de compras realizados nas modalidades de pregão eletrônico e presencial, elencando seus valores de referência, seus valores finais a serem contratados e a localidade sede da empresa vencedora do certame, o levantamento é feito anualmente no período de 2012 a 2016. As conclusões indicam que apesar do governo implementar legislações visando alavancar o desenvolvimento por meio das aquisições públicas, demonstrando um despertar para o poder da compra governamental, e embora a maior parte dos recursos destinados para as compras da Universidade sejam vencidos por empresas sediadas no MS, a compra contribui para o desenvolvimento, porém não atinge a função social de ser inclusiva, posto que os recursos concentram-se nas mãos de poucos, o que acaba por indicar a necessidade de ações complementares por parte do Estado para que a compra seja efetivamente inclusiva e contributiva ao desenvolvimento econômico local.",
+                "palavras_chave": "Desenvolvimento Econômico Local; Compras Públicas; Microempresas"
+            },
+            1975: {"palavras_chave": "Análise DEA; Desempenho; Leite"},
+            1976: {"palavras_chave": "Agricultura; Assentamentos rurais; Desenvolvimento; Impactos; Agricultores familiares"},
+            1977: {"palavras_chave": "Desenvolvimento Local; Finanças Solidárias; Atuação; Banco Pirê"},
+            1978: {"palavras_chave": "Políticas públicas; Mato Grosso do Sul; Desenvolvimento Regional"},
+            1979: {"palavras_chave": "Educação Ambiental; conscientização; desenvolvimento sustentável"},
+            1980: {"palavras_chave": "Território turístico; Governança; Gestão"},
+            1981: {"palavras_chave": "Território; territorialização; desenvolvimento regional; direitos"},
+            1983: {"palavras_chave": "História; Política; Economia; Desenvolvimento"},
+            1984: {"palavras_chave": "Institucionalismo; Comportamento humano; Aprendizagem; Inovação tecnológica; Desenvolvimento"},
+            1985: {
+                "resumo": "Este estudo buscou analisar a o potencial de desenvolvimento de um Arranjo Produtivo Local do setor turístico na cidade de Ponta Porã-MS, fronteira seca com a cidade de Pedro Juan Caballero (Paraguai). Devido aos períodos de vantagens cambiais oferecidas pela cidade paraguaia, o turismo se estruturou de forma não planejada na região estudada, em torno de um único segmento, o denominado turismo de compras. Paradoxalmente a essa situação, a região apresenta diversos segmentos turísticos potenciais (ecoturismo, turismo de aventura, turismo histórico cultural, turismo arqueológico, dentre outros) não explorados, uma vez que os turistas geralmente fazem suas compras e, muitas vezes, retornam no mesmo dia, deixando de conhecer os demais atrativos. Diante desse contexto, esta pesquisa pretende desenvolver uma análise da coerência e propriedade da aplicação do conceito de arranjo produtivo, com vistas à estruturação de um APL como ferramenta de desenvolvimento regional. O desenvolvimento turístico de base endógena pressupõe a criação de novas atividades produtivas e o fortalecimento das já existentes. A metodologia foi composta por três etapas: a primeira contemplou a observação assistemática do objeto de estudo e o levantamento bibliográfico, visando conhecer o processo histórico-cultural de Ponta Porã /Pedro Juan Caballero, as dinâmicas fronteiriças e suas conseqüências e entraves para o desenvolvimento do turismo; o passo seguinte foi verificar a existência de aglomeração produtiva do setor turístico e suas dimensões econômicas na cidade de Ponta Porã em termos de emprego do setor. E, por fim, investigar o entendimento dos atores do sistema turístico sobre o desenvolvimento de um APL-TUR na localidade, buscando dessa forma, evidenciar a importância da atividade turística para o município através de informações que permitam gerir os esforços de promoção e estruturação do setor, de forma a aproveitar as oportunidades emergentes e criar vantagens competitivas para a localidade. Os resultados demonstraram que existe aglomeração produtiva do setor turístico em Ponta Porã-MS, contudo a cooperação entre os atores do turismo local necessita ser estimulada, demonstrando assim, a existência de um APL potencial na localidade.",
+                "palavras_chave": "Turismo; Desenvolvimento; Competitividade; Atividades Produtivas; Fronteira"
+            },
+            1986: {"palavras_chave": "Cultura; Desenvolvimento; Música; Identidade Cultural; Fronteira"},
+            1988: {
+                "resumo": 'O objetivo geral desta dissertação é a partir de apontamentos da formação histórica e econômica do Paraguai entender o comportamento do mercado de trabalho recente. Entende- se que o conhecimento dos principais sucessos históricos, políticos, sociais e econômicos, conjugados entre si, permitem uma análise mais aprofundada do objeto de estudo proposto, avançando desta maneira à simples análises conjunturais. Assim, a literatura utilizada na dissertação segue os apontamentos de Celso Furtado, com uma perspectiva de análise histórico-estrutural, onde são consideradas as transformações da estrutura econômicas e não economicas no medio e longo prazo. Tambem se utiliza "insights" das Teorias do Desenvolvimento Regional por meio das Medidas Clássicas de localização, especialização e o método estrutural-diferencial. A área de estudo compreendeu alguns departamentos da Região Oriental do Paraguai, quais são Alto Paraná, Caaguazú, Central, Itapúa, San Pedro e a capital Asunción. Os dados foram obtidos junto à Dirección General de Estadística Encuestas y Censo (DGEEC) órgão encarregado da coleta e sistematização das informações demográficas, econômicas e sociais do país. Foi analisado o número de pessoas empregadas por sector econômico para o período 2004 e 2014. Ressalta-se a não disponibilidade de dados para os demais departamentos do país. Entretanto, estes departamentos estudados nesta dissertação concentram mais de 70% da população e de pessoa ocupadas do Paraguai. Os resultados evidenciam que historicamente os fatores produtivos abundantes no país foram o trabalho e recursos naturais, e que estes fatores foram conjugados atendendo as necessidade do mercado externo (regional principalmente). Os principais produtos de exportação do país foram erva-mate, madeiras fumo, couro, tanino, algodão e a partir da década de 1970 a soja. A atualmente a soja juntamente com a carne são os pilares do crescimento econômico do Paraguai. A respeito da dinâmica do mercado de trabalho constatou-se que Asunción, Central e Alto Paraná apresentam especialização no setor secundário e terciário, concentrando os maiores níveis de emprego do país. Os elementos que explicam esta dinâmica é a histórica concentração demográfica e econômica Asunción e Central. A respeito de Alto Paraná pode-se mencionar que as políticas de ocupação do leste do Paraguai Oriental, a construção de infraestruturas (rodovias e a usina Itaipú), a expansão e modernização agrícola da região associado ao cultivo da soja, além da condição de fronteira com o Brasil, foram os elementos que impulsionaram o desenvolvimento deste departamento. Se verificou também que San Pedro, Caaguazú e Itapúa concentram os maiores níveis de emprego do no setor primário. A produção primária destes departamentos está vinculada à forte presença da agricultura familiar especialmente em San Pedro e Caaguazú. Já em Itapúa predomina a agricultura empresarial associada com a produção de commodities e a agro-industrialização, atividades desenvolvidas especialmente por produtores de origem estrangeiro.',
+                "palavras_chave": "Paraguai; História; Economia; Emprego"
+            },
+            1989: {"palavras_chave": "Tecnologia da Informação e Comunicação; Gestão de Custos; Sistemas Produtivos; Agricultura Mecanizada"},
+            1990: {"palavras_chave": "Industrialização; Mato Grosso do Sul; Desenvolvimento Regional"},
+            1992: {"palavras_chave": "Erva-mate; Indústrias Ervateiras; Produtores de erva-mate; Mato Grosso do Sul"},
+        }
+
+        for pid, data in uems_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (UEMS)...")
+                if "orientador" in data:
+                    pub.orientador = data["orientador"]
+                if "coorientador" in data:
+                    pub.coorientador = data["coorientador"]
+                if "palavras_chave" in data:
+                    pub.palavras_chave = data["palavras_chave"]
+                    pub.assuntos = data["palavras_chave"] # Mantendo sincronia se necessário
+                if "resumo" in data:
+                    pub.resumo = data["resumo"]
+        
+        db.commit()
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+
+        for pid, resumo in abstract_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (Resumo)...")
+                pub.resumo = resumo
+
+        db.commit()
+        print("Correção manual aplicada com sucesso para os IDs selecionados.")
+            
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    apply_manual_fixes()
+
+
+"""
+NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
+"""
+
+"""
+1891: {
                 "palavras_chave": "Economia Criativa; Sustentabilidade; Artesanato; Desenvolvimento local; Nova Iguaçu",
                 "resumo": "A presente pesquisa tem como objetivo principal identificar elementos ligados à Economia Criativa e Sustentabilidade nos produtos e processos produtivos dos participantes das feiras organizadas pela Fundação Educacional e Cultural de Nova Iguaçu (Fenig), incluídas no Programa Municipal de Artesanato de Nova Iguaçu (Estado do Rio de Janeiro). Neste sentido, procurou-se elucidar como o artesanato está ligado às questões socioprodutivas da economia criativa e sua contribuição para a sustentabilidade, outro tema orientador desta pesquisa. A metodologia utilizada é de base qualitativa, documental e bibliográfica, somado à pesquisa de campo, com observação e entrevistas semiestruturadas. Frente ao atual novo modelo econômico, a Economia Criativa abarca setores que têm na identidade cultural e valor simbólico, fatores determinantes para o desenvolvimento da atividade, como o artesanato. A Economia Criativa se estabelece, assim, como um novo arranjo produtivo, tem como base o conhecimento e a inovação, carrega em seu bojo a criatividade e valor simbólico de diversos grupos sociais. A Sustentabilidade, um caminho tão necessário na sociedade atual frente aos impactos causados pela ação humana no ambiente, se estabelece hoje como uma meta a ser alcançada para que possamos atingir um mundo mais saudável e para que as próximas gerações possam usufruir dos mesmos direitos da sociedade atual. Os dados obtidos na pesquisa mostram a necessidade da aplicação de políticas públicas específicas para que o artesanato se estabeleça como atividade econômica criativa, caminhando em direção ao desenvolvimento sustentável da região. O estudo também mostrou a relevância do artesanato no desenvolvimento local de trabalhadores no mercado de trabalho. Além de tudo, mostra como a atividade pode contribuir para o desenvolvimento de um mundo marcado pelos impactos negativos produzidos pela sociedade no ambiente."
             },
@@ -114,49 +232,7 @@ def apply_manual_fixes():
             1920: {
                     "palavras_chave": "Mobilidade sustentável; Transporte ferroviário; Caminhabilidade",
                     "resumo": "O crescimento populacional e suas consequências nas cidades, tais como mudanças provocadas no desenho urbano, aumento da emissão de poluentes e necessidades de transporte para a realização de deslocamentos, impulsionam a busca pelo alcance da mobilidade urbana sustentável. Considerando a Região Metropolitana do Rio de Janeiro (RMRJ) como área de concentração de empregos e a Baixada Fluminense como ponto de partida de muitos deslocamentos casa-trabalho-casa, a presente pesquisa analisou, na macroescala, a percepção do usuário sobre o transporte ferroviário, por meio de níveis de serviço e, estabeleceu relação desta, com a condição de segurança existente na RMRJ; as principais insatisfações com essa modalidade no período da pandemia e, por fim, na microescala, o potencial de alguns bairros do Município de Nova Iguaçu, para gerar viagens a pé, tendo-se como referência a importância dos transportes públicos e do transporte ativo para o alcance da mobilidade urbana sustentável. Verificou-se que ainda há muito a ser melhorado no sistema ferroviário, especialmente em relação à confiabilidade e que no que se refere a caminhada, alguns bairros estudados apresentam potencial favorável."
-                },   
-        }
-
-        for pid, data in uema_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid} (UEMA)...")
-                if "orientador" in data:
-                    pub.orientador = data["orientador"]
-                if "coorientador" in data:
-                    pub.coorientador = data["coorientador"]
-                if "palavras_chave" in data:
-                    pub.palavras_chave = data["palavras_chave"]
-                    pub.assuntos = data["palavras_chave"] # Mantendo sincronia se necessário
-                if "resumo" in data:
-                    pub.resumo = data["resumo"]
-        
-        db.commit()
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-
-        for pid, resumo in abstract_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid} (Resumo)...")
-                pub.resumo = resumo
-
-        db.commit()
-        print("Correção manual aplicada com sucesso para os IDs selecionados.")
-            
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-    finally:
-        db.close()
-
-if __name__ == "__main__":
-    apply_manual_fixes()
-
-
-"""
-NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
+                }, 
 """
 
 """

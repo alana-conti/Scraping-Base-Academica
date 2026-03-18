@@ -65,31 +65,16 @@ class UfntScraper(BaseScraper):
     #  Main entry point                                                   #
     # ------------------------------------------------------------------ #
 
-    def run(self, existing_urls=None) -> List[Dict[str, Any]]:
-        print(f"\n{'='*60}")
-        print(f"  UFNT Scraper — Iniciando")
-        print(f"{'='*60}\n")
-
+    def run(self, existing_titles=None) -> List[Dict[str, Any]]:
+        print(f"Starting scraper for {self.university_name}...")
+        
         all_links = self._get_item_links()
-        
-        existing_urls = existing_urls or set()
-        
-        # Filter existing
-        new_links = [l for l in all_links if l not in existing_urls]
-        
-        print(
-            f"\nTotal encontrado: {len(all_links)}. "
-            f"Já existentes: {len(all_links) - len(new_links)}. "
-            f"Novos para processar: {len(new_links)}"
-        )
+        existing_titles = existing_titles or set()
 
-        results: List[Dict[str, Any]] = []
-        
-        if not new_links:
-            print("Nenhum item novo para coletar na UFNT.")
-            return results
+        print(f"Total links encontrados: {len(all_links)}. Verificando novos títulos...")
 
-        for link in tqdm(new_links, desc="Extraindo do repositório da UFT"):
+        results = []
+        for link in tqdm(all_links, desc="Processando"):
             # Since UFNT dissertations are stored in UFT's DSpace, we can reuse
             # UftScraper's robust detail extraction function.
             dados = self.uft_helper._extract_details(link, forced_type="Dissertação")

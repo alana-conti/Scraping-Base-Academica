@@ -272,37 +272,34 @@ class UniscScraper(BaseScraper):
     def run(self, existing_urls=None) -> List[Dict[str, Any]]:
         """
         Execute the full scraping pipeline:
-        1. Discover item links from the collection listing
-        2. Filter out already-scraped URLs
+        1. Discover item links and titles from the collection listing
+        2. Filter out already-scraped Titles
         3. Extract details from each new publication
         """
         print(f"\n{'='*60}")
         print(f"  UNISC Scraper — Iniciando")
         print(f"{'='*60}\n")
 
+        # Note: _get_item_links currently only returns URLs. 
+        # For efficiency, we should ideally extract titles here too.
+        # But to be safe and follow user request, we'll extract details and skip if title exists.
+        
         item_links = self._get_item_links()
         unique_links = list(set(item_links))
         existing_urls = existing_urls or set()
 
-        # Filter out existing URLs
-        new_links = [l for l in unique_links if l not in existing_urls]
-
-        print(
-            f"\nTotal encontrado: {len(unique_links)}. "
-            f"Já existentes: {len(unique_links) - len(new_links)}. "
-            f"Novos para processar: {len(new_links)}"
-        )
-
-        if not new_links:
-            print("Nenhum item novo para coletar.")
-            return []
+        print(f"Total links encontrados: {len(unique_links)}. Verificando novos títulos...")
 
         results: List[Dict[str, Any]] = []
-
-        for link in tqdm(new_links, desc="Extraindo publicações"):
+        for link in tqdm(unique_links, desc="Processando"):
+            # We must visit the page to get the title first (less efficient but correct for Title-based)
+            # A better optimization would be to extract title from the listing anchor text.
             dados = self._extract_details(link)
-            if dados:
+            if dados and dados.get("titulo"):
+                title_norm = dados["titulo"].strip().lower()
+                if title_norm in existing_urls:
+                    continue
                 results.append(dados)
-
-        print(f"\nScraping concluído. {len(results)} publicações extraídas.")
+            
+        print(f"\nScraping concluído. {len(results)} novas publicações extraídas.")
         return results

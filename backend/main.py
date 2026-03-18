@@ -16,6 +16,7 @@ from .scrapers.ufnt import UfntScraper
 from .scrapers.cefet import CefetScraper
 from .scrapers.ufrj import UFRJScraper
 from .scrapers.uema import UemaScraper
+from .scrapers.uems import UemsScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -46,6 +47,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     "cefet": CefetScraper,
     "ufrj": UFRJScraper,
     "uema": UemaScraper,
+    "uems": UemsScraper,
 }
 
 # Initialize DB
@@ -67,14 +69,9 @@ def run_scraper_task(scraper: BaseScraper):
     print(f"Starting {university_name} scraping task...")
     db = connection.SessionLocal()
     try:
-        # Get existing records for de-duplication
-        if university_name == "CEFET-RJ":
-            existing_data = set(crud.get_all_publication_titles(db))
-            print(f"Loaded {len(existing_data)} titles for de-duplication.")
-        else:
-            # Traditional URL-based de-duplication
-            existing_data = set(crud.get_completed_source_urls(db))
-            print(f"Loaded {len(existing_data)} completed URLs. Incomplete records will be re-scraped.")
+        # Global title-based de-duplication
+        existing_data = set(crud.get_all_publication_titles(db))
+        print(f"Loaded {len(existing_data)} titles for de-duplication. New titles will be processed.")
 
         data = scraper.run(existing_urls=existing_data)
         print(f"DEBUG: Scraper returned {len(data)} items")
