@@ -7,7 +7,160 @@ def apply_manual_fixes():
     try:
         
         uems_fixes = {
-            1921: {"palavras_chave": "Universidade Pública; Sustentabilidade; Compras Públicas; Cultura Organizacional"},
+            1993: {"palavras_chave": "Imunidade tributária; Entidades beneficentes; Assistência social; Desenvolvimento regional; Vale do Paranhana"},
+            1994: {"palavras_chave": "Educação cidadã; Políticas públicas para inclusão social; Desenvolvimento social; Políticas sociais; Educação não-formal"},
+            1995: {"palavras_chave": "Políticas públicas; Pessoa idosa; Desenvolvimento humano; Desenvolvimento regional; Taquara-RS"},
+            1997: {"palavras_chave": "Sustentabilidade Ambiental; Desenvolvimento Sustentável; Meio Ambiente; Construção Civil"},
+            1998: {"palavras_chave": "Empregabilidade; Qualificação Profissional; Vale do Paranhana; Setor Calçadista; Competitividade"},
+            1999: {"palavras_chave": "Inclusão; Território; Educação de surdos"},
+            2000: {"palavras_chave": "Memória; Micro-história; Gênero; Raça e etnia"},
+            2001: {"palavras_chave": "Educação Superior; Desenvolvimento Regional; Inclusão de surdos; Instituições Comunitárias de Ensino"},
+            2002: {"palavras_chave": "Mulher; Violência; Política Pública; Igualdade de Gênero; ODS 5"},
+            2003: {"palavras_chave": "Indicação Geográfica (IG); Desenvolvimento Regional; Setor Vitivinícola"},
+            2005: {"palavras_chave": "Sustentabilidade; Desenvolvimento; Extração; Minério; Arenito"},
+            2006: {
+                "resumo": "Esta pesquisa aborda uma análise acerca do papel das serventias extrajudiciais para promoção do acesso à justiça e cidadania, bem como de suas potencialidades para o cumprimento do Objetivo de Desenvolvimento Sustentável n. 16, da Agenda 2030. Elas são previstas como órgãos auxiliares do Poder Judiciário, conforme dispõe o artigo 5º, incisos II e IV, do Decreto-Lei n. 6.887/44, para as quais foram delegados diversos atos jurídicos, face à publicidade, autenticidade, segurança e eficácia jurídica que asseguram. Além disso, conseguem desjudicializar conflitos e, por vezes, proporcionar seu tratamento adequado. Nesse contexto, busca-se compreender a seguinte problemática: de que forma os atos realizados nas serventias extrajudiciais localizadas em um município do Vale do Paranhana, no Estado do Rio Grande do Sul, promovem o acesso à justiça e cidadania e de que forma cumprem as metas 16.3, 16.5, 16.6, 16.7 e 16.9 do Objetivo de Desenvolvimento Sustentável n. 16. Trata-se de uma pesquisa de natureza exploratória, com abordagem qualitativa, utilizando-se, quanto aos procedimentos técnicos, a revisão bibliográfica, documental e pesquisa de campo. Esta última feita por meio de entrevista semiestrutura com titulares de duas serventias situadas em um município do Vale Paranhana, recorrendo-se à análise de conteúdo temática. Os resultados indicam que as atividades notariais e de registros desempenham uma variedade de serviços que favorecem o acesso à justiça e à cidadania. Incluem-se neles atos que, em tempos passados, eram exclusivamente realizados junto ao poder judiciário, mas que, atualmente, podem ser tratados com maior agilidade nos cartórios. Além disso, abarcam procedimentos relacionados à emissão de documentos essenciais para o exercício pleno da cidadania, sem contar o assessoramento jurídico e a proximidade com o cidadão. Contudo, é possível concluir que muitos serviços prestados extrajudicialmente excluem a parte mais vulnerável da sociedade, pois não possuem previsão de gratuidade, havendo, portanto, a necessidade de intervenção legislativa para concretizar o pleno acesso à justiça junto aos cartórios. E por fim, verifica-se que nas serventias extrajudiciais do município pesquisado há potencial para auxílio no cumprimento das metas do ODS 16. Deixam, entretanto, de realizar alguns importantes serviços que já lhe são legalmente permitidos e que podem ser essenciais para a perspectiva de cumprimento da Agenda 2030.",
+                "palavras_chave": "Acesso à justiça; Desenvolvimento; Serventias extrajudiciais; Agenda 2030"
+            },
+            2007: {"resumo": "A presente pesquisa tem como objetivo principal a identificação do papel desempenhado pelas bibliotecas públicas na promoção do desenvolvimento social, mediante a proposição de bens e serviços voltados para o letramento informacional e a alfabetização digital dos usuários. Além disso, busca-se analisar a relevância dos Objetivos do Desenvolvimento Sustentável (ODS) de números 2, 5 e 9 no contexto das bibliotecas públicas brasileiras. O cenário escolhido para a realização deste estudo foi a Biblioteca Pública Municipal Prefeito Edwin Kuwer, situada na cidade de Sapiranga. O grupo selecionado para a condução da pesquisa foi a Associação Kologiengeschmack, composta por 18 produtoras rurais residentes na mesma cidade. A metodologia adotada baseou-se no método da pesquisa-ação, envolvendo quatro atividades desenvolvidas entre os anos de 2022 e 2023, mas apenas 4 das agricultoras que participaram das atividades concederam as entrevistas. Através dessas entrevistas realizadas com as agricultoras, a responsável pela EMATER em Sapiranga e a Diretora Municipal de Cultura da Prefeitura local, constatou-se que as ações implementadas durante o período da pesquisa apresentaram resultados positivos nos indivíduos estudados. Destaca-se, especialmente, o impacto positivo no letramento informacional, capacitando os participantes na identificação de golpes cibernéticos e de notícias falsas, contribuindo assim para uma maior segurança digital. Observou-se também uma melhoria significativa no uso das Tecnologias de Informação e Comunicação (TICs) para as atividades profissionais desenvolvidas pela Associação Kologiengeschmack, sobretudo em relação às redes sociais mantidas pelo grupo. Dessa forma, a pesquisa reforça a importância das bibliotecas públicas como agentes de transformação social, promovendo o acesso à informação, a capacidade crítica dos usuários em relação à informação disponível na internet e o potencial das TIC’s para a divulgação dos produtos produzidos pela Associação. A aplicação de ações que promovam os ODS 2, 5 e 9 nas bibliotecas públicas brasileiras se revela como um caminho eficaz para a promoção do desenvolvimento sustentável, alinhando-se às necessidades locais e contribuindo para a construção de uma sociedade mais crítica e participativa."},
+            2008: {"palavras_chave": "Mulheres; Futebol; Futsal; Gênero; Preconceito; Esporte"},
+            2009: {"palavras_chave": "Educação Étnico Racial; História e Cultura Africana e Afrobrasileira; Desenvolvimento Regional; Lei nº 10.639/03"},
+            2010: {
+                "resumo": "Esta pesquisa qualitativa exploratória aborda os desafios enfrentados pelos profissionais da alfaiataria tradicional em Porto Alegre, Rio Grande do Sul, analisando a redução no número de alfaiates atuantes na região, buscando compreender as razões dessa diminuição e propondo estratégias para preservar e desenvolver a alfaiataria artesanal. O estudo se concentra em identificar os alfaiates ativos em Porto Alegre, suas trajetórias e processos de trabalho através de entrevistas utilizando o método de amostragem bola de neve. A análise do conteúdo segue o roteiro das perguntas do questionário de entrevista que foram organizadas em eixos temáticos de discussão de acordo com o assunto abordado. São apresentadas a partir de estudos bibliográficos e a experiência profissional do autor, as diferenças entre a alfaiataria artesanal e industrial. Através de uma revisão bibliográfica, a pesquisa abrange a transformação do vestuário de alfaiataria masculino do século XIX ao século XXI. Considerando a abordagem da alfaiataria artesanal, são analisadas as ementas dos cursos de graduação em moda na região, e a presença de cursos livres.",
+                "palavras_chave": "Alfaiates; Alfaiataria; Saber fazer; Artesanal; Porto Alegre"
+            },
+            2011: {"palavras_chave": "Recursos hospitalares; Captação de recursos; Hospitais Gerais e Filantrópicos"},
+            2012: {"palavras_chave": "Agricultura familiar; Programa Nacional de Alimentação Escolar; PNAE; Alimentação escolar"},
+            2013: {"palavras_chave": "Educação Financeira; Inadimplência; Poupança; Empreendedorismo"},
+            2014: {"palavras_chave": "Conselho Tutelar; Direito da Criança e do Adolescente; Políticas Públicas"},
+            2015: {"palavras_chave": "Acessibilidade; Desenvolvimento Regional; Mobilidade Urbana; Políticas Públicas"},
+            2017: {"palavras_chave": "Educação Básica; Modelo de formação docente; Empreendedorismo"},
+            2018: {"palavras_chave": "Estudantes; Modelo de formação; Primeiros socorros; Professores do Ensino Básico"},
+            2019: {"palavras_chave": "Parcerias público-privadas; Desenvolvimento; Infraestrutura"},
+            2020: {"palavras_chave": "Egressos; Pós-Graduação em Desenvolvimento Regional; FACCAT"},
+            2021: {
+                "resumo": "Atualmente, os dados disponíveis divulgados em relação ao Vírus da Imunodeficiência Humana (HIV), caracterizam uma epidemia, por compreender uma considerável parcela da população portadora do vírus, esses dados nos fazem refletir sobre a assistência prestada a essas pessoas. O Ministério da Saúde, conta atualmente com diversas estratégias para a prevenção e controle da propagação do vírus HIV, essas estratégias são conhecidas como “prevenção combinada do HIV” trata-se da oferta de novos métodos preventivos, distribuídos pelos Serviços de Atendimento Especializado a pessoas que vivem com o vírus. O objetivo dessa pesquisa foi analisar as práticas assistenciais prestadas aos pacientes que vivem com o Vírus da Imunodeficiência Humana (HIV) em duas unidades de serviços de atendimento especializado no Vale do Paranhana/RS. Desenvolveu-se um estudo de caso múltiplo, exploratório e pesquisa bibliográfica, com caráter qualitativo e quantitativo. Foram incluídos no estudo gestores dos Serviços de Atendimento Especializado (SAE) em HIV/AIDS no Vale do Paranhana/RS e usuários que realizam acompanhamento e tratamento para HIV nesses serviços. Nesta pesquisa foi aplicado questionário em dois gestores, representando a totalidade de gestores das SAE e em doze usuários. Sobre as características dos gestores dos Serviços de Atendimento Especializado, são unicamente composto por mulheres, que têm a enfermagem como profissão e ambas tendo mais de 4 anos de formação, atuando a mais de 2 anos nos serviços no qual fizeram parte da pesquisa. As estratégias de prevenção disponibilizadas pelos Serviços de Atendimento Especializado no Vale do Paranhana/RS, são a dispensação do Tratamento Antirretroviral para todos os usuários em acompanhamento no serviço, coleta de material biológico para contagem de carga viral e de células TCD4, disponibilização de Testes rápidos de HIV para usuários e população, dispensação de Profilaxia Pós-Exposição, disponibilização de preservativo masculino e feminino, e em apenas um dos SAE ainda dispões da dispensação da Profilaxia Pré-Exposição e busca Ativa de casos de abandono de tratamento e de parceiros sorodiferentes. O perfil sociodemográfico dos usuários foi 58,3 % deles são do sexo Masculino e 41,7 % do sexo feminino, a escolaridade foi Ensino Médio completo (41,7 %), seguido de Ensino Fundamental Incompleto e Pós Graduação que encontra-se ambas com 16,7% dos respondentes, solteiros corresponde 66,7%, seguido de separado e casado com 16,7 %. O início do tratamento antirretroviral em relação ao diagnóstico foi de 1 a 3 meses, para 50 % deles. Porém 16,7 % deles responderam que o tempo entre o início da TARV após o diagnóstico foi maior de 3 anos. Obtivemos 41,7 % deles respondendo conhecer a política de prevenção como a Profilaxia Pré-Exposição e Profilaxia Pós-Exposição e 58,3 % dos usuários ficaram entre as respostas negativas ao conhecimento. Além das características sociodemográficas dos gestores e usuários definidas, foi possível identificar fragilidades encontrada no Serviço de Atendimento Especializado, pois os pacientes têm na SAE um local para acompanhamento do seu diagnóstico apenas, não percebendo o serviço como um local de educação em saúde, onde as estratégias traçadas pelos gestores vão além do tratamento medicamentoso da pessoa que vive com HIV e que ainda que apesar das inúmeras práticas assistenciais à saúde às pessoas com HIV/AIDS, das políticas públicas de combate à AIDS apresentarem um nível de excelência, ainda apresentam grandes desafios em sua execução, nos dos Serviços de Atendimento Especializado da região.",
+                "palavras_chave": "HIV; Aids; Assistência à Saúde; Desenvolvimento Regional; Serviço de Atendimento Especializado"
+            },
+            2022: {"palavras_chave": "Relação de emprego; Mercado de Trabalho; Sindemia de Covid19; Políticas públicas; Desenvolvimento regional"},
+            2023: {
+                "resumo": "A presente pesquisa tem como objetivo analisar as notícias veiculadas no Jornal Zero Hora entre 2011 e 2021 sobre imigrantes haitianos e senegaleses e discutir sobre as diferentes formas de representações veiculadas sobre esses grupos no jornal. É importante destacar que o Jornal Zero Hora foi escolhido por ser o principal jornal de circulação no estado e a delimitação temporal levou em consideração o processo de início da imigração haitiana e senegalesa para o Rio Grande do Sul. A pesquisa se justifica, pois compreende-se que a imprensa é um importante mecanismo de representação social e ela influencia diretamente na concepção que uma sociedade terá de determinado assunto. No caso específico das imigrações contemporâneas, as notícias acerca de haitianos e senegaleses que vivem como imigrantes no Rio Grande do Sul tem reflexos importantes na inserção (ou não) desses grupos nas comunidades onde vivem, portanto a pesquisa procura responder o seguinte problema: como o Jornal Zero Hora está tratando a temática das migrações contemporâneas de haitianos e senegaleses ao Rio Grande do Sul? A forma que essas notícias são veiculadas e o conteúdo delas contribuem para a inserção desses grupos ou para o aumento da xenofobia no estado? A pesquisa pode ser caracterizada como qualitativa e está baseada na metodologia da Análise de Conteúdo proposta por Laurence Bardin. A partir da pesquisa das palavras-chave “haitianos no Rio Grande do Sul” e “senegaleses no Rio Grande do Sul” na plataforma virtual do Jornal Zero Hora e a aplicabilidade dos critérios estabelecidos na pesquisa chegou-se a um conjunto de 138 notícias que serviram de corpo documental para análise. Para a análise das notícias elencaram-se 4 categorias: economia e mundo do trabalho; discursos e sociabilidades; direitos e políticas públicas; e processos e manifestações culturais. Após análise foi possível concluir que as notícias que representam os imigrantes contemporâneos fortalecem estereótipos em relação aos imigrantes e são limitadoras de alguns aspectos da trajetória imigrante (como manifestações culturais e interação social). A representação desses grupos não favorece uma inserção deles na sociedade sul-rio-grandense, visto que, apresentam os imigrantes de forma simplista e vivendo à margem da sociedade sul-rio-grandense, gerando possíveis casos de legitimação de preconceitos.",
+                "palavras_chave": "Imigrantes haitianos; Imigrantes senegaleses; Imprensa; Representação"
+            },
+            2024: {"palavras_chave": "Estética; Saúde e Bem-Estar; ODS 3; Desenvolvimento Sustentável; Agenda 2030"},
+            2025: {"palavras_chave": "Agricultura familiar; Alimentação escolar; FNDE; PNAE"},
+            2026: {"palavras_chave": "Indústria 4.0; Engenharia de Controle e Automação; Estratégias"},
+            2028: {"palavras_chave": "cultura popular; carnaval; escola de samba; formação de profissionais"},
+            2029: {"palavras_chave": "Universidade Aberta do Brasil; Políticas Públicas; Educação a Distância; Desenvolvimento Regional"},
+            2030: {"palavras_chave": "Direitos da Criança e do Adolescente; Conselhos Gestores; Democracia Participativa; Articulação do SGDCA"},
+            2031: {"palavras_chave": "Políticas Públicas; Fornos de Gramado; Gastronomia; Atrativo Turístico"},
+            2033: {"palavras_chave": "Cirurgião Dentista; Empreendedorismo; Diretriz Curricular; Cadeia Produtiva; Mercado de Trabalho"},
+            2035: {"palavras_chave": "História da Cerveja; Cerveja artesanal; Mercado cervejeiro artesanal; Microcervejarias; Desenvolvimento Regional"},
+            2036: {"palavras_chave": "Governança Territorial; Bacias Hidrográficas; Comitês de Bacias; Planos de Bacia; Agência de Bacia"},
+            2037: {"palavras_chave": "Cadeias curtas; Agricultura familiar; Confiança; Desenvolvimento rural sustentável"},
+            2039: {"palavras_chave": "Corede Central; Transportes; Soja"},
+            2040: {"palavras_chave": "Mobilizações Empreendedoras; Ensino em Enfermagem; Resolução de Problemas"},
+            2041: {"palavras_chave": "Audiovisual; Mídias; Desenvolvimento Regional; Comunicação; Geração Digital"},
+            2042: {"palavras_chave": "Extensão; Consultoria organizacional; Política pública; Desenvolvimento regional"},
+            2043: {"palavras_chave": "Universidade; Desenvolvimento Regional; Desenvolvimento local; Indicadores sociais; Indicadores econômicos"},
+            2045: {"palavras_chave": "Educação; Cultura Local; Políticas Públicas; História; Santa Maria do Herval"},
+            2046: {"palavras_chave": "Educação Infantil; Brincar; Pedagogia; Identidade Étnica; Germanidade"},
+            2047: {"palavras_chave": "Políticas Públicas; Incentivos Fiscais; Gestão Pública; Município"},
+            2048: {"palavras_chave": "Caminhabilidade; Mobilidade Urbana; Planejamento Urbano"},
+            2050: {"palavras_chave": "Educação Inclusiva; Direito de Igualdade; Políticas Públicas"},
+            2051: {
+                "resumo": "O presente estudo, analisa as estratégias estabelecidas em termos de desenvolvimento territorial dos municípios de San Rafael (Mendoza, Argentina) e Novo Hamburgo (Rio Grande do Sul, Brasil), voltadas em tornar suas cidades mais inteligentes e sustentáveis, e propor ações e estratégias, a partir dos resultados obtidos. Para que esta investigação fosse possível, buscouse: (a) identificar ações praticadas nos territórios, voltadas em tornar as cidades mais inteligentes. Em seguida, foi realizada uma (b) análise das estratégias de gestão e governança pública, voltadas ao bem-estar da população; e (c) sugerir ações e estratégias voltadas para o desenvolvimento das cidades, para mais inteligentes, a partir dos resultados obtidos. Para tanto, este estudo caracteriza-se como exploratório de natureza qualitativa-descritiva, baseada em estudo de caso. Quanto à coleta de dados, realizou-se um levantamento empírico com entrevistas semiestruturadas a seis gestores públicos ocupantes de posições estratégicas nos municípios investigados, e uma revisão de literatura, na qual buscou-se delinear um panorama da temática de cidades inteligentes no cenário internacional, e apresenta a trajetória argentina e brasileira no contexto do desenvolvimento tecnológico, e ao fomento da temática em seus territórios. Para a análise dos dados resultantes das entrevistas, utilizaram-se os princípios do método de análise de conteúdo, proposto por Bardin (2001). Os resultados da análise evidenciam que San Rafael e Novo Hamburgo compartem dos mesmos esforços para ampliar o acesso à informação, levar transparência e agilidade, para melhorar a prestação dos serviços públicos aos cidadãos. No entanto, identificaram-se oportunidades que não necessitam a um curto prazo de grandes investimentos. A respeito disso, são recomendadas duas estratégias para a consolidação das cidades como mais inteligentes e sustentáveis. A primeira delas trata em ampliar a participação cidadã através de uma proposta que coordena ações para formar um Ecossistema para o Desenvolvimento Local, o qual baseia-se na abordagem adaptada de Arnstein (1969). A segunda, consiste em ações e estratégias sustentadas por seis áreas-chave, que operam dentro da sistemática do gerenciamento público, correspondendo a: (i) economia; (ii) infraestrutura urbana; (iii) meio ambiente; (iv) cidadãos; (v) qualidade de vida; e (vi) governança territorial, identificadas neste estudo como essenciais para posicionar as cidades investigadas, como mais inteligentes e sustentáveis. A metodologia utilizada para a elaboração desta proposta baseia-se no método Objectives and Key Results (OKR). Diante disso, desenvolver uma cidade como mais inteligente, difere de cidade para cidade, e o sucesso do projeto está relacionado em focar nas necessidades dos cidadãos. No entanto, é necessário capacitar os recursos humanos, desenvolver competências científicas, técnicas e principalmente, atrair recursos financeiros para o desenvolvimento local. Muitas ações são encontradas nos municípios investigados, que são consideradas inteligentes, mas há desafios que exigem superação, requerendo dos gestores públicos, criatividade e inovação para a solução dos problemas locais. Com a finalidade de apresentar uma perspectiva ampla na temática de cidades inteligentes, este estudo aborda múltiplas áreas para um desenvolvimento inteligente das cidades, como também, apresenta temas correlatos, em que se considera o conhecimento como chave, para promover as cidades de San Rafael e Novo Hamburgo, como mais inteligentes e sustentáveis.",
+                "palavras_chave": "Cidades Inteligentes; Desenvolvimento Local; Governança Pública; Tecnologia; Serviços Públicos"
+            },
+            2052: {"palavras_chave": "Descentralização; Gestão Plena do Sistema Municipal; Saúde Pública"},
+            2053: {"palavras_chave": "Vereadores; Política Municipal; Política Pública; Perfil Político"},
+            2054: {"palavras_chave": "Reutilização; Sustentabilidade; Reaproveitamento; Resíduo; MDF; Ecodesign"},
+            2055: {
+                "resumo": "O presente estudo discute o processo de inserção da mulher no mundo do trabalho assalariado. Buscamos compreender como esta mulher era vista e quais as atividades que deveria realizar, frente a uma sociedade que prioriza e preserva tradições e comportamentos que acredita serem ideais. Dentre estas tradições e bons costumes, estabeleceu-se que a mulher deveria permanecer junto ao ambiente privado do lar. Dentro deste espaço, sua dedicação exclusiva seria aos cuidados da casa, bem-estar do marido e criação dos filhos. Enquanto ao homem, caberia o papel de provedor e mantenedor da família. Porém, nem todas as famílias podiam depender exclusivamente do sustento por parte do chefe da família. Pois situações como o desemprego, salário insuficiente ou mesmo a ausência masculina, fazia com que movidas pela necessidade financeira, a mulher buscasse garantir o sustento da família. Uma atitude vista por parte da sociedade com olhos de reprovação e crítica. A partir desta contextualização, será possível compreender as dificuldades, discriminação e preconceito que a mulher teve de enfrentar para realizar fora do lar, atividades que lhes proporcionassem um salário. Além da necessidade financeira, outros grupos de mulheres também veem no trabalho assalariado, a possibilidade de conquistarem mais liberdade e autossuficiência. Decididas a deixarem de viver à sombra do homem, passam a lutar por conquistar seu espaço, sua colocação no mercado de trabalho, assim como os direitos e o reconhecimento pelas atividades que realizam. Dentre estas mulheres que desempenham trabalhos fora do lar, esta pesquisa pretende destacar a mulher operária, que realiza suas atividades junto ao setor de produção nas fábricas coureiro calçadistas situadas na cidade de Parobé – RS, com recorte temporal entre os anos de 1990 até o ano de 2017. Nosso objetivo é conhecer sua rotina de trabalho, as atividades por elas realizadas, assim como analisar se estão sujeitas a alguma forma de preconceito ou desigualdade, seja elas físicas, desigualdade baseadas no gênero ou salariais. Destacando as mudanças positivos que já ocorreram, assim como apontar as necessidades que ainda precisam serem revistas, em relação a introdução e a permanência da mulher no mundo do trabalho assalariado.",
+                "palavras_chave": "Mulheres; Inserção ao trabalho; Operárias; Fábrica do setor coureiro- calçadista"
+            },
+            2056: {"palavras_chave": "Responsabilidade Social Universitária; Avaliação Institucional; Indicadores de RSU"},
+            2057: {"palavras_chave": "Micro e pequenas empresas; Inovação Organizacional; Inovação de Marketing; Indicadores"},
+            2058: {"palavras_chave": "Educação Étnico Racial; História e Cultura Africana e Afrobrasileira; Desenvolvimento Regional"},
+            2059: {"palavras_chave": "Diversificação produtiva; Produção leiteira; Estratégias"},
+            2060: {"palavras_chave": "Agricultores Familiares; Crédito Rural; Êxodo Rural; PRONAF"},
+            2061: {"palavras_chave": "Desenvolvimento Regional; Atividade turística; Gentrificação"},
+            2062: {"palavras_chave": "Políticas sociais; Política Pública; Desenvolvimento Regional"},
+            2063: {"palavras_chave": "Formação docente; Pesquisa; Desenvolvimento regional; Currículo; Projeto pedagógico"},
+            2064: {"palavras_chave": "Consórcios Públicos; Formação; Modelo; Municípios; Desenvolvimento Regional"},
+            2065: {"palavras_chave": "Escolha Profissional; Indecisão Vocacional; Ensino Superior; Ensino Médio"},
+            2066: {"palavras_chave": "Crescimento; Indicadores; Arrecadação e postos de trabalho"},
+            2067: {"palavras_chave": "Arranjos Produtivos Locais; Emprego; Renda; Tecnologia e Inovação"},
+            2068: {"palavras_chave": "Patrimônio Cultural; Ivoti; Picada Café; Desenvolvimento Regional; Educação Patrimonial; Turismo"},
+            2070: {"palavras_chave": "Sistema Universidade Aberta do Brasil (UAB); Políticas Públicas; Educação à Distância; Polo de Apoio Presencial"},
+            2071: {"palavras_chave": "Plano de recuperação de áreas degradadas; Degradação; Meio Ambiente; Desenvolvimento Regional; Indicadores Ambientais"},
+            2072: {"palavras_chave": "Agricultura familiar; Diversificação; Reorganização espacial; Êxodo rural; Desenvolvimento local"},
+            2073: {"palavras_chave": "Especialização Produtiva; Turismo; Cadeias Produtivas"},
+            2075: {"palavras_chave": "Políticas Públicas; Microempresas; Empresas de pequeno porte; Desenvolvimento; Sustentabilidade"},
+            2076: {"palavras_chave": "Transposição Didática; Formação Continuada; Professores; Anos Finais; Ensino Fundamental"},
+            2077: {"palavras_chave": "Patrimônio; Memória; Identidade; Turismo Cemiterial; Desenvolvimento Regional; Jaguarão"},
+            2078: {"palavras_chave": "Programa Mais Educação; Educação Integral; Política Pública"},
+            2079: {
+                "resumo": "O presente estudo analisa as imagens construídas ou projetadas, sobre o município de Igrejinha/RS, percebidas a partir das publicações do jornal local, no período de 2014 - momento em que o município completa seu 50º aniversário de emancipação. O objeto de análise são as matérias publicadas nas edições de 2014 do Jornal RS115, o principal jornal da cidade. Mas, para oferecer um contraponto a esse estudo, também são analisadas as matérias publicadas a respeito de Igrejinha, durante todo o ano de 2014 no jornal NH, que tem circulação em toda a região do Vale do Paranhana e do Vale dos Sinos. Também é feito um comparativo das matérias de 2014, do jornal local, com as de 2012 e 2013, ou seja, de dois anos antes do recorte escolhido, em que muitos acontecimentos marcantes também foram publicados. A análise parte das relações que se estabelecem entre as categorias de identidade cultural, de representações sociais e de imaginários urbanos, considerando ainda, nessa perspectiva, conceitos como globalização, espaço, etnicidade, localidade e território. Através dessas categorias, busca-se compreender os recursos utilizados pela imprensa para produzir e propagar determinadas imagens sobre Igrejinha, que tiveram como objetivo difundir representações sobre o município. Nessa perspectiva, constatou-se que existe um olhar positivo sobre Igrejinha, a partir das publicações do seu principal veículo de comunicação, uma vez que, em sua maioria, as notícias exaltam seu potencial cultural, turístico, industrial e empresarial. Atenta-se para o fato de que essa projeção - e manipulação - da imagem por parte de pessoas que exercem certo poder e influência, no âmbito local, pode representar a defesa de interesses próprios, mas vale lembrar que também promove visibilidade para Igrejinha, trazendo, dessa forma, contribuições para o desenvolvimento regional. Essa mesma intenção de projeção, no entanto, não se observa nos conteúdos das publicações do jornal regional, que apresenta caráter apenas informativo, o que se contrapõe às representações veiculadas pela imprensa local.",
+                "palavras_chave": "Identidade Cultural; Representações Sociais; Imaginários Urbanos; Desenvolvimento Regional"
+            },
+            2080: {"palavras_chave": "Consultor; Consultoria; Organizações; Gestor"},
+            2081: {"palavras_chave": "Mercado de Trabalho; Qualificação; Profissional; Trabalhadores; Empregadores"},
+            2082: {"palavras_chave": "SUS; Gestão; Saúde Pública"},
+            2083: {"palavras_chave": "Desenvolvimento regional; Espaço público; Planejamento; Modelo de gestão pública"},
+            2085: {"palavras_chave": "Educação; Impacto; Desenvolvimento Regional; Ensino Superior; Sociedade"},
+            2086: {"palavras_chave": "Regionalização do Turismo; Desenvolvimento Regional; Especialização Econômica Regional; Atividades Características do Turismo; Quocientes Locacionais"},
+            2087: {"palavras_chave": "Litoral Norte; Turismo; Processo de Ocupação; Turismo Permanente"},
+            2088: {"palavras_chave": "Energia Eólica; Percepções ambientais; Desenvolvimento Regional"},
+            2090: {"palavras_chave": "redes de cooperação; associativismo; parcerias"},
+            2091: {"palavras_chave": "Criatividade; Inovação; Organizações; Macroergonomia; Desenvolvimento Regional"},
+            2092: {"palavras_chave": "Turismo de eventos; Sazonalidade; Desenvolvimento local e Regional"},
+            2093: {"palavras_chave": "Comunidade; Participação; Poder Público; Sinergia; Orçamento Público; Desenvolvimento Regional"},
+        }
+        for pid, data in uems_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (UEMS)...")
+                if "orientador" in data:
+                    pub.orientador = data["orientador"]
+                if "coorientador" in data:
+                    pub.coorientador = data["coorientador"]
+                if "palavras_chave" in data:
+                    pub.palavras_chave = data["palavras_chave"]
+                    pub.assuntos = data["palavras_chave"] # Mantendo sincronia se necessário
+                if "resumo" in data:
+                    pub.resumo = data["resumo"]
+        
+        db.commit()
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+
+        for pid, resumo in abstract_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (Resumo)...")
+                pub.resumo = resumo
+
+        db.commit()
+        print("Correção manual aplicada com sucesso para os IDs selecionados.")
+            
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    apply_manual_fixes()
+
+
+"""
+NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
+"""
+
+"""
+1921: {"palavras_chave": "Universidade Pública; Sustentabilidade; Compras Públicas; Cultura Organizacional"},
             1924: {
                 "resumo": "A piscicultura no Brasil tem se consolidado como uma importante fonte de alimento e renda. Em 2022, a produção de peixes de cultivo no país atingiu 860.355 toneladas, representando um crescimento de 2,3%, em relação, ao ano anterior e um aumento de 48,6%, desde 2014. A tilápia destaca-se como o principal peixe de cultivo, representando quase 64% da produção total. Mato Grosso do Sul, com seu potencial hídrico e clima favorável, tornou-se o segundo maior exportador de tilápia, com uma exportação de 4.177.454 toneladas para países norte-americanos. A produção intensiva de peixes, no entanto enfrenta desafios relacionados ao aparecimento de patologias, muitas vezes agravadas pelo estresse. Tradicionalmente, antibióticos têm sido usados como medida preventiva, mas trazem riscos ambientais e à saúde humana. Nesse contexto, os aditivos fitogênicos surgem como uma alternativa promissora, oferecendo uma abordagem sustentável, ao substituirem os métodos tradicionais. O objetivo deste trabalho foi avaliar a viabilidade do uso de aditivos fitogênicos na produção de tilápia (Oreochromis niloticus) em um sistema sem recirculação de água. O experimento utilizou 160 alevinos de tilápia do Nilo, distribuídos em 16 caixas de 100 litros, contendo 10 peixes cada. O delineamento experimental foi inteiramente casualizado com quatro tratamentos e quatro repetições: ração comercial (controle); ração comercial com probiótico comercial (2g/kg de ração – BM-PRO®); ração comercial com aditivos fitogênicos canela (Cinnamom zeylanium) (10 g/kg de ração) e gengibre (Zingiber officinale) (10 g/kg de ração). As biometrias foram realizadas no início, aos 15 e 45 dias de cultivo. Não houve efeito significativo (P>0,05) entre as variáveis analisadas tanto das histomorfométricas, na contagem de células intestinais quanto de desempenho zootécnico, com exceção da conversão alimentar (CAA). A taxa de conversão alimentar aparente (CAA) com gengibre apresentou diferença significativa (P<0,05) após 15 dias (1,38), em relação aos outros tratamentos após 45 dias (1,50), sendo inferior apenas ao tratamento com probiótico (0,90). A taxa de sobrevivência foi de 100%, em todos os tratamentos, durante o período experimental. Conclui-se que, nas condições experimentais sem a aplicação de desafios específicos, a incorporação de aditivos fitogênicos não promoveu diferenças significativas no desempenho zootécnico dos juvenis de tilápia do Nilo. O uso de canela mostrou-se viável, não afetando negativamente os parâmetros analisados. Estudos adicionais, contudo, com maior duração, incluindo desafios específicos e análises de parâmetros sanguíneos, se fazem necessários para que se possa avaliar melhor, a eficácia desses aditivos.",
                 "palavras_chave": "Alimentação; Alternativas; Ciências Econômicas; Produtividade"
@@ -81,47 +234,6 @@ def apply_manual_fixes():
             1990: {"palavras_chave": "Industrialização; Mato Grosso do Sul; Desenvolvimento Regional"},
             1992: {"palavras_chave": "Erva-mate; Indústrias Ervateiras; Produtores de erva-mate; Mato Grosso do Sul"},
         }
-
-        for pid, data in uems_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid} (UEMS)...")
-                if "orientador" in data:
-                    pub.orientador = data["orientador"]
-                if "coorientador" in data:
-                    pub.coorientador = data["coorientador"]
-                if "palavras_chave" in data:
-                    pub.palavras_chave = data["palavras_chave"]
-                    pub.assuntos = data["palavras_chave"] # Mantendo sincronia se necessário
-                if "resumo" in data:
-                    pub.resumo = data["resumo"]
-        
-        db.commit()
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-
-        for pid, resumo in abstract_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid} (Resumo)...")
-                pub.resumo = resumo
-
-        db.commit()
-        print("Correção manual aplicada com sucesso para os IDs selecionados.")
-            
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-    finally:
-        db.close()
-
-if __name__ == "__main__":
-    apply_manual_fixes()
-
-
-"""
-NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
 """
 
 """
