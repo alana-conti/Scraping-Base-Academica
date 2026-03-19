@@ -5,6 +5,9 @@ from typing import List, Dict, Any
 class BaseScraper(ABC):
     def __init__(self):
         self.university_name = "Unknown"
+        self.ppg_name = "Unknown"
+        self.sigla = "Unknown"
+        self.region = "Unknown"
 
     @staticmethod
     def normalize_keywords(text: str) -> str:

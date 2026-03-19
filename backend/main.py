@@ -17,6 +17,7 @@ from .scrapers.cefet import CefetScraper
 from .scrapers.ufrj import UFRJScraper
 from .scrapers.uema import UemaScraper
 from .scrapers.uems import UemsScraper
+from .scrapers.faccat import FaccatScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -48,6 +49,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     "ufrj": UFRJScraper,
     "uema": UemaScraper,
     "uems": UemsScraper,
+    "faccat": FaccatScraper,
 }
 
 # Initialize DB
@@ -77,7 +79,7 @@ def run_scraper_task(scraper: BaseScraper):
         print(f"DEBUG: Scraper returned {len(data)} items")
         
         # 1. Get/Create University
-        uni = crud.get_or_create_university(db, name=university_name.upper(), region="Sul")
+        uni = crud.get_or_create_university(db, name=university_name.upper(), region=scraper.region or "Sul")
         
         # 2. Get/Create PPG (Associated with this specific University)
         ppg = crud.get_or_create_ppg(db, name=scraper.ppg_name, university_id=uni.id)
