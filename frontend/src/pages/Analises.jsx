@@ -10,7 +10,7 @@ const Analises = () => {
     const renderContent = () => {
         switch (selectedAspect) {
             case 'amostra':
-                return <Amostra />;
+                return <Amostra onSelectAspect={setSelectedAspect} />;
             case 'dados_ppgs':
                 return <DadosPPG />;
             case 'palavras_chave':

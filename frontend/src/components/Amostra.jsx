@@ -23,12 +23,12 @@ const GradeBadge = ({ nota }) => {
     );
 };
 
-const TrackingPanel = ({ stats }) => {
+const TrackingPanel = ({ stats, onSelectAspect }) => {
     if (!stats) return null;
 
     const items = [
-        { label: "Publicações Coletadas", value: stats.total_collected, icon: <TableIcon size={20} />, color: "from-blue-500 to-blue-700" },
-        { label: "Análise de Palavras-chave", value: stats.keywords_analysis, icon: <Key size={20} />, color: "from-emerald-500 to-emerald-700" },
+        { label: "Publicações Coletadas", value: stats.total_collected, icon: <TableIcon size={20} />, color: "from-blue-500 to-blue-700", target: 'dados_ppgs' },
+        { label: "Análise de Palavras-chave", value: stats.keywords_analysis, icon: <Key size={20} />, color: "from-emerald-500 to-emerald-700", target: 'palavras_chave' },
         { label: "Análise de Resumos", value: stats.abstracts_analysis, icon: <FilePenLine size={20} />, color: "from-amber-500 to-amber-700" },
         { label: "Análise de Citações", value: stats.citations_analysis, icon: <Quote size={20} />, color: "from-purple-500 to-purple-700" },
     ];
@@ -36,7 +36,11 @@ const TrackingPanel = ({ stats }) => {
     return (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-2 animate-in fade-in slide-in-from-top-4 duration-1000">
             {items.map((item, i) => (
-                <Card key={i} className="overflow-hidden border-none shadow-md hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+                <Card 
+                    key={i} 
+                    onClick={() => item.target && onSelectAspect && onSelectAspect(item.target)}
+                    className={`overflow-hidden border-none shadow-md transition-all duration-300 transform ${item.target ? 'cursor-pointer hover:shadow-xl hover:-translate-y-1 active:scale-95' : 'opacity-80'}`}
+                >
                     <div className={`h-1 bg-gradient-to-r ${item.color}`} />
                     <div className="p-5 flex items-center gap-4 bg-white/50 backdrop-blur-sm">
                         <div className={`p-3 rounded-xl bg-gradient-to-br ${item.color} text-white shadow-lg`}>
@@ -53,7 +57,7 @@ const TrackingPanel = ({ stats }) => {
     );
 };
 
-const Amostra = () => {
+const Amostra = ({ onSelectAspect }) => {
     const [loading, setLoading] = useState(true);
     const [sampleData, setSampleData] = useState([]);
     const [trackingStats, setTrackingStats] = useState(null);
@@ -186,7 +190,14 @@ const Amostra = () => {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-12">
-            <TrackingPanel stats={trackingStats} />
+            <div className="flex items-center gap-4 px-1">
+                <div className="h-8 w-1.5 bg-indigo-600 rounded-full"></div>
+                <div>
+                    <h3 className="text-lg font-black text-gray-800 tracking-tight leading-none mb-1">Processamento das Publicações por Etapa de Análise</h3>
+                    <p className="text-[11px] text-gray-400 font-bold uppercase tracking-wider">Número de publicações analisadas por etapa de análise de acordo com a disponibilidade dos dados necessários</p>
+                </div>
+            </div>
+            <TrackingPanel stats={trackingStats} onSelectAspect={onSelectAspect} />
 
             <Card>
                 <div className="p-6 border-b border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center bg-white gap-4">
