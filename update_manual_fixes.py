@@ -7,6 +7,52 @@ def apply_manual_fixes():
     try:
         
         uems_fixes = {
+                2127: {"palavras_chave": "ATHIS; Arquitetura e Urbanismo; Atuação Profissional; Políticas Públicas"},
+                2141: {"palavras_chave": "Vale S.A.; Território; Responsabilidade Social Empresarial; Política Cultural; Gestão Territorial; Marketing Cultural"}
+        }
+        for pid, data in uems_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (UEMS)...")
+                if "orientador" in data:
+                    pub.orientador = data["orientador"]
+                if "coorientador" in data:
+                    pub.coorientador = data["coorientador"]
+                if "palavras_chave" in data:
+                    pub.palavras_chave = data["palavras_chave"]
+                    pub.assuntos = data["palavras_chave"] # Mantendo sincronia se necessário
+                if "resumo" in data:
+                    pub.resumo = data["resumo"]
+        
+        db.commit()
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+
+        for pid, resumo in abstract_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid} (Resumo)...")
+                pub.resumo = resumo
+
+        db.commit()
+        print("Correção manual aplicada com sucesso para os IDs selecionados.")
+            
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    apply_manual_fixes()
+
+
+"""
+NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
+"""
+
+"""
             1993: {"palavras_chave": "Imunidade tributária; Entidades beneficentes; Assistência social; Desenvolvimento regional; Vale do Paranhana"},
             1994: {"palavras_chave": "Educação cidadã; Políticas públicas para inclusão social; Desenvolvimento social; Políticas sociais; Educação não-formal"},
             1995: {"palavras_chave": "Políticas públicas; Pessoa idosa; Desenvolvimento humano; Desenvolvimento regional; Taquara-RS"},
@@ -116,50 +162,8 @@ def apply_manual_fixes():
             2091: {"palavras_chave": "Criatividade; Inovação; Organizações; Macroergonomia; Desenvolvimento Regional"},
             2092: {"palavras_chave": "Turismo de eventos; Sazonalidade; Desenvolvimento local e Regional"},
             2093: {"palavras_chave": "Comunidade; Participação; Poder Público; Sinergia; Orçamento Público; Desenvolvimento Regional"},
-        }
-        for pid, data in uems_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid} (UEMS)...")
-                if "orientador" in data:
-                    pub.orientador = data["orientador"]
-                if "coorientador" in data:
-                    pub.coorientador = data["coorientador"]
-                if "palavras_chave" in data:
-                    pub.palavras_chave = data["palavras_chave"]
-                    pub.assuntos = data["palavras_chave"] # Mantendo sincronia se necessário
-                if "resumo" in data:
-                    pub.resumo = data["resumo"]
-        
-        db.commit()
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-
-        for pid, resumo in abstract_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid} (Resumo)...")
-                pub.resumo = resumo
-
-        db.commit()
-        print("Correção manual aplicada com sucesso para os IDs selecionados.")
-            
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-    finally:
-        db.close()
-
-if __name__ == "__main__":
-    apply_manual_fixes()
 
 
-"""
-NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
-"""
-
-"""
 1921: {"palavras_chave": "Universidade Pública; Sustentabilidade; Compras Públicas; Cultura Organizacional"},
             1924: {
                 "resumo": "A piscicultura no Brasil tem se consolidado como uma importante fonte de alimento e renda. Em 2022, a produção de peixes de cultivo no país atingiu 860.355 toneladas, representando um crescimento de 2,3%, em relação, ao ano anterior e um aumento de 48,6%, desde 2014. A tilápia destaca-se como o principal peixe de cultivo, representando quase 64% da produção total. Mato Grosso do Sul, com seu potencial hídrico e clima favorável, tornou-se o segundo maior exportador de tilápia, com uma exportação de 4.177.454 toneladas para países norte-americanos. A produção intensiva de peixes, no entanto enfrenta desafios relacionados ao aparecimento de patologias, muitas vezes agravadas pelo estresse. Tradicionalmente, antibióticos têm sido usados como medida preventiva, mas trazem riscos ambientais e à saúde humana. Nesse contexto, os aditivos fitogênicos surgem como uma alternativa promissora, oferecendo uma abordagem sustentável, ao substituirem os métodos tradicionais. O objetivo deste trabalho foi avaliar a viabilidade do uso de aditivos fitogênicos na produção de tilápia (Oreochromis niloticus) em um sistema sem recirculação de água. O experimento utilizou 160 alevinos de tilápia do Nilo, distribuídos em 16 caixas de 100 litros, contendo 10 peixes cada. O delineamento experimental foi inteiramente casualizado com quatro tratamentos e quatro repetições: ração comercial (controle); ração comercial com probiótico comercial (2g/kg de ração – BM-PRO®); ração comercial com aditivos fitogênicos canela (Cinnamom zeylanium) (10 g/kg de ração) e gengibre (Zingiber officinale) (10 g/kg de ração). As biometrias foram realizadas no início, aos 15 e 45 dias de cultivo. Não houve efeito significativo (P>0,05) entre as variáveis analisadas tanto das histomorfométricas, na contagem de células intestinais quanto de desempenho zootécnico, com exceção da conversão alimentar (CAA). A taxa de conversão alimentar aparente (CAA) com gengibre apresentou diferença significativa (P<0,05) após 15 dias (1,38), em relação aos outros tratamentos após 45 dias (1,50), sendo inferior apenas ao tratamento com probiótico (0,90). A taxa de sobrevivência foi de 100%, em todos os tratamentos, durante o período experimental. Conclui-se que, nas condições experimentais sem a aplicação de desafios específicos, a incorporação de aditivos fitogênicos não promoveu diferenças significativas no desempenho zootécnico dos juvenis de tilápia do Nilo. O uso de canela mostrou-se viável, não afetando negativamente os parâmetros analisados. Estudos adicionais, contudo, com maior duração, incluindo desafios específicos e análises de parâmetros sanguíneos, se fazem necessários para que se possa avaliar melhor, a eficácia desses aditivos.",

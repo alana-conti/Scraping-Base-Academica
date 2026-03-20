@@ -27,12 +27,18 @@ class BaseScraper(ABC):
     def normalize_author_name(name: str) -> str:
         """
         Normalize author name:
+        0. Remove academic prefixes like Dr., Prof., DR, etc.
         1. Handle inversion: 'SURNAME, Name' -> 'Name Surname'
         2. Normalize all-caps parts: 'FIGUEIREDO' -> 'Figueiredo'
         3. Remove extraneous numbers/symbols
         """
         if not name:
             return None
+            
+        # First, remove academic prefixes case-insensitively
+        # Protects names like "Drauzio" by strictly requiring a space, dot, or symbol after the prefix
+        prefix_pattern = r'^(?:(?:Dr|Dra|Prof|Profa|Me|Ma|Msc)[ªº\-]*(?:\.|\s|\-)+)+'
+        name = re.sub(prefix_pattern, '', name, flags=re.IGNORECASE).strip()
             
         # Remove numbers and dots/dashes used for hierarchy
         name = re.sub(r"[0-9\-\.]", "", name).strip()

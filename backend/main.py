@@ -18,6 +18,7 @@ from .scrapers.ufrj import UFRJScraper
 from .scrapers.uema import UemaScraper
 from .scrapers.uems import UemsScraper
 from .scrapers.faccat import FaccatScraper
+from .scrapers.uff import UffScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -38,18 +39,19 @@ app.add_middleware(
 
 # Scraper registry: maps university key to its scraper class
 SCRAPERS: dict[str, type[BaseScraper]] = {
-    "furb": FurbScraper,
-    "unisc": UniscScraper,
-    "utfpr": UtfprScraper,
-    "uft": UftScraper,
-    "unifacs": UnifacsScraper,
-    "unioeste": UnioesteScraper,
-    "ufnt": UfntScraper,
-    "cefet": CefetScraper,
-    "ufrj": UFRJScraper,
-    "uema": UemaScraper,
-    "uems": UemsScraper,
-    "faccat": FaccatScraper,
+    #"furb": FurbScraper,
+    #"unisc": UniscScraper,
+    #"utfpr": UtfprScraper,
+    #"uft": UftScraper,
+    #"unifacs": UnifacsScraper,
+    #"unioeste": UnioesteScraper,
+    #"ufnt": UfntScraper,
+    #"cefet": CefetScraper,
+    #"ufrj": UFRJScraper,
+    #"uema": UemaScraper,
+    #"uems": UemsScraper,
+    #"faccat": FaccatScraper,
+    "uff": UffScraper,
 }
 
 # Initialize DB
