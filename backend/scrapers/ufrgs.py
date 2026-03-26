@@ -197,8 +197,15 @@ class UfrgsScraper(BaseScraper):
                 detail_links.insert(0, (force_title, force_url))
 
         for title, detail_href in detail_links:
-            # Ignorar tese problemática/suja pedida pelo usuário
-            if "gislsuccuj" in detail_href:
+            # Blocklist de teses problemáticas/duplicadas relatadas pelo usuário
+            ignored_ids = [
+                "gislsuccuj", "22xf5dvo7v", "clv2viiudz", "4j2lljaypr",
+                "srdjj4hvxj", "ozvgjajlt5", "odw2j6t2rf", "slbdudfcyb",
+                "vijixflgnv", "gbj4suouiv", "xurvdccfcz", "bggbcm3js5",
+                "pgwdw7ihvf", "ksonca2quv", "4stgnvnhv5"
+            ]
+            if any(ign_id in detail_href for ign_id in ignored_ids):
+                print(f"  [!] Ignorando tese duplicada/bloqueada: {title[:50]}...")
                 continue
                 
             print(f"  Acessando detalhes: {title[:50]}...")

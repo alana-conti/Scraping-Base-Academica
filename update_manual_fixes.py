@@ -4,37 +4,30 @@ from backend.database import models
 
 def apply_manual_fixes():
     db = SessionLocal()
+    import re
     try:
-        
-        uems_fixes = {
-                2127: {"palavras_chave": "ATHIS; Arquitetura e Urbanismo; Atuação Profissional; Políticas Públicas"},
-                2141: {"palavras_chave": "Vale S.A.; Território; Responsabilidade Social Empresarial; Política Cultural; Gestão Territorial; Marketing Cultural"}
+        general_fixes = {
+
         }
-        for pid, data in uems_fixes.items():
+        
+        for pid, data in general_fixes.items():
             pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
             if pub:
-                print(f"Atualizando ID {pid} (UEMS)...")
+                print(f"Atualizando ID {pid}...")
                 if "orientador" in data:
                     pub.orientador = data["orientador"]
                 if "coorientador" in data:
                     pub.coorientador = data["coorientador"]
                 if "palavras_chave" in data:
                     pub.palavras_chave = data["palavras_chave"]
-                    pub.assuntos = data["palavras_chave"] # Mantendo sincronia se necessário
+                    pub.assuntos = data["palavras_chave"]
                 if "resumo" in data:
                     pub.resumo = data["resumo"]
+                if "ano" in data:
+                    pub.ano = data["ano"]
+                    if pub.referencia:
+                        pub.referencia = re.sub(r'\d{4}(?=\.?\s*$)', str(data["ano"]), pub.referencia)
         
-        db.commit()
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-
-        for pid, resumo in abstract_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid} (Resumo)...")
-                pub.resumo = resumo
-
         db.commit()
         print("Correção manual aplicada com sucesso para os IDs selecionados.")
             
@@ -53,6 +46,18 @@ NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajusta
 """
 
 """
+
+            2104: {"ano": 2018},
+            2105: {"ano": 2018},
+            2106: {"ano": 2018},
+            2107: {"ano": 2018},
+            2118: {"ano": 2019},
+            2119: {"ano": 2019},
+            2132: {"ano": 2020},
+
+            2127: {"palavras_chave": "ATHIS; Arquitetura e Urbanismo; Atuação Profissional; Políticas Públicas"},
+            2141: {"palavras_chave": "Vale S.A.; Território; Responsabilidade Social Empresarial; Política Cultural; Gestão Territorial; Marketing Cultural"}
+
             1993: {"palavras_chave": "Imunidade tributária; Entidades beneficentes; Assistência social; Desenvolvimento regional; Vale do Paranhana"},
             1994: {"palavras_chave": "Educação cidadã; Políticas públicas para inclusão social; Desenvolvimento social; Políticas sociais; Educação não-formal"},
             1995: {"palavras_chave": "Políticas públicas; Pessoa idosa; Desenvolvimento humano; Desenvolvimento regional; Taquara-RS"},
