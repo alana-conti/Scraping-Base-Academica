@@ -19,6 +19,7 @@ from .scrapers.uema import UemaScraper
 from .scrapers.uems import UemsScraper
 from .scrapers.faccat import FaccatScraper
 from .scrapers.uff import UffScraper
+from .scrapers.ufrgs import UfrgsScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -51,7 +52,8 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"uema": UemaScraper,
     #"uems": UemsScraper,
     #"faccat": FaccatScraper,
-    "uff": UffScraper,
+    #"uff": UffScraper,
+    "ufrgs": UfrgsScraper,
 }
 
 # Initialize DB
@@ -83,13 +85,17 @@ def run_scraper_task(scraper: BaseScraper):
         # 1. Get/Create University
         uni = crud.get_or_create_university(db, name=university_name.upper(), region=scraper.region or "Sul")
         
-        # 2. Get/Create PPG (Associated with this specific University)
-        ppg = crud.get_or_create_ppg(db, name=scraper.ppg_name, university_id=uni.id)
+        # 2. Get/Create PPG (Associated with this specific University). Can be overridden per-item.
+        default_ppg = crud.get_or_create_ppg(db, name=scraper.ppg_name, university_id=uni.id)
         count = 0
         for item in data:
             print(f"DEBUG: Saving record {count+1}/{len(data)}: {item.get('titulo', 'No Title')}")
+            # Get the ppg_name from item if it exists and remove it so it doesn't crash SQLAlchemy
+            item_ppg_name = item.pop("ppg_name", scraper.ppg_name)
+            current_ppg = crud.get_or_create_ppg(db, name=item_ppg_name, university_id=uni.id)
+            
             # 4. Create Publication associated with PPG
-            crud.create_publication(db, item, ppg.id)
+            crud.create_publication(db, item, current_ppg.id)
             count += 1
         
         print(f"Finished {university_name} scraping. Saved {count} records.")
