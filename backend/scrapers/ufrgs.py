@@ -636,6 +636,22 @@ class UfrgsScraper(BaseScraper):
             except Exception:
                 pass
                 
+        # Remove ponto final e padroniza separador nas palavras-chave/assuntos
+        for key in ["assuntos", "palavras_chave"]:
+            if dados.get(key):
+                if "." in dados[key]:
+                    dados[key] = dados[key].split(".")[0]
+                dados[key] = dados[key].replace(" -- ", " ; ").replace(",", ";").strip()
+
+        if dados.get("resumo"):
+            # Remover aberrações de "(Continua) (Continuação)", e variações com ou sem parênteses
+            resumo_texto = dados["resumo"]
+            resumo_texto = re.sub(r'(?i)\(?Continua\)?\s*\(?Continuação\)?', '', resumo_texto)
+            # Remove (Continua) isolado perdido no meio, apenas se for exatamente (Continua) com parênteses e não uma palavra normal
+            resumo_texto = re.sub(r'(?i)\(Continua\)', '', resumo_texto) 
+            resumo_texto = re.sub(r'(?i)\(Continuação\)', '', resumo_texto)
+            dados["resumo"] = re.sub(r'\s{2,}', ' ', resumo_texto).strip()
+
         dados.pop("_resumo_is_pt", None)
 
         return dados
