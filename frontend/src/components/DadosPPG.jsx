@@ -178,6 +178,56 @@ const DadosPPG = () => {
         </div>
     );
 
+    const calculateStats = (values) => {
+        if (!values || values.length === 0) return { mean: 0, median: 0, mode: 0 };
+        const sum = values.reduce((a, b) => a + b, 0);
+        const mean = (sum / values.length).toFixed(2);
+        const sorted = [...values].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        const median = sorted.length % 2 !== 0 ? sorted[mid] : ((sorted[mid - 1] + sorted[mid]) / 2).toFixed(1);
+
+        // Simple discrete mode as fallback
+        const freq = {};
+        let maxFreq = 0;
+        values.forEach(v => {
+            freq[v] = (freq[v] || 0) + 1;
+            if (freq[v] > maxFreq) maxFreq = freq[v];
+        });
+        const modes = Object.keys(freq).filter(k => freq[k] === maxFreq).map(Number);
+        const mode = modes.length === values.length ? 'N/A' : (modes.length > 3 ? modes.slice(0, 3).join(', ') + '...' : modes.join(', '));
+
+        return { mean, median, mode };
+    };
+
+    const calculateGroupedModeCzuber = (chartData, binSize) => {
+        if (!chartData || chartData.length === 0) return '0';
+
+        // Find modal class (highest count)
+        let modalIndex = 0;
+        let fm = -1;
+
+        chartData.forEach((bin, idx) => {
+            if (bin.count > fm) {
+                fm = bin.count;
+                modalIndex = idx;
+            }
+        });
+
+        if (fm === 0) return '0';
+
+        const Li = parseInt(chartData[modalIndex].range.split('-')[0]);
+        const fm_prev = modalIndex > 0 ? chartData[modalIndex - 1].count : 0;
+        const fm_next = modalIndex < chartData.length - 1 ? chartData[modalIndex + 1].count : 0;
+
+        const delta1 = fm - fm_prev;
+        const delta2 = fm - fm_next;
+
+        if (delta1 + delta2 === 0) return Li.toString();
+
+        const modeValue = Li + (delta1 / (delta1 + delta2)) * binSize;
+        return modeValue.toFixed(1);
+    };
+
     const getUniversityStats = () => {
         const stats = {};
         typesData.forEach(item => {
@@ -240,10 +290,26 @@ const DadosPPG = () => {
         const xAxisLabel = type === 'mestrado' ? 'Nº DE DISSERTAÇÕES' : 'Nº DE TESES';
         const barColor = type === 'mestrado' ? '#3b82f6' : '#1e3a8a';
         const labelColor = type === 'mestrado' ? '#1e40af' : '#1e3a8a';
+        const stats = calculateStats(values);
+        const czuberMode = calculateGroupedModeCzuber(chartData, binSize);
 
         return (
             <div id={`histogram-university-${type}`} className="p-10 h-[500px] w-full bg-white flex flex-col items-center">
-                <h4 className="font-bold text-gray-700 mb-8 text-center text-lg">{title}</h4>
+                <h4 className="font-bold text-gray-700 mb-2 text-center text-lg">{title}</h4>
+                <div className="flex gap-4 mb-6 text-sm">
+                    <div className="bg-blue-50 px-3 py-1.5 rounded-md border border-blue-100 flex items-center gap-2">
+                        <span className="text-gray-500 font-medium">Média:</span>
+                        <span className="font-bold text-blue-700">{stats.mean}</span>
+                    </div>
+                    <div className="bg-emerald-50 px-3 py-1.5 rounded-md border border-emerald-100 flex items-center gap-2">
+                        <span className="text-gray-500 font-medium">Mediana:</span>
+                        <span className="font-bold text-emerald-700">{stats.median}</span>
+                    </div>
+                    <div className="bg-purple-50 px-3 py-1.5 rounded-md border border-purple-100 flex items-center gap-2" title="Calculada pela Fórmula de Czuber">
+                        <span className="text-gray-500 font-medium">Moda:</span>
+                        <span className="font-bold text-purple-700">{czuberMode}</span>
+                    </div>
+                </div>
                 <ResponsiveContainer width="100%" height="90%">
                     <BarChart data={chartData} margin={{ top: 50, right: 30, left: 40, bottom: 60 }} barCategoryGap={0} barGap={0}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -296,132 +362,335 @@ const DadosPPG = () => {
         );
     };
 
-    const UniversityAgeScatterPlot = ({ type = 'total' }) => {
-        const currentYear = 2024;
-        const scatterData = yearsData.map(item => {
-            const age = item.ano_criacao ? currentYear - item.ano_criacao : 0;
-            let val = 0;
-            if (type === 'total') {
-                Object.values(item.anos).forEach(yearData => {
-                    val += (yearData.total || 0);
-                });
-            } else {
-                Object.values(item.anos).forEach(yearData => {
-                    val += (yearData[type] || 0);
-                });
-            }
-            return {
-                name: item.universidade,
-                ppg: item.ppg,
-                age: age,
-                value: val,
-                label: `${item.universidade} (${item.ppg})`
-            };
-        }).filter(d => d.age > 0 && d.value > 0);
+    const PpgHistogram = ({ type }) => {
+        const values = typesData.map(item => item[type]);
+        if (values.length === 0) return null;
 
-        const titleMap = {
-            total: 'Produção Total',
-            mestrado: 'Produção de Dissertações',
-            doutorado: 'Produção de Teses'
-        };
+        const maxVal = Math.max(...values);
 
-        const labelMap = {
-            total: 'Trabalhos',
-            mestrado: 'Dissertações',
-            doutorado: 'Teses'
-        };
+        const targetBins = 8;
+        const rawBinSize = maxVal / targetBins;
+        let binSize;
 
-        const idMap = {
-            total: 'chart-scatter-age-total',
-            mestrado: 'chart-scatter-age-mestrado',
-            doutorado: 'chart-scatter-age-doutorado'
-        };
+        if (rawBinSize <= 2) binSize = 2;
+        else if (rawBinSize <= 5) binSize = 5;
+        else if (rawBinSize <= 10) binSize = 10;
+        else if (rawBinSize <= 20) binSize = 20;
+        else if (rawBinSize <= 25) binSize = 25;
+        else if (rawBinSize <= 50) binSize = 50;
+        else if (rawBinSize <= 100) binSize = 100;
+        else if (rawBinSize <= 150) binSize = 150;
+        else if (rawBinSize <= 200) binSize = 200;
+        else if (rawBinSize <= 250) binSize = 250;
+        else if (rawBinSize <= 500) binSize = 500;
+        else binSize = Math.ceil(rawBinSize / 100) * 100;
+
+        const chartData = [];
+
+        for (let i = 0; i <= maxVal; i += binSize) {
+            const start = i;
+            const end = i + binSize;
+
+            const matchingPpgs = typesData
+                .filter(item => item[type] >= start && item[type] < end)
+                .map(item => item.label)
+                .sort();
+
+            chartData.push({
+                range: `${start}-${end - 1}`,
+                count: matchingPpgs.length,
+                label: `Intervalo ${start}-${end - 1}`,
+                ppgs: matchingPpgs
+            });
+        }
+
+        const title = type === 'mestrado' ? 'Distribuição de Programas (PPGs) por Nº de Dissertações' : 'Distribuição de Programas (PPGs) por Nº de Teses';
+        const xAxisLabel = type === 'mestrado' ? 'Nº DE DISSERTAÇÕES' : 'Nº DE TESES';
+        const barColor = type === 'mestrado' ? '#10b981' : '#059669'; // Emerald colors for PPGs
+        const labelColor = type === 'mestrado' ? '#047857' : '#064e3b';
+        const stats = calculateStats(values);
+        const czuberMode = calculateGroupedModeCzuber(chartData, binSize);
 
         return (
-            <div id={idMap[type]} className="p-10 h-[500px] w-full bg-white flex flex-col items-center">
-                <h4 className="font-bold text-gray-700 mb-8 text-center text-lg">Relação Idade da Universidade vs. {titleMap[type]}</h4>
+            <div id={`histogram-ppg-${type}`} className="p-10 h-[500px] w-full bg-white flex flex-col items-center">
+                <h4 className="font-bold text-gray-700 mb-2 text-center text-lg">{title}</h4>
+                <div className="flex gap-4 mb-6 text-sm">
+                    <div className="bg-blue-50 px-3 py-1.5 rounded-md border border-blue-100 flex items-center gap-2">
+                        <span className="text-gray-500 font-medium">Média:</span>
+                        <span className="font-bold text-blue-700">{stats.mean}</span>
+                    </div>
+                    <div className="bg-emerald-50 px-3 py-1.5 rounded-md border border-emerald-100 flex items-center gap-2">
+                        <span className="text-gray-500 font-medium">Mediana:</span>
+                        <span className="font-bold text-emerald-700">{stats.median}</span>
+                    </div>
+                    <div className="bg-purple-50 px-3 py-1.5 rounded-md border border-purple-100 flex items-center gap-2" title="Calculada pela Fórmula de Czuber">
+                        <span className="text-gray-500 font-medium">Moda:</span>
+                        <span className="font-bold text-purple-700">{czuberMode}</span>
+                    </div>
+                </div>
                 <ResponsiveContainer width="100%" height="90%">
-                    <ScatterChart margin={{ top: 50, right: 50, bottom: 60, left: 40 }}>
-                        <CartesianGrid strokeDasharray="3 3" />
+                    <BarChart data={chartData} margin={{ top: 50, right: 30, left: 40, bottom: 60 }} barCategoryGap={0} barGap={0}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
                         <XAxis
-                            type="number"
-                            dataKey="age"
-                            name="Idade"
-                            unit=" anos"
-                            label={{ value: 'Idade da Universidade (Anos)', position: 'insideBottom', offset: -15, style: { fontSize: '11px', fontWeight: 'bold' } }}
+                            dataKey="range"
+                            label={{ value: xAxisLabel, position: 'insideBottom', offset: -15, style: { fontSize: '12px', fontWeight: 'bold' } }}
                             tick={{ fontSize: 11 }}
                         />
                         <YAxis
-                            type="number"
-                            dataKey="value"
-                            name={labelMap[type]}
-                            label={{ value: `Quantidade de ${labelMap[type]}`, position: 'insideTopLeft', offset: 0, dy: -35, dx: 70, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
-                            tick={{ fontSize: 11 }}
+                            label={{ value: 'Nº DE PROGRAMAS', position: 'insideTopLeft', offset: 0, dy: -35, dx: 70, style: { fontSize: '12px', fontWeight: 'bold', textAnchor: 'middle' } }}
+                            allowDecimals={false}
                         />
-                        <ZAxis type="category" dataKey="name" name="Universidade" />
                         <Tooltip
-                            cursor={{ strokeDasharray: '3 3' }}
+                            cursor={{ fill: '#f3f4f6' }}
                             content={({ active, payload }) => {
                                 if (active && payload && payload.length) {
-                                    const data = payload[0].payload;
+                                    const { label, count, ppgs } = payload[0].payload;
                                     return (
-                                        <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl max-w-xs transition-all animate-in fade-in zoom-in duration-200">
-                                            <p className="font-bold text-blue-900 border-b border-gray-100 pb-2 mb-2 line-clamp-2">{data.name}</p>
-                                            <div className="space-y-1.5">
-                                                <p className="text-[12px] text-gray-500 font-medium">PPG: <span className="text-gray-900">{data.ppg}</span></p>
-                                                <div className="flex justify-between gap-4 pt-1">
-                                                    <div>
-                                                        <p className="text-[10px] text-gray-400 uppercase font-bold">Idade</p>
-                                                        <p className="text-sm font-bold text-gray-700">{data.age} anos</p>
-                                                    </div>
-                                                    <div>
-                                                        <p className="text-[10px] text-gray-400 uppercase font-bold text-right">{labelMap[type]}</p>
-                                                        <p className="text-sm font-bold text-blue-600 text-right">{data.value}</p>
+                                        <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl max-w-xs ring-1 ring-black ring-opacity-5">
+                                            <p className="font-bold text-gray-900 border-b border-gray-100 pb-2 mb-2">{label}</p>
+                                            <div className="space-y-1 mb-3">
+                                                <p className="text-sm font-semibold" style={{ color: barColor }}>
+                                                    Programas: <span className="text-gray-700">{count}</span>
+                                                </p>
+                                            </div>
+                                            {ppgs.length > 0 && (
+                                                <div className="border-t border-gray-50 pt-2">
+                                                    <p className="text-[11px] font-bold text-gray-400 uppercase mb-1">Lista de Programas:</p>
+                                                    <div className="max-h-32 overflow-y-auto pr-2 custom-scrollbar">
+                                                        <ul className="text-[12px] text-gray-600 list-disc list-inside space-y-0.5">
+                                                            {ppgs.map((ppg, idx) => (
+                                                                <li key={idx} className="leading-tight">{ppg}</li>
+                                                            ))}
+                                                        </ul>
                                                     </div>
                                                 </div>
-                                            </div>
+                                            )}
                                         </div>
                                     );
                                 }
                                 return null;
                             }}
                         />
-                        <Scatter name={titleMap[type]} data={scatterData} fill="#3b82f6">
-                            {scatterData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={colors[index % colors.length]} fillOpacity={0.7} strokeWidth={1} stroke={colors[index % colors.length]} />
-                            ))}
-                        </Scatter>
-                        {/* Trend Line */}
-                        {(() => {
-                            if (scatterData.length < 2) return null;
-                            const n = scatterData.length;
-                            const sumX = scatterData.reduce((acc, d) => acc + d.age, 0);
-                            const sumY = scatterData.reduce((acc, d) => acc + d.value, 0);
-                            const sumXY = scatterData.reduce((acc, d) => acc + (d.age * d.value), 0);
-                            const sumX2 = scatterData.reduce((acc, d) => acc + (d.age * d.age), 0);
+                        <Bar dataKey="count" fill={barColor} stroke="#fff" strokeWidth={1} radius={[0, 0, 0, 0]}>
+                            <LabelList dataKey="count" position="top" fill={labelColor} fontSize={13} fontWeight="bold" />
+                        </Bar>
+                    </BarChart>
+                </ResponsiveContainer>
+            </div>
+        );
+    };
 
-                            const slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
-                            const intercept = (sumY - slope * sumX) / n;
+    const UniversityAgeScatterPlot = ({ type = 'total' }) => {
+        const currentYear = 2024;
+        const [hiddenTypes, setHiddenTypes] = useState(new Set());
 
-                            const minX = Math.min(...scatterData.map(d => d.age));
-                            const maxX = Math.max(...scatterData.map(d => d.age));
+        const handleLegendClick = (o) => {
+            const { value } = o;
+            setHiddenTypes(prev => {
+                const next = new Set(prev);
+                if (next.has(value)) next.delete(value);
+                else next.add(value);
+                return next;
+            });
+        };
 
-                            const trendData = [
-                                { age: minX, value: slope * minX + intercept },
-                                { age: maxX, value: slope * maxX + intercept }
-                            ];
+        const renderLegendText = (value) => {
+            const isHidden = hiddenTypes.has(value);
+            return <span className="transition-all duration-300 pointer-events-none" style={{ color: isHidden ? '#cbd5e1' : '#475569', cursor: 'pointer', fontWeight: isHidden ? '400' : '600', marginLeft: '4px' }}>{value}</span>;
+        };
 
-                            return (
-                                <Scatter
-                                    name="Linha de Tendência"
-                                    data={trendData}
-                                    line={{ stroke: '#ef4444', strokeWidth: 2, strokeDasharray: '5 5' }}
-                                    shape={() => null}
-                                    legendType="none"
-                                    tooltipType="none"
-                                />
-                            );
-                        })()}
+        const baseData = yearsData.map(item => {
+            const age = item.ano_criacao ? currentYear - item.ano_criacao : 0;
+            let valMestrado = 0, valDoutorado = 0, valTotal = 0;
+            Object.values(item.anos).forEach(y => {
+                valMestrado += (y.mestrado || 0);
+                valDoutorado += (y.doutorado || 0);
+                valTotal += (y.total || 0);
+            });
+            return {
+                name: item.universidade,
+                ppg: item.ppg,
+                label: item.label,
+                age,
+                value: type === 'total' ? valTotal : (type === 'mestrado' ? valMestrado : (type === 'doutorado' ? valDoutorado : 0)),
+                mestrado: valMestrado,
+                doutorado: valDoutorado,
+            };
+        }).filter(d => d.age > 0 && ((type === 'ambos' && (d.mestrado > 0 || d.doutorado > 0)) || (type !== 'ambos' && d.value > 0)));
+
+        let title, yLabel, scatterElements;
+
+        const calculateTrendAndSD = (data) => {
+            if (data.length < 2) return null;
+            const n = data.length;
+            const sumX = data.reduce((acc, d) => acc + d.age, 0);
+            const sumY = data.reduce((acc, d) => acc + d.value, 0);
+            const sumXY = data.reduce((acc, d) => acc + (d.age * d.value), 0);
+            const sumX2 = data.reduce((acc, d) => acc + (d.age * d.age), 0);
+
+            const denominator = (n * sumX2 - sumX * sumX);
+            if (denominator === 0) return null;
+
+            const slope = (n * sumXY - sumX * sumY) / denominator;
+            const intercept = (sumY - slope * sumX) / n;
+
+            const mse = data.reduce((acc, d) => {
+                const expectedY = slope * d.age + intercept;
+                return acc + Math.pow(d.value - expectedY, 2);
+            }, 0) / (n - 2 > 0 ? n - 2 : 1); // Sample variance of residuals
+
+            const sd = Math.sqrt(mse);
+
+            const minX = Math.min(...data.map(d => d.age));
+            const maxX = Math.max(...data.map(d => d.age));
+
+            return {
+                trend: [
+                    { age: minX, value: slope * minX + intercept },
+                    { age: maxX, value: slope * maxX + intercept }
+                ],
+                upperSd: [
+                    { age: minX, value: slope * minX + intercept + sd },
+                    { age: maxX, value: slope * maxX + intercept + sd }
+                ],
+                lowerSd: [
+                    { age: minX, value: Math.max(0, slope * minX + intercept - sd) }, // Prevent negative bounds if possible
+                    { age: maxX, value: Math.max(0, slope * maxX + intercept - sd) }
+                ]
+            };
+        };
+
+        if (type === 'ambos') {
+            title = 'Produção de Teses e Dissertações';
+            yLabel = 'Trabalhos';
+            const dataMestrado = baseData.map(d => ({ ...d, value: d.mestrado })).filter(d => d.value > 0);
+            const dataDoutorado = baseData.map(d => ({ ...d, value: d.doutorado })).filter(d => d.value > 0);
+
+            const statsMestrado = calculateTrendAndSD(dataMestrado);
+            const statsDoutorado = calculateTrendAndSD(dataDoutorado);
+
+            scatterElements = (
+                <>
+                    <Tooltip
+                        cursor={{ strokeDasharray: '3 3' }}
+                        content={({ active, payload }) => {
+                            if (active && payload && payload.length) {
+                                if (payload[0].name.includes('Tendência') || payload[0].name.includes('Desvio')) return null;
+                                const data = payload[0].payload;
+                                const isMestrado = payload[0].name === 'Dissertações';
+                                return (
+                                    <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl max-w-xs transition-all animate-in fade-in zoom-in duration-200">
+                                        <p className="font-bold text-blue-900 border-b border-gray-100 pb-2 mb-2 line-clamp-2">{data.name}</p>
+                                        <div className="space-y-1.5">
+                                            <p className="text-[12px] text-gray-500 font-medium">PPG: <span className="text-gray-900">{data.label}</span></p>
+                                            <div className="flex justify-between gap-4 pt-1">
+                                                <div>
+                                                    <p className="text-[10px] text-gray-400 uppercase font-bold">Idade</p>
+                                                    <p className="text-sm font-bold text-gray-700">{data.age} anos</p>
+                                                </div>
+                                                <div>
+                                                    <p className="text-[10px] text-gray-400 uppercase font-bold text-right">{isMestrado ? 'Dissertações' : 'Dissertações'}</p>
+                                                    <p className="text-sm font-bold text-blue-600 text-right">{data.value}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            }
+                            return null;
+                        }}
+                    />
+                    <Legend
+                        verticalAlign="bottom"
+                        wrapperStyle={{ fontSize: '11px', paddingTop: '25px' }}
+                        onClick={handleLegendClick}
+                        formatter={renderLegendText}
+                        payload={[
+                            { value: 'Dissertações', type: 'circle', id: 'Dissertações', color: hiddenTypes.has('Dissertações') ? '#cbd5e1' : '#3b82f6' },
+                            { value: 'Teses', type: 'circle', id: 'Teses', color: hiddenTypes.has('Teses') ? '#cbd5e1' : '#ef4444' }
+                        ]}
+                    />
+                    <Scatter name="Dissertações" data={dataMestrado} fill="#3b82f6" hide={hiddenTypes.has('Dissertações')} />
+                    {statsMestrado && <Scatter name="Tendência Dissertações" data={statsMestrado.trend} line={{ stroke: '#3b82f6', strokeWidth: 1.5, strokeDasharray: '5 5' }} shape={() => null} legendType="none" tooltipType="none" hide={hiddenTypes.has('Dissertações')} />}
+
+                    <Scatter name="Teses" data={dataDoutorado} fill="#ef4444" hide={hiddenTypes.has('Teses')} />
+                    {statsDoutorado && <Scatter name="Tendência Teses" data={statsDoutorado.trend} line={{ stroke: '#ef4444', strokeWidth: 1.5, strokeDasharray: '5 5' }} shape={() => null} legendType="none" tooltipType="none" hide={hiddenTypes.has('Teses')} />}
+                </>
+            );
+        } else {
+            const mapType = { total: 'Produção Total', mestrado: 'Produção de Dissertações', doutorado: 'Produção de Teses' };
+            const labelMap = { total: 'Trabalhos', mestrado: 'Dissertações', doutorado: 'Teses' };
+            title = mapType[type];
+            yLabel = labelMap[type];
+
+            const scatterData = baseData.map(d => ({ ...d, value: d[type] })).filter(d => d.value > 0);
+            const stats = calculateTrendAndSD(scatterData);
+
+            scatterElements = (
+                <>
+                    <Tooltip
+                        cursor={{ strokeDasharray: '3 3' }}
+                        content={({ active, payload }) => {
+                            if (active && payload && payload.length) {
+                                if (payload[0].name.includes('Tendência') || payload[0].name.includes('Desvio')) return null;
+                                const data = payload[0].payload;
+                                return (
+                                    <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl max-w-xs transition-all animate-in fade-in zoom-in duration-200">
+                                        <p className="font-bold text-blue-900 border-b border-gray-100 pb-2 mb-2 line-clamp-2">{data.name}</p>
+                                        <div className="space-y-1.5">
+                                            <p className="text-[12px] text-gray-500 font-medium">PPG: <span className="text-gray-900">{data.label}</span></p>
+                                            <div className="flex justify-between gap-4 pt-1">
+                                                <div>
+                                                    <p className="text-[10px] text-gray-400 uppercase font-bold">Idade</p>
+                                                    <p className="text-sm font-bold text-gray-700">{data.age} anos</p>
+                                                </div>
+                                                <div>
+                                                    <p className="text-[10px] text-gray-400 uppercase font-bold text-right">{yLabel}</p>
+                                                    <p className="text-sm font-bold text-blue-600 text-right">{data.value}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            }
+                            return null;
+                        }}
+                    />
+                    <Scatter name={title} data={scatterData} fill="#3b82f6">
+                        {scatterData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={colors[index % colors.length]} fillOpacity={0.7} strokeWidth={1} stroke={colors[index % colors.length]} />
+                        ))}
+                    </Scatter>
+                    {stats && <Scatter name="Linha de Tendência" data={stats.trend} line={{ stroke: '#ef4444', strokeWidth: 2, strokeDasharray: '5 5' }} shape={() => null} legendType="none" tooltipType="none" />}
+                </>
+            );
+        }
+
+        return (
+            <div id={`chart-scatter-age-${type}`} className="p-10 h-[500px] w-full bg-white flex flex-col items-center">
+                <h4 className="font-bold text-gray-700 mb-8 text-center text-lg">Relação Idade do Programa vs. {title}</h4>
+                <ResponsiveContainer width="100%" height="90%">
+                    <ScatterChart margin={{ top: 50, right: 50, bottom: 80, left: 40 }}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis
+                            type="number"
+                            dataKey="age"
+                            name="Idade"
+                            unit=" anos"
+                            label={{ value: 'Idade do Programa (Anos)', position: 'insideBottom', offset: -15, style: { fontSize: '11px', fontWeight: 'bold' } }}
+                            tick={{ fontSize: 11 }}
+                        />
+                        <YAxis
+                            type="number"
+                            dataKey="value"
+                            name={yLabel}
+                            padding={{ top: 30, bottom: 10 }}
+                            tickCount={10}
+                            label={{ value: `Quantidade de ${yLabel}`, position: 'insideTopLeft', offset: 0, dy: -35, dx: 70, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
+                            tick={{ fontSize: 11 }}
+                        />
+                        <ZAxis type="category" dataKey="name" name="Universidade" />
+                        {scatterElements}
                     </ScatterChart>
                 </ResponsiveContainer>
             </div>
@@ -461,9 +730,9 @@ const DadosPPG = () => {
 
         const ppgKeys = Array.from(new Set(yearsData.map(row => row.label || `${row.universidade}/${row.ppg}`)));
 
-        // Generate full sequence of years starting from 1995 for a better timeline perspective
+        // Generate full sequence of years starting from 1970 for a better timeline perspective
         const maxYear = allYears.length > 0 ? Math.max(...allYears) : new Date().getFullYear();
-        const startYear = 1995;
+        const startYear = 1970;
         const chronologicalYears = [];
         for (let y = startYear; y <= maxYear; y++) {
             chronologicalYears.push(y);
@@ -539,8 +808,8 @@ const DadosPPG = () => {
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis
                                     dataKey="name"
-                                    interval={0}
-                                    tick={{ fontSize: 9 }}
+                                    interval={5}
+                                    tick={{ fontSize: 10 }}
                                     label={{ value: 'ANOS', position: 'insideBottom', offset: -10, style: { fontSize: '11px', fontWeight: 'bold' } }}
                                 />
                                 <YAxis
@@ -563,8 +832,8 @@ const DadosPPG = () => {
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis
                                     dataKey="name"
-                                    interval={0}
-                                    tick={{ fontSize: 9 }}
+                                    interval={5}
+                                    tick={{ fontSize: 10 }}
                                     label={{ value: 'ANOS', position: 'insideBottom', offset: -10, style: { fontSize: '11px', fontWeight: 'bold' } }}
                                 />
                                 <YAxis
@@ -601,8 +870,8 @@ const DadosPPG = () => {
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis
                                     dataKey="name"
-                                    interval={0}
-                                    tick={{ fontSize: 9 }}
+                                    interval={5}
+                                    tick={{ fontSize: 10 }}
                                     label={{ value: 'ANOS', position: 'insideBottom', offset: -10, style: { fontSize: '11px', fontWeight: 'bold' } }}
                                 />
                                 <YAxis
@@ -706,14 +975,16 @@ const DadosPPG = () => {
                                     ['Universidade', 'Programa de Pós-graduação', 'Mestrado (Dissertações)', 'Doutorado (Teses)', 'Total'],
                                     ...typesData.map(row => [row.universidade, row.ppg, row.mestrado, row.doutorado, row.total])
                                 ], 'tipos_trabalhos_ppg');
-                            } else if (viewModeTypes === 'chart' && currentSlideTypes >= 3) {
+                            } else if (viewModeTypes === 'chart' && currentSlideTypes >= 5) {
                                 const currentYear = 2024;
-                                const type = currentSlideTypes === 3 ? 'total' : (currentSlideTypes === 4 ? 'mestrado' : 'doutorado');
-                                const label = currentSlideTypes === 3 ? 'Total de Trabalhos' : (currentSlideTypes === 4 ? 'Dissertações' : 'Teses');
+                                const typeMap = { 5: 'mestrado', 6: 'doutorado', 7: 'ambos' };
+                                const labelMap = { 5: 'Dissertações', 6: 'Teses', 7: 'Teses e Dissertações' };
+                                const type = typeMap[currentSlideTypes];
+                                const label = labelMap[currentSlideTypes];
                                 const csvData = [['Universidade', 'PPG', 'Ano Criação', 'Idade (Anos)', label]];
                                 yearsData.forEach(item => {
                                     let val = 0;
-                                    if (type === 'total') {
+                                    if (type === 'ambos' || type === 'total') {
                                         Object.values(item.anos).forEach(y => val += (y.total || 0));
                                     } else {
                                         Object.values(item.anos).forEach(y => val += (y[type] || 0));
@@ -728,13 +999,24 @@ const DadosPPG = () => {
                                 });
                                 exportToCSV(csvData, `idade_vs_producao_${type}`);
                             } else {
-                                const type = currentSlideTypes === 1 ? 'mestrado' : 'doutorado';
-                                const uniStats = getUniversityStats();
-                                const csvData = [['Universidade', type === 'mestrado' ? 'Dissertações' : 'Teses']];
-                                Object.entries(uniStats).forEach(([uni, stats]) => {
-                                    csvData.push([uni, stats[type]]);
-                                });
-                                exportToCSV(csvData, `distribuicao_universidades_${type}`);
+                                const isMestrado = currentSlideTypes === 1 || currentSlideTypes === 3;
+                                const type = isMestrado ? 'mestrado' : 'doutorado';
+                                const isPpg = currentSlideTypes === 3 || currentSlideTypes === 4;
+
+                                if (isPpg) {
+                                    const csvData = [['Universidade', 'PPG', isMestrado ? 'Dissertações' : 'Teses']];
+                                    typesData.forEach(item => {
+                                        csvData.push([item.universidade, item.ppg, item[type]]);
+                                    });
+                                    exportToCSV(csvData, `distribuicao_ppgs_${type}`);
+                                } else {
+                                    const uniStats = getUniversityStats();
+                                    const csvData = [['Universidade', isMestrado ? 'Dissertações' : 'Teses']];
+                                    Object.entries(uniStats).forEach(([uni, stats]) => {
+                                        csvData.push([uni, stats[type]]);
+                                    });
+                                    exportToCSV(csvData, `distribuicao_universidades_${type}`);
+                                }
                             }
                         }}
                         onImage={() => {
@@ -743,9 +1025,11 @@ const DadosPPG = () => {
                                 if (currentSlideTypes === 0) elementId = 'chart-types';
                                 else if (currentSlideTypes === 1) elementId = 'histogram-university-mestrado';
                                 else if (currentSlideTypes === 2) elementId = 'histogram-university-doutorado';
-                                else if (currentSlideTypes === 3) elementId = 'chart-scatter-age-total';
-                                else if (currentSlideTypes === 4) elementId = 'chart-scatter-age-mestrado';
-                                else if (currentSlideTypes === 5) elementId = 'chart-scatter-age-doutorado';
+                                else if (currentSlideTypes === 3) elementId = 'histogram-ppg-mestrado';
+                                else if (currentSlideTypes === 4) elementId = 'histogram-ppg-doutorado';
+                                else if (currentSlideTypes === 5) elementId = 'chart-scatter-age-mestrado';
+                                else if (currentSlideTypes === 6) elementId = 'chart-scatter-age-doutorado';
+                                else if (currentSlideTypes === 7) elementId = 'chart-scatter-age-ambos';
                             }
                             exportToImage(elementId, `tipos_trabalhos_${viewModeTypes}_slide_${currentSlideTypes}`);
                         }}
@@ -780,7 +1064,7 @@ const DadosPPG = () => {
                 {viewModeTypes === 'chart' && (
                     <div className="relative group">
                         <button
-                            onClick={() => setCurrentSlideTypes(prev => (prev - 1 + 6) % 6)}
+                            onClick={() => setCurrentSlideTypes(prev => (prev - 1 + 8) % 8)}
                             className="absolute left-2 top-1/2 -translate-y-1/2 z-10 p-2 bg-white/80 hover:bg-white rounded-full shadow-md text-gray-700 transition-all opacity-0 group-hover:opacity-100"
                             title="Anterior"
                             data-html2canvas-ignore
@@ -792,13 +1076,15 @@ const DadosPPG = () => {
                             {currentSlideTypes === 0 && <TypesChart />}
                             {currentSlideTypes === 1 && <UniversityHistogram type="mestrado" />}
                             {currentSlideTypes === 2 && <UniversityHistogram type="doutorado" />}
-                            {currentSlideTypes === 3 && <UniversityAgeScatterPlot type="total" />}
-                            {currentSlideTypes === 4 && <UniversityAgeScatterPlot type="mestrado" />}
-                            {currentSlideTypes === 5 && <UniversityAgeScatterPlot type="doutorado" />}
+                            {currentSlideTypes === 3 && <PpgHistogram type="mestrado" />}
+                            {currentSlideTypes === 4 && <PpgHistogram type="doutorado" />}
+                            {currentSlideTypes === 5 && <UniversityAgeScatterPlot type="mestrado" />}
+                            {currentSlideTypes === 6 && <UniversityAgeScatterPlot type="doutorado" />}
+                            {currentSlideTypes === 7 && <UniversityAgeScatterPlot type="ambos" />}
                         </div>
 
                         <button
-                            onClick={() => setCurrentSlideTypes(prev => (prev + 1) % 6)}
+                            onClick={() => setCurrentSlideTypes(prev => (prev + 1) % 8)}
                             className="absolute right-2 top-1/2 -translate-y-1/2 z-10 p-2 bg-white/80 hover:bg-white rounded-full shadow-md text-gray-700 transition-all opacity-0 group-hover:opacity-100"
                             title="Próximo"
                             data-html2canvas-ignore
@@ -807,8 +1093,8 @@ const DadosPPG = () => {
                         </button>
 
                         {/* Slide Indicators */}
-                        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2" data-html2canvas-ignore>
-                            {[0, 1, 2, 3, 4, 5].map((idx) => (
+                        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2 w-max" data-html2canvas-ignore>
+                            {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
                                 <button
                                     key={idx}
                                     onClick={() => setCurrentSlideTypes(idx)}
