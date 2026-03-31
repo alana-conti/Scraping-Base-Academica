@@ -1,10 +1,199 @@
 import React, { useState, useEffect } from 'react';
 import Card from './Card';
 import Spinner from './Spinner';
-import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade } from '../services/api';
+import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade, getKeywordEvolution } from '../services/api';
 import html2canvas from 'html2canvas';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList } from 'recharts';
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList } from 'recharts';
 import { Table as TableIcon, BarChart3 as ChartIcon } from 'lucide-react';
+
+const KeywordEvolutionSection = () => {
+    const [kws, setKws] = useState([]);
+    const [evoData, setEvoData] = useState([]);
+    const [loadingEvo, setLoadingEvo] = useState(true);
+    const [viewMode, setViewMode] = useState('comparison');
+    const [targetKw, setTargetKw] = useState('');
+    const [inputValue, setInputValue] = useState('');
+    const [availableKeywords, setAvailableKeywords] = useState([]);
+
+    useEffect(() => {
+        const initLoad = async () => {
+            try {
+                setLoadingEvo(true);
+                const stats = await getKeywordsStats(500);
+                const allKws = stats.keywords.map(k => k.palavra);
+                setAvailableKeywords([...allKws].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+                
+                const top5 = allKws.slice(0, 5);
+                setKws(top5);
+                if (top5.length > 0) setTargetKw(top5[0]);
+                const data = await getKeywordEvolution(top5);
+                setEvoData(data);
+            } catch (e) {
+                console.error("Failed to load keyword evolution", e);
+            } finally {
+                setLoadingEvo(false);
+            }
+        };
+        initLoad();
+    }, []);
+
+    const handleAddKw = async (e) => {
+        if (e.key === 'Enter' && inputValue.trim()) {
+            const newKw = inputValue.trim().toLowerCase();
+            if (!kws.includes(newKw)) {
+                const newKws = [...kws, newKw];
+                setKws(newKws);
+                setInputValue('');
+                setLoadingEvo(true);
+                try {
+                    const data = await getKeywordEvolution(newKws);
+                    setEvoData(data);
+                    if (!targetKw || targetKw === '') setTargetKw(newKw);
+                } catch (err) { }
+                finally { setLoadingEvo(false); }
+            }
+        }
+    };
+
+    const handleRemoveKw = async (kwToRemove) => {
+        const newKws = kws.filter(k => k !== kwToRemove);
+        setKws(newKws);
+        if (targetKw === kwToRemove) setTargetKw(newKws[0] || '');
+        if (newKws.length === 0) {
+            setEvoData([]);
+            return;
+        }
+        setLoadingEvo(true);
+        try {
+            const data = await getKeywordEvolution(newKws);
+            setEvoData(data);
+        } catch (err) { }
+        finally { setLoadingEvo(false); }
+    };
+
+    const colors = ['#3b82f6', '#ec4899', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4', '#84cc16', '#6366f1', '#f97316', '#14b8a6'];
+    
+    const comparisonChartData = evoData.map(item => {
+        const obj = { year: item.year };
+        kws.forEach(k => {
+            obj[k] = item.keywords[k] ? item.keywords[k].total : 0;
+        });
+        return obj;
+    });
+
+    const gradeChartData = evoData.map(item => {
+        const obj = { year: item.year };
+        if (targetKw && item.keywords[targetKw]) {
+            const grades = item.keywords[targetKw].grades;
+            obj['Nota 3'] = grades['3'] || 0;
+            obj['Nota 4'] = grades['4'] || 0;
+            obj['Nota 5'] = grades['5'] || 0;
+            obj['Nota 6'] = grades['6'] || 0;
+            obj['Nota 7'] = grades['7'] || 0;
+        } else {
+            obj['Nota 3'] = 0; obj['Nota 4'] = 0; obj['Nota 5'] = 0; obj['Nota 6'] = 0; obj['Nota 7'] = 0;
+        }
+        return obj;
+    });
+
+    return (
+        <div className="bg-white rounded-lg shadow mb-8">
+            <div className="p-6 border-b border-gray-200">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                    <h3 className="text-lg font-bold text-gray-900">Evolução Temporal de Palavras-Chave</h3>
+                    <div className="flex bg-gray-100 rounded-lg p-1 border border-gray-200">
+                        <button onClick={() => setViewMode('comparison')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${viewMode === 'comparison' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}>Comparação Geral</button>
+                        <button onClick={() => setViewMode('grade')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${viewMode === 'grade' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}>Por Nota CAPES</button>
+                    </div>
+                </div>
+                
+                <div className="flex flex-col gap-4 mb-4">
+                    <div className="flex flex-col">
+                        <label className="text-sm font-medium text-gray-700 mb-1">Palavras-chave selecionadas</label>
+                        <div className="flex flex-wrap gap-2 items-center p-2 border border-gray-300 rounded-md bg-gray-50 min-h-[42px]">
+                            {kws.map((kw, i) => (
+                                <span key={kw} className="flex items-center gap-1 bg-white border border-gray-200 shadow-sm px-2 py-1 rounded-md text-sm text-gray-700">
+                                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: colors[i % colors.length] }}></div>
+                                    {kw}
+                                    <button onClick={() => handleRemoveKw(kw)} className="text-gray-400 hover:text-red-500 ml-1">&times;</button>
+                                </span>
+                            ))}
+                            <input 
+                                type="text" 
+                                list="keywords-suggestions"
+                                value={inputValue} 
+                                onChange={(e) => setInputValue(e.target.value)} 
+                                onKeyDown={handleAddKw}
+                                placeholder="Adicionar + Enter" 
+                                className="flex-1 bg-transparent border-none focus:ring-0 text-sm min-w-[150px] p-1 outline-none"
+                            />
+                            <datalist id="keywords-suggestions">
+                                {availableKeywords.map(kw => <option key={kw} value={kw} />)}
+                            </datalist>
+                        </div>
+                    </div>
+
+                    {viewMode === 'grade' && (
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                            <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Detalhar palavra:</label>
+                            <select 
+                                value={targetKw} 
+                                onChange={(e) => setTargetKw(e.target.value)}
+                                className="block w-full sm:w-64 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                            >
+                                {kws.map(kw => <option key={kw} value={kw}>{kw}</option>)}
+                            </select>
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            <div className="p-6">
+                {loadingEvo ? (
+                    <div className="flex justify-center items-center h-[400px]">
+                        <Spinner />
+                    </div>
+                ) : kws.length === 0 ? (
+                    <div className="flex justify-center items-center h-[400px] text-gray-400 italic">
+                        Adicione palavras-chave para ver a evolução.
+                    </div>
+                ) : viewMode === 'comparison' ? (
+                    <div style={{ height: '400px' }} className="w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <LineChart data={comparisonChartData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                <XAxis dataKey="year" tick={{fontSize: 12, fill: '#666'}} tickMargin={10} />
+                                <YAxis tick={{fontSize: 12, fill: '#666'}} />
+                                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
+                                <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                                {kws.map((kw, i) => (
+                                    <Line key={kw} type="monotone" dataKey={kw} stroke={colors[i % colors.length]} strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                                ))}
+                            </LineChart>
+                        </ResponsiveContainer>
+                    </div>
+                ) : (
+                    <div style={{ height: '400px' }} className="w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <LineChart data={gradeChartData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                <XAxis dataKey="year" tick={{fontSize: 12, fill: '#666'}} tickMargin={10} />
+                                <YAxis tick={{fontSize: 12, fill: '#666'}} />
+                                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
+                                <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                                <Line type="monotone" dataKey="Nota 3" stroke="#ef4444" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 4" stroke="#f97316" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 5" stroke="#eab308" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 6" stroke="#22c55e" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 7" stroke="#3b82f6" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                            </LineChart>
+                        </ResponsiveContainer>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
 
 const PalavrasChave = () => {
     const [loading, setLoading] = useState(true);
@@ -446,6 +635,7 @@ const PalavrasChave = () => {
 
     return (
         <div className="space-y-6">
+            <KeywordEvolutionSection />
             <div className="bg-white rounded-lg shadow mb-8">
                 <div className="p-6 border-b border-gray-200 flex justify-between items-center sm:flex-row flex-col gap-4">
                     <div className="flex items-center gap-4">

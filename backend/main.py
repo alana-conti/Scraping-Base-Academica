@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException
+from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException, Query
 from typing import List, Optional
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +20,7 @@ from .scrapers.uems import UemsScraper
 from .scrapers.faccat import FaccatScraper
 from .scrapers.uff import UffScraper
 from .scrapers.ufrgs import UfrgsScraper
+from .scrapers.unijui import UnijuiScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -54,6 +55,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"faccat": FaccatScraper,
     #"uff": UffScraper,
     "ufrgs": UfrgsScraper,
+    "unijui": UnijuiScraper,
 }
 
 # Initialize DB
@@ -301,6 +303,11 @@ def analytics_keywords_by_year(db: Session = Depends(get_db)):
 @app.get("/analytics/keywords-by-grade")
 def analytics_keywords_by_grade(db: Session = Depends(get_db)):
     return crud.get_analytics_keywords_by_grade(db)
+
+@app.get("/analytics/keywords-evolution")
+def analytics_keywords_evolution(keywords: List[str] = Query(default=[]), db: Session = Depends(get_db)):
+    return crud.get_analytics_keyword_evolution(db, keywords)
+    
 @app.get("/analytics/sample")
 def analytics_sample(db: Session = Depends(get_db)):
     return crud.get_analytics_sample(db)

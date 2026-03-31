@@ -32,6 +32,12 @@ def apply_manual_fixes():
                     if pub.referencia:
                         pub.referencia = re.sub(r'\d{4}(?=\.?\s*$)', str(data["ano"]), pub.referencia)
         
+        # Deletando a publicação 2723 solicitada
+        pub_2723 = db.query(models.Publication).filter(models.Publication.id == 2723).first()
+        if pub_2723:
+            db.delete(pub_2723)
+            print("Publicação 2723 deletada com sucesso.")
+
         db.commit()
         print("Correção manual aplicada com sucesso para os IDs selecionados.")
             

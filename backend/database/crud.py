@@ -796,3 +796,62 @@ def get_analysis_tracking_stats(db: Session):
         "abstracts_analysis": abstracts_count,
         "citations_analysis": pdf_count
     }
+
+def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
+    import re
+    
+    # Normalize requested keywords
+    req_keywords = {k.strip().lower() for k in keywords if k.strip()}
+    if not req_keywords:
+        return []
+
+    # Fetch publications with year, grade, and keywords
+    results = db.query(
+        models.Publication.ano,
+        models.PPG.nota_capes,
+        models.Publication.palavras_chave
+    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+     .filter(models.Publication.ano.isnot(None), models.Publication.palavras_chave.isnot(None)).all()
+     
+    evolution_data = {}
+    
+    for ano, nota, kw_str in results:
+        if not ano:
+            continue
+            
+        try:
+            ano_int = int(ano)
+        except ValueError:
+            continue
+            
+        if ano_int not in evolution_data:
+            evolution_data[ano_int] = {
+                kw: {"total": 0, "grades": {str(g): 0 for g in range(3, 8)}} for kw in req_keywords
+            }
+            
+        nota_str = str(nota).strip() if nota else "N/A"
+        
+        # Split keywords
+        if kw_str and kw_str not in ['N/A', 'n/a', '']:
+            pub_kws = {k.strip().lower() for k in re.split(r'[,;\n]\s*', kw_str) if k.strip()}
+            for cleaned in pub_kws:
+                if cleaned in req_keywords:
+                    # Found a match!
+                    evolution_data[ano_int][cleaned]["total"] += 1
+                    
+                    if nota_str in ['3', '4', '5', '6', '7']:
+                        evolution_data[ano_int][cleaned]["grades"][nota_str] += 1
+
+    # Format result for the API
+    result = []
+    for ano in sorted(evolution_data.keys()):
+        # Only include years where at least one keyword appeared
+        total_in_year = sum(kw_data["total"] for kw_data in evolution_data[ano].values())
+        if total_in_year > 0:
+            result.append({
+                "year": ano,
+                "keywords": evolution_data[ano]
+            })
+        
+    return result
+

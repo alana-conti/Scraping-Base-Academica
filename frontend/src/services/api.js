@@ -96,3 +96,11 @@ export const getAnalysisTrackingStats = async () => {
     const response = await api.get('/analytics/tracking');
     return response.data;
 };
+
+export const getKeywordEvolution = async (keywords = []) => {
+    const params = new URLSearchParams();
+    keywords.forEach(kw => params.append('keywords', kw));
+    const response = await api.get(`/analytics/keywords-evolution?${params.toString()}`);
+    return response.data;
+};
+
