@@ -21,6 +21,7 @@ from .scrapers.faccat import FaccatScraper
 from .scrapers.uff import UffScraper
 from .scrapers.ufrgs import UfrgsScraper
 from .scrapers.unijui import UnijuiScraper
+from .scrapers.unialfa import UnialfaScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -54,8 +55,9 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"uems": UemsScraper,
     #"faccat": FaccatScraper,
     #"uff": UffScraper,
-    "ufrgs": UfrgsScraper,
-    "unijui": UnijuiScraper,
+    #"ufrgs": UfrgsScraper,
+    #"unijui": UnijuiScraper,
+    "unialfa": UnialfaScraper,
 }
 
 # Initialize DB
