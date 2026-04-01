@@ -9,7 +9,26 @@ def apply_manual_fixes():
     try:
         general_fixes = {
             2983: {"tipo": "Tese"},
-            2785: {"link_pdf": "https://bibliodigital.unijui.edu.br:8443/server/api/core/bitstreams/bc5b8275-cf43-4976-90da-93384fd78c2e/content"}
+            2785: {"link_pdf": "https://bibliodigital.unijui.edu.br:8443/server/api/core/bitstreams/bc5b8275-cf43-4976-90da-93384fd78c2e/content"},
+            2766: {"tipo": "Dissertação", "link_pdf": "https://bibliodigital.unijui.edu.br:8443/server/api/core/bitstreams/4ba7e50c-ee7b-41ec-ad37-cbb312464294/content"},
+            2772: {"tipo": "Dissertação"},
+            2813: {"tipo": "Dissertação"},
+            2820: {"tipo": "Dissertação"},
+            2829: {"tipo": "Dissertação"},
+            2833: {"tipo": "Dissertação"},
+            2841: {"tipo": "Dissertação"},
+            2846: {"tipo": "Dissertação"},
+            2874: {"tipo": "Dissertação"},
+            2877: {"tipo": "Dissertação"},
+            2887: {"tipo": "Dissertação"},
+            2909: {"tipo": "Dissertação"},
+            2928: {"tipo": "Dissertação"},
+            2929: {"tipo": "Dissertação"},
+            2932: {"tipo": "Dissertação"},
+            3021: {"tipo": "Dissertação"},
+            3035: {"tipo": "Dissertação"},
+            3037: {"tipo": "Dissertação"},
+            3038: {"tipo": "Dissertação"},
 
             #2761: {"palavras_chave": "Políticas públicas; Incentivo para indústrias; Leis municipais; Incentivos municipais; Desenvolvimento Regional"},
             #2762: {"palavras_chave": "Formação continuada; Professores de enfermagem; Tema gerador; Ensino contextualizado; Educação crítica"},
