@@ -237,10 +237,19 @@ class UnijuiScraper(BaseScraper):
         all_links = self._get_item_links()
         existing_urls = existing_urls or set()
         
+        ignored_urls = {
+            "https://bibliodigital.unijui.edu.br/items/7b99dc7c-825d-471f-94ac-ddd9cb1733e2",
+            "https://bibliodigital.unijui.edu.br/items/a3ae36cd-8eac-4e9a-9e74-b047e1faf194",
+            "https://bibliodigital.unijui.edu.br/items/1132bcf0-16d2-4585-8350-1a6bd69e79bf"
+        }
+
         print(f"Total links encontrados: {len(all_links)}. Verificando novos títulos...")
         results = []
         
         for link in tqdm(all_links, desc="Processando"):
+            if link in ignored_urls:
+                continue
+                
             dados = self._extract_details(link)
             if dados and dados.get("titulo"):
                 title_norm = dados["titulo"].strip().lower()
