@@ -51,25 +51,34 @@ class UnijuiScraper(BaseScraper):
 
     def _get_item_links(self) -> List[str]:
         all_links = []
-        page = 1
+        page = 0
+        
+        # A busca SSR HTML padrão retorna vazio no requests para o DSpace 7, usamos a REST API nativa para paginação.
+        api_search_base = "https://bibliodigital.unijui.edu.br:8443/server/api/discover/search/objects?scope=5594e6f7-e8c2-4406-88f2-1e5c734b0298&size=20"
         
         while True:
-            url = f"{self.base_search_url}?spc.page={page}"
+            url = f"{api_search_base}&page={page}"
             try:
                 resp = requests.get(url, timeout=30, verify=False)
                 resp.raise_for_status()
-                soup = BeautifulSoup(resp.text, "html.parser")
+                data = resp.json()
                 
-                # A classe costuma ser item-list-title
-                anchors = soup.find_all('a', href=lambda h: h and '/items/' in h and not '/files/' in h)
+                # O DSpace 7 retorna os links em _embedded.searchResult._embedded.objects
+                search_result = data.get("_embedded", {}).get("searchResult", {})
+                objects = search_result.get("_embedded", {}).get("objects", [])
                 
+                if not objects:
+                    break
+                    
                 new_links = []
-                for a in anchors:
-                    href = a.get('href').strip()
-                    if not href.startswith("http"):
-                        href = f"{self.base_domain}{href}"
-                    if href not in all_links:
-                        new_links.append(href)
+                for obj in objects:
+                    # Formando a URL do front-end com base no UUID
+                    item_data = obj.get("_embedded", {}).get("indexableObject", {})
+                    uuid = item_data.get("uuid")
+                    if uuid:
+                        href = f"{self.base_domain}/items/{uuid}"
+                        if href not in all_links:
+                            new_links.append(href)
                 
                 if not new_links:
                     break
@@ -79,7 +88,7 @@ class UnijuiScraper(BaseScraper):
                 page += 1
                 
             except Exception as e:
-                print(f"Erro ao buscar na página {page}: {e}")
+                print(f"Erro ao buscar na página {page} da API: {e}")
                 break
                 
         return list(set(all_links))
@@ -129,7 +138,12 @@ class UnijuiScraper(BaseScraper):
 
         pdf_tag = soup.find("meta", attrs={"name": "citation_pdf_url"})
         if pdf_tag:
-            dados["link_pdf"] = pdf_tag.get("content")
+            raw_pdf = pdf_tag.get("content", "")
+            # Substituir porta interna de preview (:4000) e sufixo (/download) pela URI de Stream direta
+            if ":4000/bitstreams/" in raw_pdf and "/download" in raw_pdf:
+                raw_pdf = raw_pdf.replace(":4000/bitstreams/", ":8443/server/api/core/bitstreams/")
+                raw_pdf = raw_pdf.replace("/download", "/content")
+            dados["link_pdf"] = raw_pdf
 
         abstract_tag = soup.find("meta", attrs={"name": "DCTERMS.abstract"}) or soup.find("meta", attrs={"name": "DC.description.abstract"})
         if abstract_tag:
@@ -218,10 +232,10 @@ class UnijuiScraper(BaseScraper):
 
         return dados
 
-    def run(self, existing_titles=None) -> List[Dict[str, Any]]:
+    def run(self, existing_urls=None) -> List[Dict[str, Any]]:
         print(f"\n{'='*60}\n  UNIJUÍ Scraper — Iniciando\n{'='*60}\n")
         all_links = self._get_item_links()
-        existing_titles = existing_titles or set()
+        existing_urls = existing_urls or set()
         
         print(f"Total links encontrados: {len(all_links)}. Verificando novos títulos...")
         results = []
@@ -230,9 +244,10 @@ class UnijuiScraper(BaseScraper):
             dados = self._extract_details(link)
             if dados and dados.get("titulo"):
                 title_norm = dados["titulo"].strip().lower()
-                if title_norm in existing_titles: 
+                if title_norm in existing_urls: 
                     continue
                 results.append(dados)
+
                 
         print(f"\nScraping concluído. {len(results)} novas publicações extraídas para UNIJUÍ.")
         return results
