@@ -237,11 +237,23 @@ class UnialfaScraper(BaseScraper):
         print(f"\n{'='*60}\n  UNIALFA Scraper — Iniciando\n{'='*60}\n")
         all_links = self._get_item_links()
         existing_urls = existing_urls or set()
+        
+        ignored_urls = {
+            "https://repositorio.unialfa.com.br/items/4a74acec-f30c-4071-a2f4-30b99b0054ea",
+            "https://repositorio.unialfa.com.br/items/2757a2ef-cc88-4f53-ad6c-d2b6919c5cbf",
+            "https://repositorio.unialfa.com.br/items/4dce4e34-f513-43e5-9ff7-f74bd279cf55",
+            "https://repositorio.unialfa.com.br/items/4fedaa15-33e6-4c27-b8e0-e1654bf048ed",
+            "https://repositorio.unialfa.com.br/items/f5f0719b-15d0-4c88-a452-c6fee5a0a2d9",
+            "https://repositorio.unialfa.com.br/items/3e55188c-8c2a-4b07-a884-3c965b35428d"
+        }
 
         print(f"Total links encontrados: {len(all_links)}. Verificando novos títulos...")
         results = []
         
         for link in tqdm(all_links, desc="Processando"):
+            if link in ignored_urls:
+                continue
+                
             dados = self._extract_details(link)
             if dados and dados.get("titulo"):
                 title_norm = dados["titulo"].strip().lower()
