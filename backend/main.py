@@ -23,6 +23,7 @@ from .scrapers.ufrgs import UfrgsScraper
 from .scrapers.unijui import UnijuiScraper
 from .scrapers.unialfa import UnialfaScraper
 from .scrapers.univap import UnivapScraper
+from .scrapers.pucgoias import PucGoiasScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -59,7 +60,8 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"ufrgs": UfrgsScraper,
     #"unijui": UnijuiScraper,
     #"unialfa": UnialfaScraper,
-    "univap": UnivapScraper,
+    # "univap": UnivapScraper,
+    "pucgoias": PucGoiasScraper,
 }
 
 # Initialize DB
@@ -116,7 +118,11 @@ class ScrapeRequest(BaseModel):
 @app.get("/scrapers")
 def get_scrapers():
     # Retorna a lista de scrapers disponíveis (chaves do dicionário)
-    return [{"id": key, "name": key.upper()} for key in SCRAPERS.keys()]
+    result = []
+    for key in SCRAPERS.keys():
+        name = "PUC GOIÁS" if key == "pucgoias" else key.upper()
+        result.append({"id": key, "name": name})
+    return result
 
 @app.post("/scrape")
 def trigger_scrape_multiple(request: ScrapeRequest = None):

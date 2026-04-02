@@ -8,7 +8,270 @@ def apply_manual_fixes():
     import re
     try:
         general_fixes = {
-            3327: {"palavras_chave": "População em situação de rua; Território; Planejamento urbano; Cartografia social"},
+
+            3330: {"palavras_chave": "Regularização fundiária; Plano diretor; Legitimação"},
+            3331: {"palavras_chave": "Reciclagem; Adaptação; Mitigação; Mudanças climáticas; Financiamento climático"},
+            3332: {"palavras_chave": "Planejamento territorial urbano; Gestão de riscos hidrológicos urbanos; Infraestrutura de drenagem; Planejamento urbano resiliente e sustentável"},
+            3333: {"palavras_chave": "Direito a moradia; Programa Minha Casa Minha Vida; Habitação de interesse social; Residencial Jardim do Cerrado 7"},
+            3334: {"palavras_chave": "Economia criativa; Audiovisual; Plataformas de streaming; Inovação"},
+            3335: {"palavras_chave": "Política urbana; Direito à moradia; Desenvolvimento territorial; Planejamento urbano; Legislação nacional e municipal"},
+            3336: {"palavras_chave": "Saneamento; Entorno do DF; Região metropolitana"},
+            3337: {"palavras_chave": "Política urbana; Desenvolvimento urbano; Arrecadação de bem imóvel abandonado; Função social da propriedade; Legislação"},
+            3338: {"palavras_chave": "Acessibilidade urbana; Espaço urbano; Infraestrutura urbana"},
+            3339: {"palavras_chave": "Cidades inteligentes; Cidades digitais; Gestão urbana inovadora; Goiânia; Desafios de implementação"},
+            3340: {"palavras_chave": "Setor Sul; Planejamento urbano; Bairro-jardim; Políticas urbanas"},
+            3341: {"palavras_chave": "Habitação de interesse social; Instrumentos da política urbana; Políticas habitacionais"},
+            3342: {"palavras_chave": "Outorga onerosa; Instrumentos urbanísticos; Habitação de interesse social; Planejamento urbano"},
+            3343: {"palavras_chave": "Arranjos produtivos locais (APLs); Políticas de desenvolvimento; Planejamento estatal; Desenvolvimento regional; Desenvolvimento econômico"},
+            3344: {"palavras_chave": "Estudo de impacto de vizinhança; Estudo de impacto de trânsito; Planejamento urbano; Mobilidade; Sustentabilidade"},
+            3345: {"palavras_chave": "Outorga onerosa; Segregação urbana; Desigualdade intraurbana"},
+            3346: {"palavras_chave": "Propriedade; Função social; Município de Goiânia"},
+            3347: {"palavras_chave": "Fiscalização urbana; Sistemas de informação; Gestão da fiscalização; Planejamento e tomada de decisão"},
+            3348: {"palavras_chave": "Direito social à alimentação; Desigualdade de gênero; de cor/raça; Desenvolvimento humano como liberdade; Josué de Castro; Carolina Maria de Jesus"},
+            3349: {"palavras_chave": "Economia informal; Pit Dogs; Políticas públicas; Áreas públicas; Emprego Informal"},
+            3350: {"palavras_chave": "Mobilidade urbana; Transporte de cargas; PlanMobGyn; Goiânia; Logística urbana"},
+            3351: {"palavras_chave": "Arquitetura digital; Arquitetura industrializada; Arquitetura paramétrica; Design auxiliado por computadores; Fabricação digital; Tecnologia da edificação"},
+            3352: {"palavras_chave": "Descarte irregular; Veículos; Legislações; Cidades"},
+            3353: {"palavras_chave": "História urbana; Goiânia; Setor Pedro Ludovico; Regularização fundiária; Desenvolvimento de Goiânia"},
+            3354: {"palavras_chave": "Arranjo produtivo local; Confecções; Dinâmica Produtiva; Dinâmica espacial; Políticas públicas"},
+            3355: {"palavras_chave": "Goiânia; Políticas patrimoniais; Centro histórico; Vitalidade urbana; Áreas centrais"},
+            3356: {"palavras_chave": "Área de testes; Governança; Regulação; Sandbox"},
+            3357: {"palavras_chave": "Planejamento urbano; Plano diretor; Desenvolvimento orientado ao transporte; Hirschman"},
+            3358: {"palavras_chave": "Agricultura goiana; Cana-de-açúcar; Quociente locacional; Efeito substituição; Abastecimento alimentar"},
+            3359: {"palavras_chave": "Desenvolvimento sustentável; Agenda 2030; Políticas públicas; Desigualdades regionais; Indicadores socioeconômicos"},
+            3360: {"palavras_chave": "Núcleo de Prática Jurídica; PUC Goiás; Desenvolvimento Social; Acesso à Justiça"},
+            3361: {"palavras_chave": "Planejamento ambiental; Desenvolvimento sustentável; Licenças ambientais; Estado de Goiás"},
+            3362: {"palavras_chave": "Córrego buritis; Expansão urbana; Corpos d’água urbanos; História urbana de Goiânia"},
+            3363: {"palavras_chave": "Inovação; Liderança e transformação digital; Indústria 4.0"},
+            3364: {"palavras_chave": "Sucroalcooleiro; Sistema produtivo e inovativo; Inovação; Sustentabilidade; Goiás"},
+            3365: {"palavras_chave": "Parcelamento do solo; Políticas urbanas; Loteamentos clandestinos e irregulares"},
+            3366: {"palavras_chave": "Inclusão social; Segurança jurídica; Moradia; Regularização fundiária; Justiça socioespacial"},
+            3367: {"palavras_chave": "Cana-de-açúcar; Desenvolvimento sustentável; Indicadores ambientais"},
+            3368: {"palavras_chave": "Empreendedorismo; Inovação; Setor público; Feminino; Mulheres"},
+            3369: {"palavras_chave": "Obsolescência programada; Logística reversa; Lixo eletroeletrônico; Política nacional de resíduos sólidos; Sociedade do risco"},
+            3370: {"palavras_chave": "Custo de construção; Orçamento; Programa minha casa minha vida"},
+            3371: {"palavras_chave": "Políticas públicas; Desenvolvimento regional; Ensino superior"},
+            3372: {"palavras_chave": "Universidade federal; Pequenas cidades; Desenvolvimento urbano"},
+            3373: {"palavras_chave": "Cana-de-açúcar; Microrregião; Produtividade; Rendimento"},
+            3374: {"palavras_chave": "Empreendedorismo; Desenvolvimento socioeconômico; Lei geral das micro e pequenas empresas; Perfil dos pequenos negócios"},
+            3375: {"palavras_chave": "Avaliação pós ocupação; Cidade Jardim I; Habitações inadequadas; Segregação socioespacial; Saneamento básico"},
+            3376: {"palavras_chave": "Cidade contemporânea; Capital regional; Cidade média; Rondonópolis; Especulação imobiliária"},
+            3377: {"palavras_chave": "Renúncia Fiscal; Benefícios e incentivos em Goiás; Políticas públicas; Desenvolvimento regional; Teoria da tributação ótima; Tax Waiver"},
+            3378: {"palavras_chave": "Cursos; EaD; Escassez de mão de obra; Capacitação"},
+            3379: {"palavras_chave": "Regularização fundiária urbana; Políticas urbanas; Intersetorialidade"},
+            3380: {"palavras_chave": "Desenvolvimento Econômico; Mineração; Niquelândia"},
+            3381: {"palavras_chave": "construção civil; drone; monitoramento de obra"},
+            3382: {"palavras_chave": "Acessibilidade; Patrimônio Histórico; Pessoa com Deficiência; PAC Cidades Históricas"},
+            3383: {"palavras_chave": "Cidade; Coletivo; Mobilidade; Satisfação; Transporte"},
+            3384: {"palavras_chave": "compliance; poder judiciário; administração pública; capitalismo de laços; acumulação permanente de capital"},
+            3385: {"palavras_chave": "descarte de medicamentos; lixo doméstico; política nacional"},
+            3386: {"palavras_chave": "Educação ambiental; Gestão ambiental; Poder Judiciário; Políticas públicas; Sustentabilidade"},
+            3387: {"palavras_chave": "Aeroporto Santa Genoveva; Corrupção; Obras Públicas; Odebrecht"},
+            3388: {"palavras_chave": "Covid-19; Impactos no comércio e na economia; Município de Firminópolis; Go; Relações de trabalho"},
+            3389: {"palavras_chave": "Impactos Econômicos; Ferrovia Norte-Sul; Polos de Crescimento; Desenvolvimento Regional"},
+            3390: {"palavras_chave": "Região Norte de Goiás; Dinâmica Populacional; Indicadores econômicos e sociais; Políticas Públicas; Santa Terezinha de Goiás"},
+            3391: {"palavras_chave": "desenvolvimento territorial; gestão social; controle social; políticas públicas"},
+            3392: {"palavras_chave": "Outorga Onerosa do Direito de Construir"},
+            3393: {"palavras_chave": "Desenvolvimento local; Desterritorialidade; Garimpo; Territorialidade; Território"},
+            3394: {"palavras_chave": "espaço urbano; especulação imobiliária; poder econômico"},
+            3395: {"palavras_chave": "Resíduos de construção e demolição; Plano de gerenciamento de resíduos; Políticas públicas"},
+            3396: {"palavras_chave": "ciclovias; cidades; Goiânia e mobilidade urbana"},
+            3397: {"palavras_chave": "Programa Minha Casa Minha Vida; Segregação; Sistema de Gestão de Qualidade"},
+            3398: {"palavras_chave": "Ciência; Tecnologia; Pesquisa; Desenvolvimento; Inovações; Conhecimento; Investimento"},
+            3399: {"palavras_chave": "Habitabilidade Urbana; Meio Ambiente Urbano; Desempenho das Cidades; Qualidade de Vida em Goiânia"},
+            3400: {"palavras_chave": "Industrialização; Desenvolvimento; Qualidade de Vida; Indicadores Socioeconômicos"},
+            3401: {"palavras_chave": "Caldas Novas; Desenvolvimento Social; Sesc; Turismo social"},
+            3402: {"palavras_chave": "Municípios; Agronegócio; Desenvolvimento social; Fronteira; Modernização"},
+            3403: {"palavras_chave": "Ecologia política; Segregação socioambiental; periferia urbana"},
+            3404: {"palavras_chave": "Desenvolvimento territorial; cidade-jardim; urbanismo"},
+            3405: {"palavras_chave": "Ferrovia Norte-Sul; Desenvolvimento Territorial; Tocantins"},
+            3406: {"palavras_chave": "Jovem “nem-nem”; mercado de trabalho; desigualdades sociais"},
+            3407: {"palavras_chave": "Educação de Jovens e Adultos; Mobilidade urbana; Políticas públicas; Direito à cidade"},
+            3408: {"palavras_chave": "desenvolvimento humano e regional; poder judiciário; políticas públicas sociais; serviços notariais e de registro"},
+            3409: {"palavras_chave": "Cidade de Goiás; Patrimônio Mundial; Segregação Urbana"},
+            3410: {"palavras_chave": "Plano Plurianual; Desenvolvimento Regional; Estado de Goiás; Região Norte Goiano"},
+            3411: {"palavras_chave": "Goiás; Consórcios intermunicipais; Gestão Ambiental; Políticas Públicas; Gestão de Resíduos Sólidos Urbanos"},
+            3412: {"palavras_chave": "Goiânia; Jardim Goiás; Centralidade; Espaço Urbano; Especulação Imobiliária"},
+            3413: {"palavras_chave": "Impactos Ambientais; Percepção da Sociedade; Uso e Ocupação do Solo; Zoológicos"},
+            3414: {"palavras_chave": "Tribunal de Justiça do Estado de Goiás (TJGO); Indicadores de Produtividade e Eficiência; Políticas Públicas Judiciárias"},
+            3415: {"palavras_chave": "Desenvolvimento Regional; Educação Superior; Educação Profissional e Tecnológica; Estado de Goiás; Microrregião do Sudoeste de Goiás"},
+            3416: {"palavras_chave": "Cidade; Bairro; Goiânia/Campinas; Paisagem; Construção e transformação"},
+            3417: {"palavras_chave": "desenvolvimento; economia da cultura; pequenos municípios; políticas públicas culturais"},
+            3418: {"palavras_chave": "Pavimentação; pneus inservíveis; asfalto de borracha; viabilidade"},
+            3419: {"palavras_chave": "Planejamento urbano; Modelagem espaço-temporal; Drenagem urbana; Uso e ocupação urbana"},
+            3420: {"palavras_chave": "Regularização Fundiária; Ocupação Urbana; Sociedade"},
+            3421: {"palavras_chave": "Pessoas com Deficiência; Acessibilidade; Unidades Judiciárias; Barreiras Arquitetônicas"},
+            3422: {"palavras_chave": "Análise; Assentamentos; Reforma Agrária; Vale do Araguaia"},
+            3423: {"palavras_chave": "Morfologia Urbana; Análise Urbana; Urbanismo Moderno; Paisagem Urbana; Goiânia"},
+            3424: {"palavras_chave": "Estudo de impacto de vizinhança; política urbana; Goiânia; Residencial Nelson Mandela"},
+            3425: {"palavras_chave": "Vazios urbanos; Urban voids; Ordenamento territorial; Função social da terra; Especulação"},
+            3426: {"palavras_chave": "Ferrovia Goyaz; Anápolis; Transformações Urbanas; transformações econômicas"},
+            3427: {"palavras_chave": "Agricultura goiana; Cana-de-açúcar; Modelo shift-share; Efeito Substituição"},
+            3428: {"palavras_chave": "Agricultura Familiar; Avaliação; Políticas Públicas; PRONAF"},
+            3429: {"palavras_chave": "Política Pública; Federalismo; Legislação; Economia; Turismo"},
+            3430: {"palavras_chave": "Agricultura familiar; Desenvolvimento; Políticas Públicas; Sociedade"},
+            3431: {"palavras_chave": "Moradia; Cortiço; Metrópoles; Habitação de Interesse Social"},
+            3432: {"palavras_chave": "Outorga onerosa do direito de construir; Adensamento; Estatuto da Cidade"},
+            3433: {"palavras_chave": "Aeroportos; Logística; Desenvolvimento; Infraestrutura Aeroportuária; Terminal de Carga Aérea"},
+            3434: {"palavras_chave": "Prostituição masculina; Território; Goiânia; Male prostitution; Territory; Goiânia"},
+            3435: {"palavras_chave": "Menor infrator; Centros de internação; Distribuição espacial; Descolamento; Demanda"},
+            3436: {"palavras_chave": "BR-158; desenvolvimento regional; infraestrutura de transporte; rodovias; Vale do Araguaia"},
+            3437: {"palavras_chave": "Desenvolvimento; Municípios; Consórcios Públicos; Saúde; Goiás"},
+            3438: {"palavras_chave": "Território; Desterritorialização; Aglomeração"},
+            3439: {"palavras_chave": "Educação a Distância; Polo de EaD; Desenvolvimento socioeconômico; Tocantins"},
+            3440: {"palavras_chave": "Amazônia; Soja; Impactos ambientais; Expansão das fronteiras agrícolas"},
+            3441: {"palavras_chave": "Habitação Social; Programa Minha Casa Minha Vida; Segregação Social; Vetor de Expansão Urbana; Ocupação Periférica"},
+            3442: {"palavras_chave": "Políticas Públicas; Planejamento; Desenvolvimento Regional; Goiás"},
+            3443: {"palavras_chave": "Sustentabilidade; natureza; responsabilidade; aterro"},
+            3444: {"palavras_chave": "Arranjo; Produtivo; Competitividade; Politicas; Públicas"},
+            3445: {"palavras_chave": "Estratégia; Planejamento; Desenvolvimento; Infraestrutura"},
+            3446: {"palavras_chave": "Impactos Ambientais; Loteamentos Irregulares e Clandestinos; Normas Jurídicas; Regularização Fundiária"},
+            3447: {"palavras_chave": "Agroindústria; CAIs; Impactos socioeconômicos; Perdigão/BRF; Rio Verde - GO"},
+            3448: {"palavras_chave": "BR 158 – MT; Impactos econômicos e sociais; Infraestrutura rodoviária"},
+            3449: {"palavras_chave": "Desenvolvimento; Estado; Inovação; Sistemas de inovação; Tecnologia"},
+            3450: {"palavras_chave": "Urbanização; Renovação urbana; Espaços públicos; Cuiabá (MT)"},
+            3451: {"palavras_chave": "Agroindústria; Indústria; Desenvolvimento; Polarização; Complexos Agroindustriais; Goiás"},
+            3452: {"palavras_chave": "Violência urbana; Sistema de Informação Geográfica; análise espacial; geoprocessamento"},
+            3453: {"palavras_chave": "Desenvolvimento Regional; Goiás; Infraestrutura de Transporte; logística; Plataforma Logística Multimodal"},
+            3454: {"palavras_chave": "Cidades; doenças; planejamento urbano; salubridade ambiental"},
+            3455: {"palavras_chave": "economia solidária; empreendimentos solidários; microrregião de Iporá; agricultura familiar; políticas públicas"},
+            3456: {"palavras_chave": "Desigualdade; pobreza; heterogeneidade educacional"},
+            3457: {"palavras_chave": "Assentamentos precários; Favelas; Reurbanização; Intervenções urbanas; Urbanização de favela"},
+            3458: {"palavras_chave": "Infraestrutura; Políticas de Desenvolvimento; Economia; Microrregião de Iporá"},
+            3459: {"palavras_chave": "Informação; Comida; Soberania; Agricultura; Produção; Fome"},
+            3460: {"palavras_chave": "Geoprocessamento; planejamento urbano; expansão urbana"},
+            3461: {"palavras_chave": "Agropecuária; formação territorial; estrutura produtiva; pecuária"},
+            3462: {"palavras_chave": "impactos ambientais; planejamento; turismo sustentável; cidade de Goiás; festival Internacional de cinema e vídeo ambiental"},
+            3463: {"palavras_chave": "Estrutura domiciliar; renda; desenvolvimento"},
+            3464: {"palavras_chave": "Desenvolvimento; Aglomerações Industriais; Arranjo Produtivo Local; Sistemas Industriais Localizados; Política Pública; Desenvolvimento Local e Regional"},
+            3465: {"palavras_chave": "Estado; Políticas Públicas; Desenvolvimento econômico; Federalização; Incentivos Fiscais"},
+            3466: {"palavras_chave": "região; Eixo de Desenvolvimento; planejamento"},
+            3467: {"palavras_chave": "Paisagem; imaginário e urbanização"},
+            3468: {"palavras_chave": "Desconcentração econômica; Economia goiana; Setor de Serviços em Goiás; Dinâmica espacial e Perfil dos Serviços"},
+            3469: {"palavras_chave": "Formação econômica; modernização agropecuária; agroindústria; turismo de negócios"},
+            3470: {"palavras_chave": "Direito Urbanístico; Estatuto da Cidade; Plano Diretor; Gestão Participativa; Direito Social"},
+            3471: {"palavras_chave": "Gestão; Planejamento; Recursos Hídricos; Rio Meia Ponte"},
+            3472: {"palavras_chave": "Indústria goiana; Dinâmica espacial; Perfil industrial; Localização industrial"},
+            3473: {"palavras_chave": "Parques urbanos; Áreas centrais e áreas periféricas; Valorização ou desvalorização"},
+            3474: {"palavras_chave": "Ecoeficiência; Sustentabilidade; Responsabilidade Social; Gestão Ambiental; Tecnologia; Eficiência; Eficácia"},
+            3475: {"palavras_chave": "Goiânia; Planejamento Urbano; Corporativismo urbano; especulação imobiliária; empreendedorismo urbano"},
+            3476: {"palavras_chave": "Gestão Pública; Cidadania Ativa; Estado; Democracia Participativa"},
+            3477: {"palavras_chave": "planejamento urbano; orçamento participativo; segregação urbana"},
+            3478: {"palavras_chave": "Plano diretor; legislação complementar; função social da cidade e da propriedade; efetividade"},
+            3479: {"palavras_chave": "sustentabilidade; desenvolvimento sustentável; justiça; justiça como equidade; John Rawls"},
+            3480: {"palavras_chave": "RMG; Planejamento Urbano; Desigualdade Sócio-Econômica; Crescimento Desordenado; Gestão Compartilhada"},
+            3481: {"palavras_chave": "Arranjo Produtivo Local; Aglomerações Produtivas Especializadas; Competitividade; Ações Conjuntas; Pólo Calçadista de Goianira"},
+            3482: {"palavras_chave": "Desenvolvimento econômico; liberalismo; comércio internacional"},
+            3483: {"palavras_chave": "planejamento urbano; empreendedorismo urbano; Faculdade Universo; empreendedor; plano diretor; Goiânia"},
+            3484: {"palavras_chave": "Políticas públicas; reciclagem; resíduos sólidos urbanos; cooperativismo"},
+            3485: {"palavras_chave": "confecção; inclusão social; políticas públicas; desemprego; informalidade"},
+            3486: {"palavras_chave": "Planejamento urbano; função social; Goiânia; plano diretor; ocupação"},
+            3487: {"palavras_chave": "Psicologia Ambiental; Topofilia; Apego e Lugar; Bairro da cidade de Goiânia"},
+            3488: {"palavras_chave": "Desenvolvimento econômico; Emprego formal e informal; Expansão demográfica; Migração; Modernização agropecuária"},
+            3489: {"palavras_chave": "geopolítica; indústria farmacêutica; acordo Trips; políticas industriais"},
+            3490: {"palavras_chave": "Especulação imobiliária; Marketing urbano; Parques urbanos; Goiânia"},
+            3491: {"palavras_chave": "Tocantins; Campo; Desenvolvimento"},
+            3492: {"palavras_chave": "usos; contra-usos; transformação urbana; popularização; Setor Central; Goiânia"},
+            3493: {"palavras_chave": "Goiânia; Crescimento; Urbanização; Violência"},
+            3494: {"palavras_chave": "Assistência Social; Desenvolvimento; Aparecida de Goiânia"},
+            3495: {"palavras_chave": "Indústria de Transformação; Salários; Mercado de Trabalho; Relações Trabalhistas"},
+            3496: {"palavras_chave": "Gestão; Inovação; Instrumento de financiamento; Goiás"},
+            3497: {"palavras_chave": "Função Social da Propriedade; Outorga Onerosa do Direito de Construir; Solo Criado"},
+            3498: {"palavras_chave": "Educação Ambiental; Desenvolvimento Urbano Sustentável; Parque Flamboyant"},
+            3499: {"palavras_chave": "desenvolvimento local; turismo religioso; Trindade"},
+            3500: {"palavras_chave": "Renda da terra; especulação imobiliária; intervenções urbanas; Goiânia; Região Mendanha"},
+            3501: {"palavras_chave": "Ceasas; Planejamento; Hortigranjeiros; Agentes públicos e Agentes privados"},
+            3502: {"palavras_chave": "Região; Desenvolvimento Regional; Crescimento Econômico; Aparecida de Goiânia"},
+            3503: {"palavras_chave": "espaço público; praça; contemporaneidade; privatização"},
+            3504: {"palavras_chave": "Programa Mulheres Mil; Autoestima; Empoderamento; Inclusão Social; Feminização da Pobreza"},
+            3505: {"palavras_chave": "Entretenimento; Sexo de luxo; Segmentação de mercado; Posicionamento competitivo"},
+            3506: {"palavras_chave": "Ar Poluído; Método Valoração Contingente - MVC; Disposição a Pagar; São Judas Tadeu; Goiânia II"},
+            3507: {"palavras_chave": "mobilidade urbana; cidade; planejamento urbano; transporte coletivo"},
+            3508: {"palavras_chave": "Planejamento Urbano; Ambiente Construído; Cidades; Vizinhança"},
+            3509: {"palavras_chave": "Habitação; Inclusão Social; Inserção Produtiva; Assentamentos Precários"},
+            3510: {"palavras_chave": "habitação popular; tecnologia; política habitacional; trabalho social; inovação"},
+            3511: {"palavras_chave": "Resíduos Sólidos; Meio Ambiente; Políticas Preventivas"},
+            3512: {"palavras_chave": "Assistência Social; Cidadania; Habitação e Questão Social"},
+            3513: {"palavras_chave": "Desenvolvimento Territorial Agrário; Cooperativismo; Agricultura Familiar; Agronegócio e Políticas Públicas"},
+            3514: {"palavras_chave": "Função Social; Regularização Fundiária de Interesse Social; Avanços e limitações da Lei; Política habitacional urbana"},
+            3515: {"palavras_chave": "Direito à cidade; Ordenamento territorial; Planejamento urbano; Reforma Urbana; Urbanização"},
+            3516: {"palavras_chave": "Aparecida de Goiânia; metropolização; violência; medo; insegurança"},
+            3517: {"palavras_chave": "Áreas Rurais; Plano Diretor; Ordenamento Territorial; Especulação Imobiliária; Políticas Públicas"},
+            3518: {"palavras_chave": "Goiânia; Especulação imobiliária; Imposto Predial e Territorial Urbano; Função social da propriedade"},
+            3519: {"palavras_chave": "Plano Diretor; mercado de terras; Aparecida de Goiânia; gestão urbana; mais-valias fundiárias"},
+            3520: {"palavras_chave": "parques; parques urbanos; parques urbanos ambientais e parques lineares"},
+            3521: {"palavras_chave": "Intervenções urbanas; gentrificação; exclusão social; economia criativa; inclusão social"},
+            3522: {"palavras_chave": "Sustentabilidade; Educação Ambiental; BiomaCerrado; Agronegócio"},
+            3523: {"palavras_chave": "Saneamento básico; Abastecimento com água tratada; Coleta de esgoto; Estado de Goiáss"},
+            3524: {"palavras_chave": "distritos industriais; áreas públicas; desenvolvimento; regularização fundiária"},
+            3525: {"palavras_chave": "Sustentabilidade; Parques Urbanos; Desenvolvimento Sustentável"},
+            3526: {"palavras_chave": "Atração de investimentos; política industrial; desenvolvimento regional; urbanização polarizada"},
+            3527: {"palavras_chave": "Regularização Fundiária; Habitação e Cidadania; Legislação Urbana"},
+            3528: {"palavras_chave": "Aparecida de Goiânia; instrumentos; planejamento estratégico; plano diretor; política urbana"},
+            3529: {"palavras_chave": "Mobilidade Sustentável; Planejamento urbano; Políticas Públicas; Indicadores de mobilidade; Índice de Mobilidade Sustentável; Goiânia"},
+            3530: {"palavras_chave": "espaço urbano; Segregação; Condomínio Fechado; Conjuntos Habitacionais"},
+            3531: {"palavras_chave": "Cooperativas habitacionais; Minha Casa; Minha Vida; Políticas públicas"},
+            3532: {"palavras_chave": "Rio Verde; agronegócio; transformações urbanas; expansão urbana"},
+            3533: {"palavras_chave": "adensamento; verticalização; planejamento urbano; plano diretor; Goiânia"},
+            3534: {"palavras_chave": "Ocupação irregular; Regularização fundiária; Instrumentos legais e espaço urbano"},
+            3535: {"palavras_chave": "Formalização; Lei Geral da MPE; Desenvolvimento Local"},
+            3536: {"palavras_chave": "mobilidade urbana; transporte público de passageiros e tecnologia monotrilho de transportes de passageiros"},
+            3537: {"palavras_chave": "Resíduos de Serviços de Saúde; Legislação Ambiental; Sociedade de risco"},
+            3538: {"palavras_chave": "Urbanização; Moradia; Planejamento; Políticas públicas"},
+            3539: {"palavras_chave": "Espaço urbano; Loteamentos fechados; autossegregação; Urban Space; Allotments closed; autossegregação"},
+            3540: {"palavras_chave": "segregação urbana; metrópole; efeito escola; oportunidades educacionais; infra-estrutura; estrutura de oportunidade; estrutura de vulnerabilidade; efeito escola; desigualdades sociais"},
+            3541: {"palavras_chave": "Cadastro e Registro; Poder público; Jardim Goiás (GO)"},
+            3542: {"palavras_chave": "especulação imobiliária; gentrificação; parque público; reabilitação urbana; segregação social"},
+            3543: {"palavras_chave": "Cerrado amazônico maranhense; fronteira; frentes de expansão; desenvolvimento; Maity"},
+            3544: {"palavras_chave": "Goiânia; Estratégia; Flamboyant; Mercado; Mercadologia; Planejamento Estratégico; Shopping; Organização; Urbanização"},
+            3545: {"palavras_chave": "Cerrado goiano; crescimento econômico; desenvolvimento econômico; modelo agrícola insustentável; modernização conservadora; urbanização; êxodo rural"},
+        }
+        
+        for pid, data in general_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid}...")
+                if "orientador" in data:
+                    pub.orientador = data["orientador"]
+                if "coorientador" in data:
+                    pub.coorientador = data["coorientador"]
+                if "tipo" in data:
+                    pub.tipo_documento = data["tipo"]
+                if "palavras_chave" in data:
+                    pub.palavras_chave = data["palavras_chave"]
+                if "titulo" in data:
+                    pub.titulo = data["titulo"]
+                if "link_pdf" in data:
+                    pub.link_pdf = data["link_pdf"]
+                if "resumo" in data:
+                    pub.resumo = data["resumo"]
+                if "ano" in data:
+                    pub.ano = data["ano"]
+                    if pub.referencia:
+                        pub.referencia = re.sub(r'\d{4}(?=\.?\s*$)', str(data["ano"]), pub.referencia)
+        
+        # Deletando a publicação 2723 solicitada
+
+        db.commit()
+        print("Correção manual aplicada com sucesso para os IDs selecionados.")
+            
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    apply_manual_fixes()
+
+
+"""
+NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
+"""
+
+"""
+
+ 3327: {"palavras_chave": "População em situação de rua; Território; Planejamento urbano; Cartografia social"},
             3326: {"palavras_chave": "Economia urbana e regional; Região Metropolitana do Vale do Paraíba e Litoral Norte; Eixo Rodoviário; Hotelaria; Accor"},
             3325: {"palavras_chave": "Planejamento Urbano e Regional; Processo de Urbanização; Mulher; Mercado de Trabalho"},
             3324: {"palavras_chave": "ambiente; hidrografia; mudanças climáticas; eventos extremos"},
@@ -73,51 +336,7 @@ def apply_manual_fixes():
             3259: {"palavras_chave": "planejamento urbano; lugar; memória; deslocamento de população"},
             3258: {"palavras_chave": "desigualdade sócioterritorial; cultura; produção do espaço; territorialidade"},
             3257: {"palavras_chave": "Amazônia; planejamento urbano; pequena cidade; Soure"},
-        }
-        
-        for pid, data in general_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid}...")
-                if "orientador" in data:
-                    pub.orientador = data["orientador"]
-                if "coorientador" in data:
-                    pub.coorientador = data["coorientador"]
-                if "tipo" in data:
-                    pub.tipo_documento = data["tipo"]
-                if "palavras_chave" in data:
-                    pub.palavras_chave = data["palavras_chave"]
-                if "titulo" in data:
-                    pub.titulo = data["titulo"]
-                if "link_pdf" in data:
-                    pub.link_pdf = data["link_pdf"]
-                if "resumo" in data:
-                    pub.resumo = data["resumo"]
-                if "ano" in data:
-                    pub.ano = data["ano"]
-                    if pub.referencia:
-                        pub.referencia = re.sub(r'\d{4}(?=\.?\s*$)', str(data["ano"]), pub.referencia)
-        
-        # Deletando a publicação 2723 solicitada
 
-        db.commit()
-        print("Correção manual aplicada com sucesso para os IDs selecionados.")
-            
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-    finally:
-        db.close()
-
-if __name__ == "__main__":
-    apply_manual_fixes()
-
-
-"""
-NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
-"""
-
-"""
 
 3067: {"palavras_chave": "Agenda 2030; Desenvolvimento Regional; Políticas Públicas; Indicadores"},
             3068: {"palavras_chave": "Agente de segurança prisional; Condições de trabalho;  Unidade Prisional Antônio Garrote; Itumbiara-GO"},
