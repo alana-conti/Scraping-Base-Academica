@@ -8,7 +8,118 @@ def apply_manual_fixes():
     import re
     try:
         general_fixes = {
-            3067: {"palavras_chave": "Agenda 2030; Desenvolvimento Regional; Políticas Públicas; Indicadores"},
+            3327: {"palavras_chave": "População em situação de rua; Território; Planejamento urbano; Cartografia social"},
+            3326: {"palavras_chave": "Economia urbana e regional; Região Metropolitana do Vale do Paraíba e Litoral Norte; Eixo Rodoviário; Hotelaria; Accor"},
+            3325: {"palavras_chave": "Planejamento Urbano e Regional; Processo de Urbanização; Mulher; Mercado de Trabalho"},
+            3324: {"palavras_chave": "ambiente; hidrografia; mudanças climáticas; eventos extremos"},
+            3323: {"palavras_chave": "cultura popular; discursos contra-hegemônicos; Rio de Janeiro; início do século XX"},
+            3322: {"palavras_chave": " Vulnerabilidade urbana; Planejamento urbano e regional; Política pública territorial"},
+            3321: {"palavras_chave": "espaço; lugar; mercado municipal; Planejamento urbano"},
+            3320: {"palavras_chave": "Jornalismo; Mídias e redes sociais; Aplicativos interativos; Cidadania; Gestão pública"},
+            3319: {"palavras_chave": "restauração da paisagem; pagamentos por serviços ambientais; ajustes e flexibilidade; ATER"},
+            3318: {"palavras_chave": "Planejamento urbano; Regiões metropolitanas; Fato regional; Fato metropolitano; Atores sociais; Região Metropolitana do Vale do Paraíba e Litoral Norte; São Paulo; Brasil"},
+            3317: {"palavras_chave": "Pequenas Cidades; Coronelismo; Solo Urbano; Fragmentação; Poder local"},
+            3316: {"palavras_chave": "Reestruturação Produtiva; Vantagens Competitivas; Descentralização e Desindustrialização Industrial; Setor Aeroespacial"},
+            3315: {"palavras_chave": "Planejamento Urbano; Campo Intelectual; Sistema Simbólico; Paisagem; Território"},
+            3314: {"palavras_chave": "política pública de saúde; atenção básica; estratégia de saúde da família; territorialização; planejamento urbano e regiona"},
+            3313: {"palavras_chave": "Industrialização; Urbanização Acelerada; Violência Urbana; Vulnerabilidade Social"},
+            3311: {"palavras_chave": "planejamento metropolitano; estrutura de planejamento; estatuto da metrópole; gestão plena; Região Metropolitana do Vale do Paraíba e Litoral Norte"},
+            3310: {"palavras_chave": "Território; políticas sociais; formação profissional"},
+            3309: {"palavras_chave": "planejamento urbano; planejamento turístico; impactos do turismo; gestão pública; participação social; territórios turísticos"},
+            3308: {"palavras_chave": "Planejamento urbano; Envelhecimento; Longevidade; Cidade Ideal; Utopia; Distopia"},
+            3307: {"palavras_chave": "Planejamento Urbano e Regional; São José dos Campos; universidade; bairro Urbanova"},
+            3305: {"palavras_chave": "Produção Social do Espaço Urbano; Centralidade; Cidade Mercadológica; Circuitos da Economia Urbana"},
+            3304: {"palavras_chave": "Planejamento Urbano e Regional; Patrimônio Cultural; Quilombo; Caçandoca; Ubatuba, SP"},
+            3302: {"palavras_chave": "Salgado Paraense; pequenas cidades; cidades de maré; trajetória econômica; singularidades"},
+            3301: {"link_pdf": "https://repositorio.univap.br/bitstreams/1d0b8688-e27f-49dd-8dcd-158bbc8ad893/download", "palavras_chave": "planejamento urbano; história da cidade; espaço; identidade; narrativa; hermenêutica"},
+            3300: {"palavras_chave": "Planejamento insurgente; Justiça socioespacial; Direito à Cidade"},
+            3299: {"palavras_chave": "Centros esportivos públicos; Cidadania; Políticas públicas; Esporte e lazer; Apropriação"},
+            3298: {"palavras_chave": "Planejamento urbano e regional; gerenciamento ambiental; recursos hídricos; serviços ecossistêmicos e proprietário rural"},
+            3297: {"palavras_chave": "revisão; legislação urbanística; plano diretor; transformações territoriais; integração normativa; conflitos; planejamento urbano; múltiplas escalas"},
+            3296: {"palavras_chave": "História Oral; Mineração; Planejamento Urbano e Regional; Nordeste"},
+            3295: {"palavras_chave": "Ocupação histórica; Bacias hidrográficas; Restauração florestal; Código Florestal; Uso e cobertura da terra; APP"},
+            3294: {"palavras_chave": "Planejamento urbano; Direito à cidade; Direito ao Lazer; Gênero e sexualidade; São José dos Campos, SP"},
+            3293: {"palavras_chave": "Planejamento Urbano; Pequenas Cidades, Região Amazônica; Arquitetura Ribeirinha; Afuá"},
+            3292: {"palavras_chave": "cidades inteligentes; sustentabilidade urbana; planejamento urbano contemporâneo; São José dos Campos-SP"},
+            3291: {"palavras_chave": "patrimônio cultural; cultura; preservação do patrimônio; Vale do Paraíba"},
+            3289: {"palavras_chave": "planejamento urbano; políticas públicas; direito animal; cidade; Caçapava/SP; Cão Comunitário"},
+            3288: {"palavras_chave": "políticas públicas; gestão de resíduos sólidos urbanos; municípios da Região Metropolitana do Vale do Paraíba e Litoral Norte"},
+            3287: {"palavras_chave": "movimento negro; territorialidade; racismo urbano; São José dos Campos/SP"},
+            3286: {"palavras_chave": "Mata Atlântica; Área de preservação permanente; Restauração florestal; Corredores ecológicos; Fatores sociais"},
+            3285: {"palavras_chave": "Climatologia; Mudanças Climáticas; Planejamento Urbano; Climatologia; Meteorologia"},
+            3284: {"palavras_chave": "regularização Fundiária; leis; planejamento urbano; Jacareí"},
+            3283: {"palavras_chave": "Hábitos alimentares; Culinária tradicional; Patrimônio cultural imaterial; Turismo gastronômico; Globalização"},
+            3282: {"palavras_chave": "Mulheres afrodescendentes; Racismo Estrutural; Terreiros; Identidade; Umbanda; Candomblé"},
+            3281: {"palavras_chave": "Mobilidade urbana; Segregação socioespacial; Espoliação Urbana; Planejamento Urbano; São José dos Campos"},
+            3280: {"palavras_chave": "Assentamentos Precários; Saneamento Básico; Esgotamento Sanitário; Pesquisa de Métodos Mistos; Análise do Discurso"},
+            3279: {"palavras_chave": "Políticas Públicas; Desenvolvimento Sócio-Ambiental; Planejamento Regional-Vale do Paraíba"},
+            3278: {"palavras_chave": "Mudanças Climáticas; Amazônia; pequenas cidades; percepção; modo de vida"},
+            3277: {"palavras_chave": "bibliotecas comunitárias; equipamentos públicos; coletivos de cultura; dimensões culturais; impactos sociopolíticos; território periférico; cultura periférica"},
+            3276: {"palavras_chave": "turismo religioso; planejamento urbano e regional; invenção das tradições; Piquete, SP"},
+            3275: {"palavras_chave": "Outorga onerosa do direito de construir; estatuto da cidade; política urbana municipal; funções sociais da cidade"},
+            3273: {"palavras_chave": "Cidade neoliberal; Marketing urbano; Planejamento urbano; Cidade global; São José dos Campos"},
+            3272: {"palavras_chave": "população em situação de rua; mulher em situação de rua; gênero feminino; território; São José dos Campos"},
+            3271: {"palavras_chave": "planejamento urbano; identidade; marketing urbano; placebranding; São José dos Campos"},
+            3270: {"palavras_chave": "Planejamento Urbano; Racismo; Mulheres Negras; Segregação Racial; São José dos Campos"},
+            3269: {"palavras_chave": "educador social; trabalho; cidadania; justiça social; controle dos territórios urbanos"},
+            3268: {"palavras_chave": "bairro dos Freitas; mirante do Buquirinha; áreas de risco; infraestrutura urbana; São José dos Campos"},
+            3267: {"palavras_chave": "Cidade turística; Planejamento Urbano e Regional; Turismo Religioso; Plano Diretor; Políticas Públicas"},
+            3266: {"palavras_chave": "justiça espacial; desigualdade socioespacial; ato infracional; planejamento urbano; criança e adolescente"},
+            3265: {"palavras_chave": "Amazônia; Pequena Cidade; Vulnerabilidade; Indicadores; Índice Sanitário"},
+            3264: {"palavras_chave": "Planejamento Urbano e Regional; Governança; Gestão de Recursos Hídricos; Percepção Ambiental; Educação Ambiental"},
+            3263: {"palavras_chave": "Planejamento Urbano e Regional; Formação socioespacial brasileira; Urbanização desigual; Litoral Norte Paulista; Dengue; Saneamento ambiental"},
+            3262: {"palavras_chave": "agricultura urbana; hortas urbanas comunitárias; comunidades locais; São José dos Campos, SP"},
+            3261: {"palavras_chave": "Desenvolvimento econômico; Desenvolvimento humano; Equidade; Índice; Mulher; Território"},
+            3259: {"palavras_chave": "planejamento urbano; lugar; memória; deslocamento de população"},
+            3258: {"palavras_chave": "desigualdade sócioterritorial; cultura; produção do espaço; territorialidade"},
+            3257: {"palavras_chave": "Amazônia; planejamento urbano; pequena cidade; Soure"},
+        }
+        
+        for pid, data in general_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid}...")
+                if "orientador" in data:
+                    pub.orientador = data["orientador"]
+                if "coorientador" in data:
+                    pub.coorientador = data["coorientador"]
+                if "tipo" in data:
+                    pub.tipo_documento = data["tipo"]
+                if "palavras_chave" in data:
+                    pub.palavras_chave = data["palavras_chave"]
+                if "titulo" in data:
+                    pub.titulo = data["titulo"]
+                if "link_pdf" in data:
+                    pub.link_pdf = data["link_pdf"]
+                if "resumo" in data:
+                    pub.resumo = data["resumo"]
+                if "ano" in data:
+                    pub.ano = data["ano"]
+                    if pub.referencia:
+                        pub.referencia = re.sub(r'\d{4}(?=\.?\s*$)', str(data["ano"]), pub.referencia)
+        
+        # Deletando a publicação 2723 solicitada
+
+        db.commit()
+        print("Correção manual aplicada com sucesso para os IDs selecionados.")
+            
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    apply_manual_fixes()
+
+
+"""
+NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
+"""
+
+"""
+
+3067: {"palavras_chave": "Agenda 2030; Desenvolvimento Regional; Políticas Públicas; Indicadores"},
             3068: {"palavras_chave": "Agente de segurança prisional; Condições de trabalho;  Unidade Prisional Antônio Garrote; Itumbiara-GO"},
             3069: {"palavras_chave": "Ensino médio; Desempenho; Evasão escolar; Seduce"},
             3070: {"palavras_chave": "Teletrabalho; Poder Judiciário; Produtividade; Gestão de Pessoas; Pós-Pandemia; Desenvolvimento Regional"},
@@ -188,51 +299,6 @@ def apply_manual_fixes():
             3254: {"palavras_chave": "Execuções; Fiscalização Ambiental; Multa; Conversão; Meio Ambiente"},
             3255: {"palavras_chave": "desenvolvimento; sistema de justiça multiportas; acesso à justiça; ODS 16; fase recursal cível"},
             3256: {"palavras_chave": "Educação Profissional; PRONATEC; Desenvolvimento Regional; Tecnologia Educacional; Políticas Públicas"},
-        }
-        
-        for pid, data in general_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid}...")
-                if "orientador" in data:
-                    pub.orientador = data["orientador"]
-                if "coorientador" in data:
-                    pub.coorientador = data["coorientador"]
-                if "tipo" in data:
-                    pub.tipo_documento = data["tipo"]
-                if "palavras_chave" in data:
-                    pub.palavras_chave = data["palavras_chave"]
-                if "titulo" in data:
-                    pub.titulo = data["titulo"]
-                if "link_pdf" in data:
-                    pub.link_pdf = data["link_pdf"]
-                if "resumo" in data:
-                    pub.resumo = data["resumo"]
-                if "ano" in data:
-                    pub.ano = data["ano"]
-                    if pub.referencia:
-                        pub.referencia = re.sub(r'\d{4}(?=\.?\s*$)', str(data["ano"]), pub.referencia)
-        
-        # Deletando a publicação 2723 solicitada
-
-        db.commit()
-        print("Correção manual aplicada com sucesso para os IDs selecionados.")
-            
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-    finally:
-        db.close()
-
-if __name__ == "__main__":
-    apply_manual_fixes()
-
-
-"""
-NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
-"""
-
-"""
 
             2983: {"tipo": "Tese"},
             2785: {"link_pdf": "https://bibliodigital.unijui.edu.br:8443/server/api/core/bitstreams/bc5b8275-cf43-4976-90da-93384fd78c2e/content"},

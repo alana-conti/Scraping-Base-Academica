@@ -248,7 +248,8 @@ class UnivapScraper(BaseScraper):
             
             excluded_links = {
                 "https://repositorio.univap.br/items/b8222124-6c80-4a15-a216-38ade18b3679",
-                "https://repositorio.univap.br/items/e78d35f7-5134-4f45-865b-acf043d997a9"
+                "https://repositorio.univap.br/items/e78d35f7-5134-4f45-865b-acf043d997a9",
+                "https://repositorio.univap.br/items/d63fb82c-d813-4891-900f-a56745b83171"
             }
             
             for link in tqdm(links, desc=f"Processando {text_type}"):
