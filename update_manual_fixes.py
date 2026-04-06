@@ -55,6 +55,8 @@ NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajusta
 
 """
 
+                3893: {"tipo": "Dissertação"},
+
                 3745: {"palavras_chave": "Desenvolvimento sustentável; Agricultura familiar; Indicadores de sustentabilidade; IDAS"},
                 3746: {"palavras_chave": "Economia solidária; Capital Social; Desenvolvimento territorial"},
                 3747: {"palavras_chave": "Iniquidade; Desigualdade; Desenvolvimento; saúde"},
