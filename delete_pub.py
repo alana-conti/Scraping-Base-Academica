@@ -9,7 +9,7 @@ from backend.database.models import Publication
 def delete_pub():
     db = SessionLocal()
     try:
-        pub = db.query(Publication).filter(Publication.id == 4178).first()
+        #pub = db.query(Publication).filter(Publication.id == 4178).first()
         if pub:
             print(f"Deletando publicação ID 4178: {pub.titulo}")
             db.delete(pub)

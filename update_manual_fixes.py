@@ -8,6 +8,53 @@ def apply_manual_fixes():
     import re
     try:
         general_fixes = {                
+
+        }
+        
+        for pid, data in general_fixes.items():
+            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
+            if pub:
+                print(f"Atualizando ID {pid}...")
+                if "orientador" in data:
+                    pub.orientador = data["orientador"]
+                if "coorientador" in data:
+                    pub.coorientador = data["coorientador"]
+                if "tipo" in data:
+                    pub.tipo_documento = data["tipo"]
+                if "palavras_chave" in data:
+                    pub.palavras_chave = data["palavras_chave"]
+                if "titulo" in data:
+                    pub.titulo = data["titulo"]
+                if "link_pdf" in data:
+                    pub.link_pdf = data["link_pdf"]
+                if "resumo" in data:
+                    pub.resumo = data["resumo"]
+                if "ano" in data:
+                    pub.ano = data["ano"]
+                    if pub.referencia:
+                        pub.referencia = re.sub(r'\d{4}(?=\.?\s*$)', str(data["ano"]), pub.referencia)
+        
+        # Deletando a publicação 2723 solicitada
+
+        db.commit()
+        print("Correção manual aplicada com sucesso para os IDs selecionados.")
+            
+    except Exception as e:
+        print(f"Erro ao aplicar correções: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    apply_manual_fixes()
+
+
+"""
+NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
+"""
+
+"""
+
                 4170: {"palavras_chave": "Culpa; Presunções; Prova; Erro judiciário"},
                 4171: {"palavras_chave": "Estratégia saúde da família; Atenção primária a saúde; Desenvolvimento regional"},
                 4172: {"orientador": "Argos Gumbowsky", "coorientador": "Carlos Eduardo Carvalho", "palavras_chave": "Empreendedorismo; Ensino do empreendedorismo; Características empreendedoras; Intenção empreendedora"},
@@ -118,51 +165,6 @@ def apply_manual_fixes():
                 4278: {"palavras_chave": "Território; Território da cidadania; Políticas públicas; Desenvolvimento; Desenvolvimento regional", "orientador": "", "coorientador": ""},
                 4279: {"palavras_chave": "Turismo regional; Camboriú (SC)", "orientador": "", "coorientador": ""},
                 4280: {"palavras_chave": "Agricultura familiar; Agroindústria; Gestão", "resumo": "Este estudo tem como tema investigar, por meio de pesquisa de campo a configuração organizacional de gestão na agricultura familiar em Bela Vista do Toldo inserida na 26ª SDR. Pois, a agricultura familiar encontra-se configurada em um novo cenário onde as tecnologias e a mercantilização precisaram ocupar no campo seus espaços para que o mercado consiga e tronar-se competitivo. Dessa forma pela aplicação de um questionário,com agricultores distribuídos em 4 (quatro) municípios: Canoinhas, Três Barras, Bela Vista do Toldo e Major Vieira, buscou-se entender as configurações organizações voltadas para este segmento da agroindústria. Os resultados obtidos na pesquisa demonstram que a maioria dos envolvidos nos processos da agroindústria entendem o que é gestão, mas não utilizam as ferramentas administrativas para gerir em sua propriedade. Lacunas foram verificas que precisam ser sanadas até mesmo no que tange aos gestores municipais que são os principais elos entre poder público e agricultura familiar na 26ª SDR."},
-        }
-        
-        for pid, data in general_fixes.items():
-            pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
-            if pub:
-                print(f"Atualizando ID {pid}...")
-                if "orientador" in data:
-                    pub.orientador = data["orientador"]
-                if "coorientador" in data:
-                    pub.coorientador = data["coorientador"]
-                if "tipo" in data:
-                    pub.tipo_documento = data["tipo"]
-                if "palavras_chave" in data:
-                    pub.palavras_chave = data["palavras_chave"]
-                if "titulo" in data:
-                    pub.titulo = data["titulo"]
-                if "link_pdf" in data:
-                    pub.link_pdf = data["link_pdf"]
-                if "resumo" in data:
-                    pub.resumo = data["resumo"]
-                if "ano" in data:
-                    pub.ano = data["ano"]
-                    if pub.referencia:
-                        pub.referencia = re.sub(r'\d{4}(?=\.?\s*$)', str(data["ano"]), pub.referencia)
-        
-        # Deletando a publicação 2723 solicitada
-
-        db.commit()
-        print("Correção manual aplicada com sucesso para os IDs selecionados.")
-            
-    except Exception as e:
-        print(f"Erro ao aplicar correções: {e}")
-        db.rollback()
-    finally:
-        db.close()
-
-if __name__ == "__main__":
-    apply_manual_fixes()
-
-
-"""
-NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajustadas
-"""
-
-"""
 
                 3893: {"tipo": "Dissertação"},
 
