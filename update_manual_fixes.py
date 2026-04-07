@@ -8,9 +8,8 @@ def apply_manual_fixes():
     import re
     try:
         general_fixes = {                
-
-        }
-        
+            
+        }        
         for pid, data in general_fixes.items():
             pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
             if pub:
@@ -33,6 +32,8 @@ def apply_manual_fixes():
                     pub.ano = data["ano"]
                     if pub.referencia:
                         pub.referencia = re.sub(r'\d{4}(?=\.?\s*$)', str(data["ano"]), pub.referencia)
+                if "referencia" in data:
+                    pub.referencia = data["referencia"]
         
         # Deletando a publicação 2723 solicitada
 
@@ -54,6 +55,9 @@ NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajusta
 """
 
 """
+
+            3897: {"referencia": "MAFRA, Antonio Dias. Aconteceu nos ervais : a disputa territorial entre Paraná e Santa Catarina pela exploração da erva mate : região Sul do Vale do Rio Negro. 2008. Dissertação - UNIVERSIDADE DO CONTESTADO, 2008."},
+            3984: {"referencia": "BORGUEZAN, Danielly. Possibilidades e limites de emancipação feminina a partir das análises das dissoluções familiares em Santa Catarina no período de 1980 e 2010. 2015. Dissertação - UNIVERSIDADE DO CONTESTADO, 2015."},
 
                 4170: {"palavras_chave": "Culpa; Presunções; Prova; Erro judiciário"},
                 4171: {"palavras_chave": "Estratégia saúde da família; Atenção primária a saúde; Desenvolvimento regional"},
