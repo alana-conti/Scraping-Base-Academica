@@ -58,6 +58,28 @@ NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajusta
 
 """
 
+                4248: {"palavras_chave": "Desenvolvimento Rural; Amazônia Legal; IDR; Determinantes; Análise espacial"},
+                4249: {"palavras_chave": "Indígenas da América do Sul - Amazônia - Condições econômicas; Indígenas da América do Sul - Condições econômicas - História; Economia agrícola; Antropologia econômica"},
+                4250: {"palavras_chave": "Campesinato; Cooperativismo; Amazônia Brasileira"},
+                4251: {"palavras_chave": "Conflitos socioterritoriais; Mineração; Desenvolvimento; Acampamentos rurais"},
+                4252: {"palavras_chave": "Amazônia; Agrário; Trajetórias tecnológicas; Região de Carajás; Código Florestal"},
+                4253: {"palavras_chave": "expansão urbana; crédito imobiliário; Região de Carajás; PA"},
+                4254: {"palavras_chave": "economia política; campo marrom"},
+                4255: {"palavras_chave": "Território; Saúde; Vida Cotidiana; Mulheres Negras; Amazônia"},
+                4256: {"palavras_chave": "ação coletiva; economias externas positivas; cooperativas; sudeste da Amazônia"},       
+                4257: {"palavras_chave": "Políticas Públicas; Política Habitacional; Programa Minha Casa, Minha Vida; Provisão de infraestrutura urbana; Lideranças"},
+                4258: {"palavras_chave": "Desenvolvimento Rural; Amazônia Legal; IDR; Determinantes; Análise espacial"},
+                4259: {"palavras_chave": "Araguaína (TO); Novas Centralidade; Espaço Urbano; Serviços de Saúde"},
+                4260: {"palavras_chave": "Mineração; CFEM; Indicadores Socioeconômicos; Setores Produtivos"},
+                4261: {"palavras_chave": "Canaã dos Carajás; Áreas Verdes; Urbanização"},
+                4262: {"palavras_chave": "Sudeste do Pará; SUDAM; Ministério do Desenvolvimento Agrário; Desenvolvimento Regional Amazônia; Rural"},
+                4263: {"palavras_chave": "Amazônia; Análise espacial; Desmatamento; Pecuária, Estradas; Mercados consumidores"},
+                4264: {"palavras_chave": "injustiça ambiental; ocupação urbana; várzeas; transformações biofísicas; Marabá"},
+                4265: {"palavras_chave": "Grilagem de Terras Públicas; Judicialização; Vara Agrária"},
+                4266: {"palavras_chave": "Feiras livres; Centralidade; Rede urbana; Urbanização na Amazônia; Marabá"},
+                4267: {"palavras_chave": "Inovação; Universidade; Desenvolvimento regional; Sistemas de inovação; Amazônia"},
+                4268: {"palavras_chave": "Formação Sócio-espacial da Amazônia; Índice de Pobreza Multidimensional; Economia do Sudeste do Pará"},
+
             4000: {"link_pdf": ""},
             4003: {"palavras_chave": "Indicadores sociais; Indicadores de qualidade de vida; Qualidade de vida"},
             4004: {"palavras_chave": "Desenvolvimento local e regional; Institutos Federais de Educação; Ciência e Tecnologia e Noroeste Fluminense"},
