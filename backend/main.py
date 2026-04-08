@@ -20,6 +20,7 @@ from .scrapers.uems import UemsScraper
 from .scrapers.faccat import FaccatScraper
 from .scrapers.uff import UffScraper
 from .scrapers.ufrgs import UfrgsScraper
+from .scrapers.ucam import UcamScraper
 from .scrapers.unijui import UnijuiScraper
 from .scrapers.unialfa import UnialfaScraper
 from .scrapers.univap import UnivapScraper
@@ -67,7 +68,8 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"pucgoias": PucGoiasScraper,
     #"ufrn": UfrnScraper,
     #"uepb": UepbScraper,
-    "unc": UncScraper,
+    #"unc": UncScraper,
+    "ucam": UcamScraper,
 }
 
 # Initialize DB
