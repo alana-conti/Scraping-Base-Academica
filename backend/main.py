@@ -29,6 +29,7 @@ from .scrapers.ufrn import UfrnScraper
 from .scrapers.uepb import UepbScraper
 from .scrapers.unc import UncScraper
 from .scrapers.unifesspa import UnifesspaScraper
+from .scrapers.uemg import UemgScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -71,7 +72,8 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"uepb": UepbScraper,
     #"unc": UncScraper,
     #"ucam": UcamScraper,
-    "unifesspa": UnifesspaScraper,
+    #"unifesspa": UnifesspaScraper,
+    "uemg": UemgScraper,
 }
 
 # Initialize DB
