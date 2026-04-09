@@ -143,12 +143,12 @@ const DadosPPG = () => {
     );
 
     const TypesChart = () => (
-        <div id="chart-types" className="p-4 h-[500px] w-full bg-white flex flex-col items-center">
+        <div id="chart-types" className="p-4 h-[1000px] w-full bg-white flex flex-col items-center">
             <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                     layout="vertical"
                     data={typesData}
-                    margin={{ top: 50, right: 50, left: 50, bottom: 40 }}
+                    margin={{ top: 50, right: 100, left: -40, bottom: 40 }}
                 >
                     <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={true} />
                     <XAxis
@@ -158,9 +158,9 @@ const DadosPPG = () => {
                     <YAxis
                         type="category"
                         dataKey="label"
-                        width={120}
+                        width={250}
                         tick={{ fontSize: 10 }}
-                        label={{ value: 'UNIVERSIDADES/PPGS', position: 'insideTopLeft', offset: 0, dy: -35, dx: 120, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
+                        label={{ value: 'UNIVERSIDADES/PPGS', position: 'insideTopLeft', offset: 0, dy: -35, dx: 250, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
                     />
                     <Tooltip
                         contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}
@@ -184,7 +184,7 @@ const DadosPPG = () => {
         const mean = (sum / values.length).toFixed(2);
         const sorted = [...values].sort((a, b) => a - b);
         const mid = Math.floor(sorted.length / 2);
-        const median = sorted.length % 2 !== 0 ? sorted[mid] : ((sorted[mid - 1] + sorted[mid]) / 2).toFixed(1);
+        const median = sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 
         // Simple discrete mode as fallback
         const freq = {};
@@ -242,7 +242,10 @@ const DadosPPG = () => {
 
     const UniversityHistogram = ({ type }) => {
         const uniStats = getUniversityStats();
-        const values = Object.values(uniStats).map(v => v[type]);
+        // Filter: only universities that have at least one doctorate thesis
+        const filteredStats = Object.values(uniStats).filter(v => v.doutorado > 0);
+        const values = filteredStats.map(v => v[type]);
+
         if (values.length === 0) return null;
 
         const maxVal = Math.max(...values);
@@ -272,9 +275,9 @@ const DadosPPG = () => {
             const start = i;
             const end = i + binSize;
 
-            // Filter universities that fall into this bin
-            const matchingUnis = uniEntries
-                .filter(([_, stats]) => stats[type] >= start && stats[type] < end)
+            // Filter universities that fall into this bin AND have doctorate
+            const matchingUnis = Object.entries(uniStats)
+                .filter(([_, stats]) => stats.doutorado > 0 && stats[type] >= start && stats[type] < end)
                 .map(([name, _]) => name)
                 .sort();
 
@@ -363,7 +366,10 @@ const DadosPPG = () => {
     };
 
     const PpgHistogram = ({ type }) => {
-        const values = typesData.map(item => item[type]);
+        // Filter: only PPGs that have at least one doctorate thesis
+        const filteredPpgs = typesData.filter(item => item.doutorado > 0);
+        const values = filteredPpgs.map(item => item[type]);
+
         if (values.length === 0) return null;
 
         const maxVal = Math.max(...values);
@@ -391,7 +397,7 @@ const DadosPPG = () => {
             const start = i;
             const end = i + binSize;
 
-            const matchingPpgs = typesData
+            const matchingPpgs = filteredPpgs
                 .filter(item => item[type] >= start && item[type] < end)
                 .map(item => item.label)
                 .sort();

@@ -58,7 +58,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"unioeste": UnioesteScraper,
     #"ufnt": UfntScraper,
     #"cefet": CefetScraper,
-    #"ufrj": UFRJScraper,
+    "ufrj": UFRJScraper,
     #"uema": UemaScraper,
     #"uems": UemsScraper,
     #"faccat": FaccatScraper,
@@ -73,7 +73,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"unc": UncScraper,
     #"ucam": UcamScraper,
     #"unifesspa": UnifesspaScraper,
-    "uemg": UemgScraper,
+    #"uemg": UemgScraper,
 }
 
 # Initialize DB

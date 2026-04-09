@@ -202,7 +202,9 @@ class UfrgsScraper(BaseScraper):
                 "gislsuccuj", "22xf5dvo7v", "clv2viiudz", "4j2lljaypr",
                 "srdjj4hvxj", "ozvgjajlt5", "odw2j6t2rf", "slbdudfcyb",
                 "vijixflgnv", "gbj4suouiv", "xurvdccfcz", "bggbcm3js5",
-                "pgwdw7ihvf", "ksonca2quv", "4stgnvnhv5", "m2cqubdp5n"
+                "pgwdw7ihvf", "ksonca2quv", "4stgnvnhv5", "m2cqubdp5n",
+                "kh5vfeuzkj", "5p7ytt3b5b", "nkeowor5vr", "h4ooyzlm2v",
+                "333xflrzbn", "4tda2kvbpr"
             ]
             if any(ign_id in detail_href for ign_id in ignored_ids):
                 print(f"  [!] Ignorando tese duplicada/bloqueada: {title[:50]}...")
