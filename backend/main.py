@@ -15,6 +15,7 @@ from .scrapers.unioeste import UnioesteScraper
 from .scrapers.ufnt import UfntScraper
 from .scrapers.cefet import CefetScraper
 from .scrapers.ufrj import UFRJScraper
+from .scrapers.ufrj_pantheon import UFRJPantheonScraper
 from .scrapers.uema import UemaScraper
 from .scrapers.uems import UemsScraper
 from .scrapers.faccat import FaccatScraper
@@ -59,7 +60,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"unioeste": UnioesteScraper,
     #"ufnt": UfntScraper,
     #"cefet": CefetScraper,
-    #"ufrj": UFRJScraper,
+    #"ufrj_pre": UFRJScraper,
     #"uema": UemaScraper,
     #"uems": UemsScraper,
     #"faccat": FaccatScraper,
@@ -76,6 +77,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"unifesspa": UnifesspaScraper,
     #"uemg": UemgScraper,
     "unitau": UnitauScraper,
+    "ufrj_pos": UFRJPantheonScraper,
 }
 
 # Initialize DB
@@ -140,7 +142,10 @@ def get_scrapers():
     # Retorna a lista de scrapers disponíveis (chaves do dicionário)
     result = []
     for key in SCRAPERS.keys():
-        name = "PUC GOIÁS" if key == "pucgoias" else key.upper()
+        if key == "ufrj_pre": name = "UFRJ (Pré-2018)"
+        elif key == "ufrj_pos": name = "UFRJ (Pós-2018)"
+        elif key == "pucgoias": name = "PUC GOIÁS"
+        else: name = key.upper()
         result.append({"id": key, "name": name})
     return result
 
