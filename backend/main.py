@@ -30,6 +30,7 @@ from .scrapers.uepb import UepbScraper
 from .scrapers.unc import UncScraper
 from .scrapers.unifesspa import UnifesspaScraper
 from .scrapers.uemg import UemgScraper
+from .scrapers.unitau import UnitauScraper
 import pandas as pd
 from fastapi.responses import FileResponse
 import os
@@ -58,7 +59,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"unioeste": UnioesteScraper,
     #"ufnt": UfntScraper,
     #"cefet": CefetScraper,
-    "ufrj": UFRJScraper,
+    #"ufrj": UFRJScraper,
     #"uema": UemaScraper,
     #"uems": UemsScraper,
     #"faccat": FaccatScraper,
@@ -74,6 +75,7 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"ucam": UcamScraper,
     #"unifesspa": UnifesspaScraper,
     #"uemg": UemgScraper,
+    "unitau": UnitauScraper,
 }
 
 # Initialize DB
@@ -106,7 +108,9 @@ def run_scraper_task(scraper: BaseScraper):
         uni = crud.get_or_create_university(db, name=university_name.upper(), region=scraper.region or "Sul")
         
         # 2. Get/Create PPG (Associated with this specific University). Can be overridden per-item.
-        default_ppg = crud.get_or_create_ppg(db, name=scraper.ppg_name, university_id=uni.id)
+        default_ppg = None
+        if scraper.ppg_name and scraper.ppg_name.lower() != "unknown":
+            default_ppg = crud.get_or_create_ppg(db, name=scraper.ppg_name, university_id=uni.id)
         count = 0
         for item in data:
             print(f"DEBUG: Saving record {count+1}/{len(data)}: {item.get('titulo', 'No Title')}")
@@ -114,8 +118,12 @@ def run_scraper_task(scraper: BaseScraper):
             item_ppg_name = item.pop("ppg_name", scraper.ppg_name)
             current_ppg = crud.get_or_create_ppg(db, name=item_ppg_name, university_id=uni.id)
             
+            # Defensive check: Filter out any keys that are not in the Publication model
+            valid_columns = [c.name for c in models.Publication.__table__.columns]
+            filtered_item = {k: v for k, v in item.items() if k in valid_columns}
+            
             # 4. Create Publication associated with PPG
-            crud.create_publication(db, item, current_ppg.id)
+            crud.create_publication(db, filtered_item, current_ppg.id)
             count += 1
         
         print(f"Finished {university_name} scraping. Saved {count} records.")
