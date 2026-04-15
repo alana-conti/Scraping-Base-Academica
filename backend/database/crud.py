@@ -317,8 +317,9 @@ def get_analytics_keywords(db: Session, limit: int = 50):
     
     for (keywords_str,) in publications:
         if keywords_str:
-            # Split by comma or semicolon
-            keywords = re.split(r'[,;]\s*', keywords_str)
+            # Split only by semicolon
+            keywords = re.split(r';\s*', keywords_str)
+
             for kw in keywords:
                 cleaned = kw.strip().lower()
                 if cleaned and len(cleaned) > 2:
@@ -374,7 +375,8 @@ def get_analytics_keywords_by_ppg(db: Session):
             ppg_data[key]["years"][year]["total_pubs"] += 1
 
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
-            keywords = re.split(r'[,;]\s*', kw_str)
+            keywords = re.split(r';\s*', kw_str)
+
             for kw in keywords:
                 cleaned = kw.strip().lower()
                 if cleaned and len(cleaned) > 2:
@@ -442,8 +444,9 @@ def get_analytics_keywords_by_year(db: Session):
         year_data[year]["total_pubs"] += 1
         
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
-            # Split by comma or semicolon
-            keywords = re.split(r'[,;]\s*', kw_str)
+            # Split only by semicolon
+            keywords = re.split(r';\s*', kw_str)
+
             for kw in keywords:
                 cleaned = kw.strip().lower()
                 if cleaned and len(cleaned) > 2:
@@ -491,7 +494,8 @@ def get_analytics_keywords_by_grade(db: Session):
         grade_data[cleaned_nota]["total_pubs"] += 1
         
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
-            keywords = re.split(r'[,;]\s*', kw_str)
+            keywords = re.split(r';\s*', kw_str)
+
             for kw in keywords:
                 cleaned_kw = kw.strip().lower()
                 if cleaned_kw and len(cleaned_kw) > 2:
@@ -831,9 +835,10 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
             
         nota_str = str(nota).strip() if nota else "N/A"
         
-        # Split keywords
+        # Split keywords only by semicolon
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
-            pub_kws = {k.strip().lower() for k in re.split(r'[,;\n]\s*', kw_str) if k.strip()}
+            pub_kws = {k.strip().lower() for k in re.split(r';\s*', kw_str) if k.strip()}
+
             for cleaned in pub_kws:
                 if cleaned in req_keywords:
                     # Found a match!

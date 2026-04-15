@@ -57,12 +57,24 @@ const TrackingPanel = ({ stats, onSelectAspect }) => {
     );
 };
 
-const Amostra = ({ onSelectAspect }) => {
+const Amostra = ({ onSelectAspect, filters, refreshKey }) => {
+
     const [loading, setLoading] = useState(true);
-    const [sampleData, setSampleData] = useState([]);
+    const [rawSampleData, setRawSampleData] = useState([]);
     const [trackingStats, setTrackingStats] = useState(null);
     const [expandedRows, setExpandedRows] = useState(new Set());
     const [error, setError] = useState(null);
+
+    // Filtragem dos dados da amostra via useMemo com segurança
+    const sampleData = useMemo(() => {
+        if (!Array.isArray(rawSampleData)) return [];
+        return rawSampleData.filter(item => {
+            const matchUni = !filters?.university || item.universidade === filters.university;
+            const matchPpg = !filters?.ppg || item.ppg === filters.ppg;
+            return matchUni && matchPpg;
+        });
+    }, [rawSampleData, filters]);
+
 
     const stats = useMemo(() => {
         const total = sampleData.length;
@@ -90,7 +102,7 @@ const Amostra = ({ onSelectAspect }) => {
                 ]);
 
                 if (data && data.length > 0) {
-                    setSampleData(data);
+                    setRawSampleData(data);
                 } else {
                     setError("Nenhum dado encontrado na amostra. Verifique o arquivo Excel no servidor.");
                 }
@@ -106,7 +118,9 @@ const Amostra = ({ onSelectAspect }) => {
             }
         };
         fetchData();
-    }, []);
+    }, [refreshKey]);
+
+
 
     const toggleRow = (idx) => {
         const newExpanded = new Set(expandedRows);
@@ -193,11 +207,11 @@ const Amostra = ({ onSelectAspect }) => {
             <div className="flex items-center gap-4 px-1">
                 <div className="h-8 w-1.5 bg-indigo-600 rounded-full"></div>
                 <div>
-                    <h3 className="text-lg font-black text-gray-800 tracking-tight leading-none mb-1">Processamento das Publicações por Etapa de Análise</h3>
-                    <p className="text-[11px] text-gray-400 font-bold uppercase tracking-wider">Número de publicações analisadas por etapa de análise de acordo com a disponibilidade dos dados necessários</p>
+                    <h3 className="text-xl font-black text-gray-800 tracking-tight leading-none mb-1">Análise da Amostra Experimental</h3>
+                    <p className="text-[11px] text-gray-400 font-bold uppercase tracking-wider">Cruzamento de dados da CAPES/IES com monitoramento de scraping</p>
                 </div>
             </div>
-            <TrackingPanel stats={trackingStats} onSelectAspect={onSelectAspect} />
+
 
             <Card>
                 <div className="p-6 border-b border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center bg-white gap-4">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Card from './Card';
 import Spinner from './Spinner';
 import { getPpgTypesStats, getPpgYearsStats, getPpgMissingStats } from '../services/api';
@@ -21,27 +21,58 @@ const getMissingColorClass = (value) => {
     return 'text-emerald-600 font-semibold';
 };
 
-const DadosPPG = () => {
+const DadosPPG = ({ filters, refreshKey }) => {
+
     const [loading, setLoading] = useState(true);
-    const [typesData, setTypesData] = useState([]);
-    const [yearsData, setYearsData] = useState([]);
-    const [missingData, setMissingData] = useState([]);
+    const [rawTypesData, setRawTypesData] = useState([]);
+    const [rawYearsData, setRawYearsData] = useState([]);
+    const [rawMissingData, setRawMissingData] = useState([]);
+
+    // Filtros aplicados via useMemo para performance com segurança
+    const typesData = useMemo(() => {
+        if (!Array.isArray(rawTypesData)) return [];
+        return rawTypesData.filter(item => {
+            const matchUni = !filters?.university || item.universidade === filters.university;
+            const matchPpg = !filters?.ppg || item.ppg === filters.ppg;
+            return matchUni && matchPpg;
+        });
+    }, [rawTypesData, filters]);
+
+    const yearsData = useMemo(() => {
+        if (!Array.isArray(rawYearsData)) return [];
+        return rawYearsData.filter(item => {
+            const matchUni = !filters?.university || item.universidade === filters.university;
+            const matchPpg = !filters?.ppg || item.ppg === filters.ppg;
+            return matchUni && matchPpg;
+        });
+    }, [rawYearsData, filters]);
+
+    const missingData = useMemo(() => {
+        if (!Array.isArray(rawMissingData)) return [];
+        return rawMissingData.filter(item => {
+            const matchUni = !filters?.university || item.universidade === filters.university;
+            const matchPpg = !filters?.ppg || item.ppg === filters.ppg;
+            return matchUni && matchPpg;
+        });
+    }, [rawMissingData, filters]);
+
+
     const [allYears, setAllYears] = useState([]);
-    const [viewModeTypes, setViewModeTypes] = useState('table');
+    const [viewModeTypes, setViewModeTypes] = useState('chart');
     const [currentSlideTypes, setCurrentSlideTypes] = useState(0);
-    const [viewModeYears, setViewModeYears] = useState('table');
+    const [viewModeYears, setViewModeYears] = useState('chart');
 
     useEffect(() => {
-        const loadData = async () => {
+        const fetchData = async () => {
             try {
                 const [types, years, missing] = await Promise.all([
                     getPpgTypesStats(),
                     getPpgYearsStats(),
                     getPpgMissingStats()
                 ]);
-
-                setTypesData(types);
-                setMissingData(missing);
+                setRawTypesData(types);
+                setRawYearsData(years);
+                setRawMissingData(missing);
 
                 // Extract all unique years horizontally for the years table header
                 const yearsSet = new Set();
@@ -50,7 +81,7 @@ const DadosPPG = () => {
                 });
                 const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
                 setAllYears(sortedYears);
-                setYearsData(years);
+
 
             } catch (error) {
                 console.error("Error fetching analytics data", error);
@@ -59,8 +90,9 @@ const DadosPPG = () => {
             }
         };
 
-        loadData();
-    }, []);
+        fetchData();
+    }, [refreshKey]);
+
 
     const exportToCSV = (data, filename) => {
         // Build CSV string
@@ -1222,6 +1254,23 @@ const DadosPPG = () => {
                                     <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_ano)}`}>{row.falta_ano}</td>
                                 </tr>
                             ))}
+                            {/* Linha de Total */}
+                            {missingData.length > 0 && (
+                                <tr className="bg-gray-100 font-bold">
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 border-t-2 border-gray-300" colSpan={2}>TOTAL GERAL</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_resumo || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_palavras_chave || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_tipo_documento || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_autor || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_titulo || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_orientador || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_coorientador || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_referencia || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_assuntos || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_link_pdf || 0), 0)}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_ano || 0), 0)}</td>
+                                </tr>
+                            )}
                         </tbody>
                     </table>
                 </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Card from './Card';
 import Spinner from './Spinner';
 import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade, getKeywordEvolution } from '../services/api';
@@ -195,13 +195,14 @@ const KeywordEvolutionSection = () => {
     );
 };
 
-const PalavrasChave = () => {
+const PalavrasChave = ({ filters, refreshKey }) => {
+
     const [loading, setLoading] = useState(true);
     const [keywordsData, setKeywordsData] = useState([]);
     const [totalKeywords, setTotalKeywords] = useState(0);
     const [limit, setLimit] = useState(50);
     const [viewMode, setViewMode] = useState('table');
-    const [keywordsByPpg, setKeywordsByPpg] = useState([]);
+    const [rawKeywordsByPpg, setRawKeywordsByPpg] = useState([]);
     const [selectedPpgLabel, setSelectedPpgLabel] = useState("");
     const [selectedYearForPpg, setSelectedYearForPpg] = useState("Geral");
     const [ppgViewMode, setPpgViewMode] = useState('table');
@@ -215,6 +216,28 @@ const PalavrasChave = () => {
     const [gradeViewMode, setGradeViewMode] = useState('table');
     const [selectedGrade, setSelectedGrade] = useState("1");
 
+    // Lógica de filtragem via useMemo com segurança
+    const keywordsByPpg = useMemo(() => {
+        if (!Array.isArray(rawKeywordsByPpg)) return [];
+        return rawKeywordsByPpg.filter(item => {
+            const matchUni = !filters?.university || item.universidade === filters.university;
+            const matchPpg = !filters?.ppg || item.ppg === filters.ppg;
+            return matchUni && matchPpg;
+        });
+    }, [rawKeywordsByPpg, filters]);
+
+
+    // Atualizar seleção quando os dados filtrados mudarem
+    useEffect(() => {
+        if (keywordsByPpg.length > 0) {
+            // Se o atual não está na lista filtrada, reseta para o primeiro disponível
+            const stillExists = keywordsByPpg.some(k => k.label === selectedPpgLabel);
+            if (!stillExists) {
+                setSelectedPpgLabel(keywordsByPpg[0].label);
+            }
+        }
+    }, [keywordsByPpg, selectedPpgLabel]);
+
     useEffect(() => {
         const loadData = async () => {
             setLoading(true);
@@ -227,10 +250,11 @@ const PalavrasChave = () => {
                 ]);
                 setKeywordsData(general.keywords);
                 setTotalKeywords(general.total);
-                setKeywordsByPpg(byPpg);
+                setRawKeywordsByPpg(byPpg);
                 setKeywordsByYear(byYear);
                 setKeywordsByGrade(byGrade);
 
+                // Configuração inicial das seleções
                 if (byPpg.length > 0 && !selectedPpgLabel) {
                     setSelectedPpgLabel(byPpg[0].label);
                 }
@@ -244,7 +268,9 @@ const PalavrasChave = () => {
             }
         };
         loadData();
-    }, [limit]);
+    }, [limit, refreshKey]);
+
+
 
     const exportToCSV = (dataContent, filename) => {
         const csvContent = dataContent.map(e => e.join(";")).join("\n");
@@ -685,7 +711,7 @@ const PalavrasChave = () => {
                     <div id="table-keywords-general" className="overflow-x-auto p-6 bg-white">
                         <div className="mb-4 flex items-center justify-between">
                             <div className="text-sm text-gray-600 bg-blue-50 px-3 py-1 rounded-full border border-blue-100 font-medium">
-                                Total de Palavras-Chave Únicas encontradas: <span className="text-blue-700 font-bold">{totalKeywords.toLocaleString('pt-BR')}</span>
+                                Total de Palavras-Chave únicas encontradas: <span className="text-blue-700 font-bold">{totalKeywords.toLocaleString('pt-BR')}</span>
                             </div>
                         </div>
                         <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
