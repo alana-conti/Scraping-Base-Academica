@@ -387,6 +387,11 @@ class UnitauScraper(BaseScraper):
                     if titulo.lower().strip() in existing_urls:
                         continue
                     
+                    # Ignorar publicações específicas solicitadas pelo usuário (IDs: 315444, 356172)
+                    if any(x in detail_url for x in ["/315444", "/356172"]):
+                        tqdm.write(f"  [INFO] Ignorando publicação bloqueada: {titulo[:50]}...")
+                        continue
+                    
                     # Lógica de Bypass solicitada para a publicação 22 do PPG Gestão
                     # (Indice 21 se contarmos do 0, mas usamos count_saved + 1 para ser intuitivo)
                     should_skip_pdf = False
