@@ -99,6 +99,14 @@ const ColumnFilter = ({
                     type="text"
                     value={localValue}
                     onChange={(e) => setLocalValue(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === ' ') {
+                            e.stopPropagation();
+                        }
+                        if (e.key === 'Enter') {
+                            handleApply();
+                        }
+                    }}
                     placeholder={isAno ? 'Ex: 2023' : `Digite para filtrar...`}
                     className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-3"
                 />
