@@ -87,6 +87,9 @@ const TopicoEspecifico = () => {
         ];
 
         try {
+            // Aguarda renderização completa dos gráficos antes de capturar
+            await new Promise(resolve => setTimeout(resolve, 500));
+
             for (const chart of charts) {
                 if (chart.ref.current) {
                     const canvas = await html2canvas(chart.ref.current, { 
@@ -559,7 +562,7 @@ const TopicoEspecifico = () => {
                                         <XAxis dataKey="ano" axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
                                         <YAxis axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
                                         <Tooltip cursor={{fill: '#f8fafc'}} />
-                                        <Bar dataKey="quantidade" fill="#4f46e5" radius={[4, 4, 0, 0]} barSize={40}>
+                                        <Bar dataKey="quantidade" fill="#4f46e5" radius={[4, 4, 0, 0]} barSize={40} isAnimationActive={false}>
                                             <LabelList dataKey="quantidade" position="top" style={{ fill: '#4f46e5', fontSize: 12, fontWeight: 'bold' }} />
                                         </Bar>
                                     </BarChart>
@@ -590,7 +593,7 @@ const TopicoEspecifico = () => {
                                             width={100} 
                                         />
                                         <Tooltip cursor={{fill: '#f8fafc'}} />
-                                        <Bar dataKey="quantidade" fill="#0d9488" radius={[0, 4, 4, 0]} barSize={20}>
+                                        <Bar dataKey="quantidade" fill="#0d9488" radius={[0, 4, 4, 0]} barSize={20} isAnimationActive={false}>
                                             <LabelList dataKey="quantidade" position="right" style={{ fill: '#0d9488', fontSize: 11, fontWeight: 'bold' }} />
                                         </Bar>
                                     </BarChart>
@@ -599,12 +602,12 @@ const TopicoEspecifico = () => {
                         </div>
 
                         {/* 2. Termos e Palavras-chave (Lado a lado com IES) */}
-                        <div ref={chartKeywordsRef} className="bg-white p-8 pr-12 rounded-2xl border border-gray-100 shadow-sm col-span-1">
+                        <div ref={chartKeywordsRef} className="bg-white p-8 pr-14 rounded-2xl border border-gray-100 shadow-sm col-span-1" style={{ overflow: 'visible' }}>
                             <h3 className="text-xs font-bold text-gray-400 mb-6 uppercase tracking-widest flex items-center justify-between">
                                 Palavras-chave Frequentes
                                 <Info size={14} title="Clique nas palavras ou use a busca abaixo para comparar" className="cursor-help text-indigo-400" />
                             </h3>
-                            <div className="h-80">
+                            <div className="h-80" style={{ overflow: 'visible' }}>
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart 
                                         data={(analytics.keywords || []).slice(0, 10)} 
@@ -642,6 +645,7 @@ const TopicoEspecifico = () => {
                                             dataKey="frequencia" 
                                             radius={[0, 4, 4, 0]} 
                                             barSize={22} 
+                                            isAnimationActive={false}
                                         >
                                             <LabelList dataKey="frequencia" position="right" offset={10} style={{ fill: '#4f46e5', fontSize: 11, fontWeight: '900' }} />
                                             {(analytics.keywords || []).slice(0, 10).map((entry, index) => (
@@ -685,7 +689,7 @@ const TopicoEspecifico = () => {
                                                 return null;
                                             }}
                                         />
-                                        <Bar dataKey="quantidade" fill="#4f46e5" radius={[0, 6, 6, 0]} barSize={25}>
+                                        <Bar dataKey="quantidade" fill="#4f46e5" radius={[0, 6, 6, 0]} barSize={25} isAnimationActive={false}>
                                             <LabelList dataKey="quantidade" position="right" style={{ fill: '#4f46e5', fontSize: 12, fontWeight: 'bold' }} />
                                         </Bar>
                                     </BarChart>
