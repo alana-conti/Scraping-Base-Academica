@@ -204,21 +204,13 @@ const Amostra = ({ onSelectAspect, filters, refreshKey }) => {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-12">
-            <div className="flex items-center gap-4 px-1">
-                <div className="h-8 w-1.5 bg-indigo-600 rounded-full"></div>
-                <div>
-                    <h3 className="text-xl font-black text-gray-800 tracking-tight leading-none mb-1">Análise da Amostra Experimental</h3>
-                    <p className="text-[11px] text-gray-400 font-bold uppercase tracking-wider">Cruzamento de dados da CAPES/IES com monitoramento de scraping</p>
-                </div>
-            </div>
+
 
 
             <Card>
                 <div className="p-6 border-b border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center bg-white gap-4">
                     <div className="flex items-center gap-4">
-                        <div className="p-3 bg-gradient-to-br from-indigo-500 to-purple-600 text-white rounded-xl shadow-lg">
-                            <TableIcon size={24} />
-                        </div>
+                        <div className="h-10 w-1.5 bg-indigo-600 rounded-full"></div>
                         <div>
                             <h3 className="text-xl font-black text-gray-800 tracking-tight">Análise da Amostra Experimental</h3>
                             <p className="text-sm text-gray-500 font-medium italic">Cruzamento de dados da CAPES/IES com monitoramento de scraping</p>

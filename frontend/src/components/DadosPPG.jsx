@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Card from './Card';
 import Spinner from './Spinner';
-import { getPpgTypesStats, getPpgYearsStats, getPpgMissingStats } from '../services/api';
+import { getPpgTypesStats, getPpgYearsStats, getPpgMissingStats, getPpgStatsByGrade } from '../services/api';
 import html2canvas from 'html2canvas';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, LineChart, Line, ScatterChart, Scatter, ZAxis, Cell } from 'recharts';
 import { Table as TableIcon, BarChart3 as ChartIcon, BarChart2 as HistogramIcon, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -27,6 +27,7 @@ const DadosPPG = ({ filters, refreshKey }) => {
     const [rawTypesData, setRawTypesData] = useState([]);
     const [rawYearsData, setRawYearsData] = useState([]);
     const [rawMissingData, setRawMissingData] = useState([]);
+    const [gradeStats, setGradeStats] = useState([]);
 
     // Filtros aplicados via useMemo para performance com segurança
     const typesData = useMemo(() => {
@@ -58,35 +59,37 @@ const DadosPPG = ({ filters, refreshKey }) => {
 
 
     const [allYears, setAllYears] = useState([]);
-    const [viewModeTypes, setViewModeTypes] = useState('chart');
+    const [viewModeTypes, setViewModeTypes] = useState('table');
     const [currentSlideTypes, setCurrentSlideTypes] = useState(0);
-    const [viewModeYears, setViewModeYears] = useState('chart');
+    const [viewModeYears, setViewModeYears] = useState('table');
+    const [viewModeMissing, setViewModeMissing] = useState('table');
 
     useEffect(() => {
         const fetchData = async () => {
+            setLoading(true);
             try {
-                const [types, years, missing] = await Promise.all([
-                    getPpgTypesStats(),
-                    getPpgYearsStats(),
-                    getPpgMissingStats()
-                ]);
-                setRawTypesData(types);
-                setRawYearsData(years);
-                setRawMissingData(missing);
+                // Carrega dados de forma independente para evitar que uma falha bloqueie tudo
+                getPpgTypesStats().then(setRawTypesData).catch(e => console.error("Erro ao carregar tipos:", e));
+                
+                getPpgYearsStats().then(years => {
+                    setRawYearsData(years);
+                    const yearsSet = new Set();
+                    years.forEach(item => {
+                        Object.keys(item.anos).forEach(year => yearsSet.add(parseInt(year)));
+                    });
+                    const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
+                    setAllYears(sortedYears);
+                }).catch(e => console.error("Erro ao carregar anos:", e));
 
-                // Extract all unique years horizontally for the years table header
-                const yearsSet = new Set();
-                years.forEach(item => {
-                    Object.keys(item.anos).forEach(year => yearsSet.add(parseInt(year)));
-                });
-                const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
-                setAllYears(sortedYears);
-
+                getPpgMissingStats().then(setRawMissingData).catch(e => console.error("Erro ao carregar dados faltantes:", e));
+                
+                getPpgStatsByGrade().then(setGradeStats).catch(e => console.error("Erro ao carregar estatísticas por nota:", e));
 
             } catch (error) {
-                console.error("Error fetching analytics data", error);
+                console.error("Error in dashboard initialization", error);
             } finally {
-                setLoading(false);
+                // Pequeno delay para garantir que o loading não pisque se os dados vierem muito rápido ou houver eco
+                setTimeout(() => setLoading(false), 500);
             }
         };
 
@@ -111,12 +114,12 @@ const DadosPPG = ({ filters, refreshKey }) => {
     };
 
     const exportYearsCSV = () => {
-        const header = ['Universidade', 'Ano de Criação', 'Programa de Pós-graduação', ...allYears];
+        const header = ['Universidade', 'PPG', 'Ano de Criação', ...allYears];
         const rows = yearsData.map(row => {
             return [
                 row.universidade,
+                row.sigla || row.ppg,
                 row.ano_criacao || '-',
-                row.ppg,
                 ...allYears.map(year => row.anos[year] ? row.anos[year].total : 0)
             ];
         });
@@ -136,7 +139,7 @@ const DadosPPG = ({ filters, refreshKey }) => {
             element.style.overflow = 'visible';
 
             const canvas = await html2canvas(element, {
-                scale: 2,
+                scale: 3,
                 backgroundColor: '#ffffff',
                 windowWidth: element.scrollWidth, // Usa a largura total do conteúdo
                 width: element.scrollWidth
@@ -209,6 +212,52 @@ const DadosPPG = ({ filters, refreshKey }) => {
             </ResponsiveContainer>
         </div>
     );
+
+    const MissingDataChart = () => {
+        const chartData = missingData.map(row => ({
+            name: row.sigla || row.ppg,
+            label: `${row.universidade}/${row.sigla || row.ppg}`,
+            completas: row.completas,
+            incompletas: row.total - row.completas,
+            total: row.total
+        }));
+        
+        return (
+            <div id="chart-missing" className="p-4 h-[1200px] w-full bg-white flex flex-col items-center">
+                <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                        layout="vertical"
+                        data={chartData}
+                        margin={{ top: 50, right: 100, left: -40, bottom: 40 }}
+                    >
+                        <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={true} />
+                        <XAxis 
+                            type="number" 
+                            label={{ value: 'QUANTIDADE DE TRABALHOS', position: 'insideBottom', offset: -5, style: { fontSize: '11px', fontWeight: 'bold' } }}
+                        />
+                        <YAxis 
+                            type="category" 
+                            dataKey="label" 
+                            width={250} 
+                            tick={{ fontSize: 10 }}
+                            label={{ value: 'PPGS POR UNIVERSIDADE', position: 'insideTopLeft', offset: 0, dy: -35, dx: 250, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
+                        />
+                        <Tooltip 
+                            contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+                            cursor={{ fill: 'transparent' }}
+                        />
+                        <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                        <Bar dataKey="completas" name="Dados Completos" fill="#10b981" radius={[0, 4, 4, 0]} maxBarSize={30}>
+                            <LabelList dataKey="completas" position="right" fill="#065f46" fontSize={11} fontWeight="bold" />
+                        </Bar>
+                        <Bar dataKey="incompletas" name="Dados Incompletos" fill="#f59e0b" radius={[0, 4, 4, 0]} maxBarSize={30}>
+                            <LabelList dataKey="incompletas" position="right" fill="#92400e" fontSize={11} fontWeight="bold" />
+                        </Bar>
+                    </BarChart>
+                </ResponsiveContainer>
+            </div>
+        );
+    };
 
     const calculateStats = (values) => {
         if (!values || values.length === 0) return { mean: 0, median: 0, mode: 0 };
@@ -855,8 +904,8 @@ const DadosPPG = ({ filters, refreshKey }) => {
                                 />
                                 <Tooltip content={<CustomTooltipTotal />} cursor={{ fill: 'transparent' }} />
                                 <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                                <Line type="monotone" dataKey="mestrado" name="Mestrado (Dissertações)" stroke="#3b82f6" strokeWidth={3} activeDot={{ r: 8 }} />
-                                <Line type="monotone" dataKey="doutorado" name="Doutorado (Teses)" stroke="#1e3a8a" strokeWidth={3} activeDot={{ r: 8 }} />
+                                <Line type="monotone" dataKey="mestrado" name="Mestrado (Dissertações)" stroke="#3b82f6" strokeWidth={1.5} activeDot={{ r: 8 }} />
+                                <Line type="monotone" dataKey="doutorado" name="Doutorado (Teses)" stroke="#1e3a8a" strokeWidth={1.5} activeDot={{ r: 8 }} />
                             </LineChart>
                         </ResponsiveContainer>
                     </div>
@@ -890,7 +939,7 @@ const DadosPPG = ({ filters, refreshKey }) => {
                                         dataKey={key}
                                         name={key}
                                         stroke={colors[idx % colors.length]}
-                                        strokeWidth={2}
+                                        strokeWidth={1}
                                         activeDot={{ r: 6 }}
                                         hide={hiddenPpgs.has(key)}
                                     />
@@ -928,7 +977,7 @@ const DadosPPG = ({ filters, refreshKey }) => {
                                         dataKey={key}
                                         name={key}
                                         stroke={colors[idx % colors.length]}
-                                        strokeWidth={2}
+                                        strokeWidth={1}
                                         activeDot={{ r: 6 }}
                                         hide={hiddenPpgs.has(key)}
                                     />
@@ -1010,8 +1059,8 @@ const DadosPPG = ({ filters, refreshKey }) => {
                         onCsv={() => {
                             if (viewModeTypes === 'table' || (viewModeTypes === 'chart' && currentSlideTypes === 0)) {
                                 exportToCSV([
-                                    ['Universidade', 'Programa de Pós-graduação', 'Mestrado (Dissertações)', 'Doutorado (Teses)', 'Total'],
-                                    ...typesData.map(row => [row.universidade, row.ppg, row.mestrado, row.doutorado, row.total])
+                                    ['Universidade', 'PPG', 'Mestrado (Dissertações)', 'Doutorado (Teses)', 'Total'],
+                                    ...typesData.map(row => [row.universidade, row.sigla || row.ppg, row.mestrado, row.doutorado, row.total])
                                 ], 'tipos_trabalhos_ppg');
                             } else if (viewModeTypes === 'chart' && currentSlideTypes >= 5) {
                                 const currentYear = 2024;
@@ -1078,8 +1127,8 @@ const DadosPPG = ({ filters, refreshKey }) => {
                         <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Universidade</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Programa de Pós-graduação</th>
+                                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Universidade</th>
+                                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">PPG</th>
                                     <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Mestrado (Dissertações)</th>
                                     <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Doutorado (Teses)</th>
                                     <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Total</th>
@@ -1089,7 +1138,7 @@ const DadosPPG = ({ filters, refreshKey }) => {
                                 {typesData.map((row, idx) => (
                                     <tr key={idx} className="hover:bg-gray-50">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 border border-gray-200">{row.universidade}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 border border-gray-200">{row.ppg}</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 border border-gray-200">{row.sigla || row.ppg}</td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">{row.mestrado}</td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">{row.doutorado}</td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">{row.total}</td>
@@ -1175,9 +1224,9 @@ const DadosPPG = ({ filters, refreshKey }) => {
                         <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r border-gray-200">Universidade</th>
+                                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border-r border-gray-200">Universidade</th>
+                                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border-r border-gray-200">PPG</th>
                                     <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border-r border-gray-200">Ano de Criação</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-r border-gray-200">Programa de Pós-graduação</th>
                                     {allYears.map(year => (
                                         <th key={year} className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                                             {year}
@@ -1189,8 +1238,8 @@ const DadosPPG = ({ filters, refreshKey }) => {
                                 {yearsData.map((row, idx) => (
                                     <tr key={idx} className="hover:bg-gray-50">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 border-r border-gray-200">{row.universidade}</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 border-r border-gray-200">{row.sigla || row.ppg}</td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border-r border-gray-200">{row.ano_criacao || '-'}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 border-r border-gray-200">{row.ppg}</td>
                                         {allYears.map(year => (
                                             <td key={year} className="px-4 py-4 whitespace-nowrap text-sm text-center text-gray-500">
                                                 {row.anos[year] ? row.anos[year].total : '-'}
@@ -1206,74 +1255,150 @@ const DadosPPG = ({ filters, refreshKey }) => {
                 )}
             </div>
 
+            {/* Nova Tabela: Dados por Nota da Capes */}
             <div className="bg-white rounded-lg shadow mb-8">
                 <div className="p-6 border-b border-gray-200 flex justify-between items-center">
-                    <h3 className="text-lg font-bold text-gray-900">Dados Faltantes por PPG (N/A)</h3>
+                    <h3 className="text-lg font-bold text-gray-900">Trabalhos por Nota da Capes</h3>
                     <ActionButtons
                         onCsv={() => exportToCSV([
-                            ['Universidade', 'Programa de Pós-graduação', 'Sem Resumo', 'Sem Palavras-chave', 'Sem Tipo Doc', 'Sem Autor', 'Sem Título', 'Sem Orientador', 'Sem Coorientador', 'Sem Referência', 'Sem Assuntos', 'Sem PDF', 'Sem Ano'],
-                            ...missingData.map(row => [row.universidade, row.ppg, row.falta_resumo, row.falta_palavras_chave, row.falta_tipo_documento, row.falta_autor, row.falta_titulo, row.falta_orientador, row.falta_coorientador, row.falta_referencia, row.falta_assuntos, row.falta_link_pdf, row.falta_ano])
-                        ], 'dados_faltantes_ppg')}
-                        onImage={() => exportToImage('table-missing', 'dados_faltantes_ppg')}
+                            ['Nota Capes', 'Qtd. Dissertações', 'Qtd. Teses', 'Total Trabalhos'],
+                            ...gradeStats.map(row => [row.nota, row.dissertacoes, row.teses, row.dissertacoes + row.teses])
+                        ], 'trabalhos_por_nota_capes')}
+                        onImage={() => exportToImage('table-grade-stats', 'trabalhos_por_nota_capes')}
                     />
                 </div>
-                <div id="table-missing" className="overflow-x-auto p-6">
-                    <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
-                        <thead className="bg-gray-50">
+                <div id="table-grade-stats" className="overflow-x-auto p-6 bg-white">
+                    <table className="min-w-full divide-y divide-gray-300 border border-gray-300 rounded-lg overflow-hidden shadow-sm">
+                        <thead className="bg-gray-100/50">
                             <tr>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Universidade</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Programa de Pós-graduação</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Resumo</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Palavras-chave</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Tipo Doc</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Autor</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Título</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Orientador</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Coorientador</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Referência</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Assuntos</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem PDF</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sem Ano</th>
+                                <th className="px-4 py-2 text-center text-[10px] font-bold text-gray-500 uppercase tracking-widest border-b border-gray-300 border-r border-gray-300">Nota Capes</th>
+                                <th className="px-4 py-2 text-center text-[10px] font-bold text-indigo-600 uppercase tracking-widest border-b border-gray-300 border-r border-gray-300">Qtd. Dissertações</th>
+                                <th className="px-4 py-2 text-center text-[10px] font-bold text-blue-600 uppercase tracking-widest border-b border-gray-300 border-r border-gray-300">Qtd. Teses</th>
+                                <th className="px-4 py-2 text-center text-[10px] font-bold text-gray-800 uppercase tracking-widest border-b border-gray-300">Total Trabalhos</th>
                             </tr>
                         </thead>
-                        <tbody className="bg-white divide-y divide-gray-200">
-                            {missingData.map((row, idx) => (
-                                <tr key={idx} className="hover:bg-gray-50">
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{row.universidade}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{row.ppg}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_resumo)}`}>{row.falta_resumo}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_palavras_chave)}`}>{row.falta_palavras_chave}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_tipo_documento)}`}>{row.falta_tipo_documento}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_autor)}`}>{row.falta_autor}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_titulo)}`}>{row.falta_titulo}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_orientador)}`}>{row.falta_orientador}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_coorientador)}`}>{row.falta_coorientador}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_referencia)}`}>{row.falta_referencia}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_assuntos)}`}>{row.falta_assuntos}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_link_pdf)}`}>{row.falta_link_pdf}</td>
-                                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-center ${getMissingColorClass(row.falta_ano)}`}>{row.falta_ano}</td>
+                        <tbody className="bg-white divide-y divide-gray-300">
+                            {gradeStats.map((row, idx) => (
+                                <tr key={idx} className="hover:bg-indigo-50/10 transition-colors">
+                                    <td className="px-4 py-2 whitespace-nowrap text-[11px] text-center font-bold text-gray-700 border-r border-gray-300">{row.nota}</td>
+                                    <td className="px-4 py-2 whitespace-nowrap text-xs text-center font-bold text-indigo-600 border-r border-gray-300">{row.dissertacoes.toLocaleString()}</td>
+                                    <td className="px-4 py-2 whitespace-nowrap text-xs text-center font-bold text-blue-600 border-r border-gray-300">{row.teses.toLocaleString()}</td>
+                                    <td className="px-4 py-2 whitespace-nowrap text-xs text-center font-bold text-gray-800">{(row.dissertacoes + row.teses).toLocaleString()}</td>
                                 </tr>
                             ))}
-                            {/* Linha de Total */}
-                            {missingData.length > 0 && (
-                                <tr className="bg-gray-100 font-bold">
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 border-t-2 border-gray-300" colSpan={2}>TOTAL GERAL</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_resumo || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_palavras_chave || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_tipo_documento || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_autor || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_titulo || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_orientador || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_coorientador || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_referencia || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_assuntos || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_link_pdf || 0), 0)}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-900 border-t-2 border-gray-300">{missingData.reduce((sum, r) => sum + (r.falta_ano || 0), 0)}</td>
-                                </tr>
-                            )}
                         </tbody>
                     </table>
                 </div>
+            </div>
+
+            <div className="bg-white rounded-lg shadow mb-8">
+                <div className="p-6 border-b border-gray-200 flex justify-between items-center">
+                    <div className="flex items-center gap-4">
+                        <h3 className="text-lg font-bold text-gray-900">Dados Faltantes por PPG</h3>
+                        <div className="flex bg-gray-100 rounded-lg p-1 border border-gray-200">
+                            <button
+                                onClick={() => setViewModeMissing('table')}
+                                className={`p-1.5 rounded-md transition-colors flex items-center justify-center ${viewModeMissing === 'table' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                title="Ver Tabela"
+                            >
+                                <TableIcon size={18} />
+                            </button>
+                            <button
+                                onClick={() => setViewModeMissing('chart')}
+                                className={`p-1.5 rounded-md transition-colors flex items-center justify-center ${viewModeMissing === 'chart' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                title="Ver Gráfico"
+                            >
+                                <ChartIcon size={18} />
+                            </button>
+                        </div>
+                    </div>
+                    <ActionButtons
+                        onCsv={() => exportToCSV([
+                            ['Universidade', 'PPG', 'Total Trabalhos', 'Informações Completas*', 'Sem Resumo', 'Sem Palavras-chave', 'Sem Tipo Doc', 'Sem Autor', 'Sem Título', 'Sem Orientador', 'Sem Coorientador', 'Sem Referência', 'Sem Assuntos', 'Sem PDF', 'Sem Ano'],
+                            ...missingData.map(row => [row.universidade, row.sigla || row.ppg, row.total, row.completas, row.falta_resumo, row.falta_palavras_chave, row.falta_tipo_documento, row.falta_autor, row.falta_titulo, row.falta_orientador, row.falta_coorientador, row.falta_referencia, row.falta_assuntos, row.falta_link_pdf, row.falta_ano])
+                        ], 'dados_faltantes_ppg')}
+                        onImage={() => exportToImage(viewModeMissing === 'table' ? 'table-missing' : 'chart-missing', 'dados_faltantes_ppg')}
+                    />
+                </div>
+                {viewModeMissing === 'table' ? (
+                    <div id="table-missing" className="overflow-x-auto p-6 bg-white">
+                        <table className="min-w-full divide-y divide-gray-300 border border-gray-300 rounded-lg overflow-hidden shadow-sm">
+                            <thead className="bg-gray-100/50">
+                                <tr>
+                                    <th className="px-2 py-2 text-center text-[10px] font-bold text-gray-500 uppercase tracking-widest border-b border-gray-300 border-r border-gray-300">Universidade</th>
+                                    <th className="px-2 py-2 text-center text-[10px] font-bold text-indigo-600 uppercase tracking-widest border-b border-gray-300 border-r border-gray-300">PPG</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-500 uppercase tracking-widest border-b border-gray-300 border-r border-gray-300">Total Trabalhos</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-emerald-600 uppercase tracking-widest bg-emerald-50/30 border-b border-gray-300 border-r border-gray-300">Informações Completas*</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-400 uppercase tracking-tighter border-b border-gray-300 border-r border-gray-300">Sem Resumo</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-400 uppercase tracking-tighter border-b border-gray-300 border-r border-gray-300">Sem Palavras-chave</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-400 uppercase tracking-tighter border-b border-gray-300 border-r border-gray-300">Sem Tipo</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-400 uppercase tracking-tighter border-b border-gray-300 border-r border-gray-300">Sem Ano</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-400 uppercase tracking-tighter border-b border-gray-300 border-r border-gray-300">Sem Autor</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-400 uppercase tracking-tighter border-b border-gray-300 border-r border-gray-300">Sem Título</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-400 uppercase tracking-tighter border-b border-gray-300 border-r border-gray-300">Sem Orient.</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-400 uppercase tracking-tighter border-b border-gray-300 border-r border-gray-300">Sem PDF</th>
+                                    <th className="px-1 py-2 text-center text-[10px] font-bold text-gray-400 uppercase tracking-tighter border-b border-gray-300">Sem Ref.</th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-gray-300">
+                                {missingData.map((row, idx) => {
+                                    const formatVal = (val) => {
+                                        if (val === 0) return <span className="text-gray-400 font-normal">0 (0%)</span>;
+                                        const perc = ((val / row.total) * 100).toFixed(1);
+                                        return (
+                                            <div className="flex flex-col">
+                                                <span className="font-bold">{val}</span>
+                                                <span className="text-[9px] opacity-60 font-medium">({perc}%)</span>
+                                            </div>
+                                        );
+                                    };
+
+                                    return (
+                                        <tr key={idx} className="hover:bg-indigo-50/10 transition-colors">
+                                            <td className="px-2 py-1.5 whitespace-nowrap text-[11px] font-semibold text-blue-900 border-r border-gray-300">{row.universidade}</td>
+                                            <td className="px-2 py-1.5 whitespace-nowrap text-[11px] font-semibold text-indigo-500 border-r border-gray-300">{row.sigla || '-'}</td>
+                                            <td className="px-1.5 py-1.5 whitespace-nowrap text-xs text-center font-bold text-gray-600 bg-gray-50/50 border-r border-gray-300">{row.total}</td>
+                                            <td className="px-1.5 py-1.5 whitespace-nowrap text-xs text-center text-emerald-700 bg-emerald-50/20 border-r border-gray-300">
+                                                {formatVal(row.completas)}
+                                            </td>
+                                            <td className={`px-1 py-1.5 whitespace-nowrap text-[11px] text-center border-r border-gray-300 ${row.falta_resumo > 0 ? 'text-amber-700' : 'text-gray-400'}`}>{formatVal(row.falta_resumo)}</td>
+                                            <td className={`px-1 py-1.5 whitespace-nowrap text-[11px] text-center border-r border-gray-300 ${row.falta_palavras_chave > 0 ? 'text-amber-700' : 'text-gray-400'}`}>{formatVal(row.falta_palavras_chave)}</td>
+                                            <td className={`px-1 py-1.5 whitespace-nowrap text-[11px] text-center border-r border-gray-300 ${row.falta_tipo_documento > 0 ? 'text-amber-700' : 'text-gray-400'}`}>{formatVal(row.falta_tipo_documento)}</td>
+                                            <td className={`px-1 py-1.5 whitespace-nowrap text-[11px] text-center border-r border-gray-300 ${row.falta_ano > 0 ? 'text-amber-700' : 'text-gray-400'}`}>{formatVal(row.falta_ano)}</td>
+                                            <td className={`px-1 py-1.5 whitespace-nowrap text-[11px] text-center border-r border-gray-300 ${row.falta_autor > 0 ? 'text-amber-700' : 'text-gray-400'}`}>{formatVal(row.falta_autor)}</td>
+                                            <td className={`px-1 py-1.5 whitespace-nowrap text-[11px] text-center border-r border-gray-300 ${row.falta_titulo > 0 ? 'text-amber-700' : 'text-gray-400'}`}>{formatVal(row.falta_titulo)}</td>
+                                            <td className={`px-1 py-1.5 whitespace-nowrap text-[11px] text-center border-r border-gray-300 ${row.falta_orientador > 0 ? 'text-amber-700' : 'text-gray-400'}`}>{formatVal(row.falta_orientador)}</td>
+                                            <td className={`px-1 py-1.5 whitespace-nowrap text-[11px] text-center border-r border-gray-300 ${row.falta_link_pdf > 0 ? 'text-amber-700' : 'text-gray-400'}`}>{formatVal(row.falta_link_pdf)}</td>
+                                            <td className={`px-1 py-1.5 whitespace-nowrap text-[11px] text-center ${row.falta_referencia > 0 ? 'text-amber-700' : 'text-gray-400'}`}>{formatVal(row.falta_referencia)}</td>
+                                        </tr>
+                                    );
+                                })}
+                                
+                                {missingData.length > 0 && (
+                                    <tr className="bg-gray-800 text-white font-bold text-[10px] uppercase tracking-widest">
+                                        <td className="px-2 py-3 border-r border-gray-700" colSpan={2}>TOTAL GERAL DA AMOSTRA</td>
+                                        <td className="px-1.5 py-3 text-center border-r border-gray-700">{missingData.reduce((sum, r) => sum + r.total, 0)}</td>
+                                        <td className="px-1.5 py-3 text-center bg-gray-700/50 border-r border-gray-700">{missingData.reduce((sum, r) => sum + r.completas, 0)}</td>
+                                        <td className="px-1 py-3 text-center border-r border-gray-700">{missingData.reduce((sum, r) => sum + r.falta_resumo, 0)}</td>
+                                        <td className="px-1 py-3 text-center border-r border-gray-300">{missingData.reduce((sum, r) => sum + r.falta_palavras_chave, 0)}</td>
+                                        <td className="px-1 py-3 text-center border-r border-gray-300">{missingData.reduce((sum, r) => sum + r.falta_tipo_documento, 0)}</td>
+                                        <td className="px-1 py-3 text-center border-r border-gray-300">{missingData.reduce((sum, r) => sum + r.falta_ano, 0)}</td>
+                                        <td className="px-1 py-3 text-center border-r border-gray-300">{missingData.reduce((sum, r) => sum + r.falta_autor, 0)}</td>
+                                        <td className="px-1 py-3 text-center border-r border-gray-300">{missingData.reduce((sum, r) => sum + r.falta_titulo, 0)}</td>
+                                        <td className="px-1 py-3 text-center border-r border-gray-300">{missingData.reduce((sum, r) => sum + r.falta_orientador, 0)}</td>
+                                        <td className="px-1 py-3 text-center border-r border-gray-300">{missingData.reduce((sum, r) => sum + r.falta_link_pdf, 0)}</td>
+                                        <td className="px-1 py-3 text-center">{missingData.reduce((sum, r) => sum + r.falta_referencia, 0)}</td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                        <p className="mt-4 text-[9px] text-gray-400 font-medium italic">
+                            * Informações Completas: Registros que possuem simultaneamente Resumo, Palavras-chave e PDF disponível.
+                        </p>
+                    </div>
+                ) : (
+                    <MissingDataChart />
+                )}
             </div>
         </div>
     );

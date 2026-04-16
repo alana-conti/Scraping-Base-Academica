@@ -40,6 +40,15 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+import re
+
+def sanitize_for_excel(text):
+    if not isinstance(text, str):
+        return text
+    # Remove characters that are not allowed in XML 1.0 (Excel format)
+    # This includes control characters that often appear in PDFs or botched scrapes
+    return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]', '', text)
+
 app = FastAPI(title="Academic Scraper API")
 
 app.add_middleware(
@@ -194,6 +203,7 @@ def read_publications(
     sort_by: str = 'id',
     order: str = 'asc',
     filters: str = None,
+    search: str = None,
     db: Session = Depends(get_db)
 ):
     filters_dict = None
@@ -203,7 +213,7 @@ def read_publications(
         except json.JSONDecodeError:
             pass
     
-    result = crud.get_publications(db, skip=skip, limit=limit, type_filter=type, sort_by=sort_by, order=order, filters=filters_dict)
+    result = crud.get_publications(db, skip=skip, limit=limit, type_filter=type, sort_by=sort_by, order=order, filters=filters_dict, search=search)
     
     # Map to DTO
     publications_dto = []
@@ -243,11 +253,38 @@ def read_universities(db: Session = Depends(get_db)):
     return [{"id": u.id, "name": u.name, "region": u.region} for u in universities]
 
 @app.get("/export/csv")
-def export_csv(db: Session = Depends(get_db)):
-    # Query all data with relationships
-    pubs = db.query(models.Publication).options(
-        joinedload(models.Publication.ppg).joinedload(models.PPG.university)
-    ).all()
+def export_csv(
+    type: str = None, 
+    sort_by: str = 'id',
+    order: str = 'asc',
+    filters: str = None,
+    ids: str = None,
+    search: str = None,
+    db: Session = Depends(get_db)
+):
+    ids_list = None
+    if ids:
+        try:
+            ids_list = json.loads(ids)
+        except json.JSONDecodeError:
+            pass
+
+    if ids_list:
+        # If specific IDs are selected, ignore other filters
+        pubs = db.query(models.Publication).options(
+            joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+        ).filter(models.Publication.id.in_(ids_list)).all()
+    else:
+        filters_dict = None
+        if filters:
+            try:
+                filters_dict = json.loads(filters)
+            except json.JSONDecodeError:
+                pass
+                
+        # Use crud.get_publications but without limit to get all filtered data
+        result = crud.get_publications(db, limit=None, type_filter=type, sort_by=sort_by, order=order, filters=filters_dict, search=search)
+        pubs = result["data"]
     
     # Convert to list of dicts
     data = []
@@ -256,6 +293,7 @@ def export_csv(db: Session = Depends(get_db)):
             "ID": p.id,
             "Universidade": p.ppg.university.name if p.ppg and p.ppg.university else "N/A",
             "PPG": p.ppg.nome_programa if p.ppg else "N/A",
+            "Sigla": p.ppg.sigla if p.ppg else "N/A",
             "Tipo_documento": p.tipo_documento,
             "Autor": p.autor,
             "Título": p.titulo,
@@ -279,37 +317,71 @@ def export_csv(db: Session = Depends(get_db)):
     return FileResponse(filepath, media_type='text/csv', filename=filename)
 
 @app.get("/export/excel")
-def export_excel(db: Session = Depends(get_db)):
-    pubs = db.query(models.Publication).options(
-        joinedload(models.Publication.ppg).joinedload(models.PPG.university)
-    ).all()
+def export_excel(
+    type: str = None, 
+    sort_by: str = 'id',
+    order: str = 'asc',
+    filters: str = None,
+    ids: str = None,
+    search: str = None,
+    db: Session = Depends(get_db)
+):
+    ids_list = None
+    if ids:
+        try:
+            ids_list = json.loads(ids)
+        except json.JSONDecodeError:
+            pass
+
+    if ids_list:
+        pubs = db.query(models.Publication).options(
+            joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+        ).filter(models.Publication.id.in_(ids_list)).all()
+    else:
+        filters_dict = None
+        if filters:
+            try:
+                filters_dict = json.loads(filters)
+            except json.JSONDecodeError:
+                pass
+                
+        # Use crud.get_publications but without limit to get all filtered data
+        result = crud.get_publications(db, limit=None, type_filter=type, sort_by=sort_by, order=order, filters=filters_dict, search=search)
+        pubs = result["data"]
+    
     data = []
     for p in pubs:
         data.append({
             "ID": p.id,
-            "Universidade": p.ppg.university.name if p.ppg and p.ppg.university else "N/A",
-            "PPG": p.ppg.nome_programa if p.ppg else "N/A",
-            "Tipo_documento": p.tipo_documento,
-            "Autor": p.autor,
-            "Título": p.titulo,
-            "Orientador": p.orientador,
-            "Coorientador": p.coorientador,
-            "Referência": p.referencia,
-            "Assuntos": p.assuntos,
-            "Palavras_Chave": p.palavras_chave,
+            "Universidade": sanitize_for_excel(p.ppg.university.name if p.ppg and p.ppg.university else "N/A"),
+            "PPG": sanitize_for_excel(p.ppg.nome_programa if p.ppg else "N/A"),
+            "Sigla": sanitize_for_excel(p.ppg.sigla if p.ppg else "N/A"),
+            "Tipo_documento": sanitize_for_excel(p.tipo_documento),
+            "Autor": sanitize_for_excel(p.autor),
+            "Título": sanitize_for_excel(p.titulo),
+            "Orientador": sanitize_for_excel(p.orientador),
+            "Coorientador": sanitize_for_excel(p.coorientador),
+            "Referência": sanitize_for_excel(p.referencia),
+            "Assuntos": sanitize_for_excel(p.assuntos),
+            "Palavras_Chave": sanitize_for_excel(p.palavras_chave),
             "Link_PDF": p.link_pdf,
             "Fonte_URL": p.fonte_url,
             "Ano": p.ano,
             "Caminho_Local": p.caminho_local,
-            "Resumo": p.resumo
+            "Resumo": sanitize_for_excel(p.resumo)
         })
     
-    df = pd.DataFrame(data)
-    filename = f"export_academic_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
-    filepath = os.path.join(os.getcwd(), filename)
-    df.to_excel(filepath, index=False)
-    
-    return FileResponse(filepath, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename=filename)
+    try:
+        df = pd.DataFrame(data)
+        filename = f"export_academic_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+        filepath = os.path.join(os.getcwd(), filename)
+        df.to_excel(filepath, index=False, engine='openpyxl')
+        return FileResponse(filepath, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename=filename)
+    except Exception as e:
+        log_path = r"c:\Users\vande\Documents\Mestrado Alana\Maiko-dissertação\Scraping Teses e Dissertações\backend\export_error.log"
+        with open(log_path, "a") as f:
+            f.write(f"{datetime.now()}: Error exporting to Excel: {str(e)}\n")
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/analytics/ppg-types")
 def analytics_ppg_types(db: Session = Depends(get_db)):
@@ -338,6 +410,10 @@ def analytics_keywords_by_year(db: Session = Depends(get_db)):
 @app.get("/analytics/keywords-by-grade")
 def analytics_keywords_by_grade(db: Session = Depends(get_db)):
     return crud.get_analytics_keywords_by_grade(db)
+
+@app.get("/analytics/stats-by-grade")
+def analytics_stats_by_grade(db: Session = Depends(get_db)):
+    return crud.get_analytics_stats_by_grade(db)
 
 @app.get("/analytics/keywords-evolution")
 def analytics_keywords_evolution(keywords: List[str] = Query(default=[]), db: Session = Depends(get_db)):

@@ -167,7 +167,7 @@ const KeywordEvolutionSection = () => {
                                 <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
                                 <Legend wrapperStyle={{ paddingTop: '20px' }} />
                                 {kws.map((kw, i) => (
-                                    <Line key={kw} type="monotone" dataKey={kw} stroke={colors[i % colors.length]} strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                                    <Line key={kw} type="monotone" dataKey={kw} stroke={colors[i % colors.length]} strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
                                 ))}
                             </LineChart>
                         </ResponsiveContainer>
@@ -181,11 +181,11 @@ const KeywordEvolutionSection = () => {
                                 <YAxis tick={{fontSize: 12, fill: '#666'}} />
                                 <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
                                 <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                                <Line type="monotone" dataKey="Nota 3" stroke="#ef4444" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
-                                <Line type="monotone" dataKey="Nota 4" stroke="#f97316" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
-                                <Line type="monotone" dataKey="Nota 5" stroke="#eab308" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
-                                <Line type="monotone" dataKey="Nota 6" stroke="#22c55e" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
-                                <Line type="monotone" dataKey="Nota 7" stroke="#3b82f6" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 3" stroke="#ef4444" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 4" stroke="#f97316" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 5" stroke="#eab308" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 6" stroke="#22c55e" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 7" stroke="#3b82f6" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
                             </LineChart>
                         </ResponsiveContainer>
                     </div>

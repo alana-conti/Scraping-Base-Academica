@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Filter, GripVertical } from 'lucide-react';
+import { Filter, GripVertical, CheckSquare, Square } from 'lucide-react';
+import Checkbox from './Checkbox';
 import {
     DndContext,
     closestCenter,
@@ -84,7 +85,6 @@ const SortableHeader = ({ col, hasActiveFilter, isSorted, filters, openFilterCol
         </th>
     );
 };
-
 const Table = ({ 
     data, 
     columns: initialColumns, 
@@ -93,7 +93,9 @@ const Table = ({
     universities = [],
     sortConfig = null,
     onSortChange = null,
-    onColumnsChange = null
+    onColumnsChange = null,
+    selectedIds = [],
+    onSelectionChange = null
 }) => {
     const [columns, setColumns] = useState(initialColumns);
     const [openFilterColumn, setOpenFilterColumn] = useState(null);
@@ -162,6 +164,20 @@ const Table = ({
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
+                                    {onSelectionChange && (
+                                        <th className="px-6 py-3 bg-gray-50 text-left">
+                                            <Checkbox
+                                                checked={data.length > 0 && selectedIds.length === data.length}
+                                                onChange={(e) => {
+                                                    if (e.target.checked) {
+                                                        onSelectionChange(data.map(row => row.id));
+                                                    } else {
+                                                        onSelectionChange([]);
+                                                    }
+                                                }}
+                                            />
+                                        </th>
+                                    )}
                                     <DndContext
                                         sensors={sensors}
                                         collisionDetection={closestCenter}
@@ -197,7 +213,20 @@ const Table = ({
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
                                 {data.map((row, rowIdx) => (
-                                    <tr key={row.id || rowIdx}>
+                                    <tr key={row.id || rowIdx} className={selectedIds.includes(row.id) ? 'bg-indigo-50' : ''}>
+                                        {onSelectionChange && (
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                <Checkbox
+                                                    checked={selectedIds.includes(row.id)}
+                                                    onChange={() => {
+                                                        const newSelected = selectedIds.includes(row.id)
+                                                            ? selectedIds.filter(id => id !== row.id)
+                                                            : [...selectedIds, row.id];
+                                                        onSelectionChange(newSelected);
+                                                    }}
+                                                />
+                                            </td>
+                                        )}
                                         {columns.map((col, colIdx) => (
                                             <td key={colIdx} className={`px-6 py-4 text-sm text-gray-500 ${col.className || 'whitespace-nowrap'}`}>
                                                 {col.render ? col.render(row) : row[col.accessor]}

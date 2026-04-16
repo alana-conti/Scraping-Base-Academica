@@ -4,7 +4,9 @@ import Button from './Button';
 const Pagination = ({ currentPage, totalCount, pageSize, onPageChange }) => {
     const totalPages = Math.ceil(totalCount / pageSize);
 
-    if (totalPages <= 1) return null;
+    if (totalCount === 0) return null;
+
+    const showNavigation = totalPages > 1;
 
     const handleFirst = () => {
         onPageChange(1);
@@ -38,73 +40,77 @@ const Pagination = ({ currentPage, totalCount, pageSize, onPageChange }) => {
                         de <span className="font-medium">{totalCount}</span> resultados
                     </p>
                 </div>
-                <div>
-                    <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
-                        <Button
-                            variant="secondary"
-                            onClick={handleFirst}
-                            disabled={currentPage === 1}
-                        >
-                            &lt;&lt;
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            onClick={handlePrevious}
-                            disabled={currentPage === 1}
-                        >
-                            &lt;
-                        </Button>
-                        <span className="inline-flex items-center px-4 py-2 text-sm font-semibold text-gray-700 ring-1 ring-inset ring-gray-300 focus:outline-offset-0">
-                            Página {currentPage} de {totalPages}
-                        </span>
-                        <Button
-                            variant="secondary"
-                            onClick={handleNext}
-                            disabled={currentPage === totalPages}
-                        >
-                            &gt;
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            onClick={handleLast}
-                            disabled={currentPage === totalPages}
-                        >
-                            &gt;&gt;
-                        </Button>
-                    </nav>
-                </div>
+                {showNavigation && (
+                    <div>
+                        <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
+                            <Button
+                                variant="secondary"
+                                onClick={handleFirst}
+                                disabled={currentPage === 1}
+                            >
+                                &lt;&lt;
+                            </Button>
+                            <Button
+                                variant="secondary"
+                                onClick={handlePrevious}
+                                disabled={currentPage === 1}
+                            >
+                                &lt;
+                            </Button>
+                            <span className="inline-flex items-center px-4 py-2 text-sm font-semibold text-gray-700 ring-1 ring-inset ring-gray-300 focus:outline-offset-0">
+                                Página {currentPage} de {totalPages}
+                            </span>
+                            <Button
+                                variant="secondary"
+                                onClick={handleNext}
+                                disabled={currentPage === totalPages}
+                            >
+                                &gt;
+                            </Button>
+                            <Button
+                                variant="secondary"
+                                onClick={handleLast}
+                                disabled={currentPage === totalPages}
+                            >
+                                &gt;&gt;
+                            </Button>
+                        </nav>
+                    </div>
+                )}
             </div>
             {/* Mobile View */}
-            <div className="flex flex-1 justify-between sm:hidden gap-2">
-                <Button
-                    variant="secondary"
-                    onClick={handleFirst}
-                    disabled={currentPage === 1}
-                >
-                    &lt;&lt;
-                </Button>
-                <Button
-                    variant="secondary"
-                    onClick={handlePrevious}
-                    disabled={currentPage === 1}
-                >
-                    &lt;
-                </Button>
-                <Button
-                    variant="secondary"
-                    onClick={handleNext}
-                    disabled={currentPage === totalPages}
-                >
-                    &gt;
-                </Button>
-                <Button
-                    variant="secondary"
-                    onClick={handleLast}
-                    disabled={currentPage === totalPages}
-                >
-                    &gt;&gt;
-                </Button>
-            </div>
+            {showNavigation && (
+                <div className="flex flex-1 justify-between sm:hidden gap-2">
+                    <Button
+                        variant="secondary"
+                        onClick={handleFirst}
+                        disabled={currentPage === 1}
+                    >
+                        &lt;&lt;
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        onClick={handlePrevious}
+                        disabled={currentPage === 1}
+                    >
+                        &lt;
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        onClick={handleNext}
+                        disabled={currentPage === totalPages}
+                    >
+                        &gt;
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        onClick={handleLast}
+                        disabled={currentPage === totalPages}
+                    >
+                        &gt;&gt;
+                    </Button>
+                </div>
+            )}
         </div>
     );
 };

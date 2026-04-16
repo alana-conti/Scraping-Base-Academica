@@ -1,5 +1,12 @@
 from sqlalchemy.orm import Session, joinedload
+from typing import Optional, List, Dict
 from . import models
+import os
+from ..utils.keyword_normalizer import KeywordNormalizer
+
+# Instância global do normalizador para as análises
+normalizer = KeywordNormalizer()
+
 
 def get_or_create_university(db: Session, name: str, region: str = None):
     uni = db.query(models.University).filter(models.University.name == name).first()
@@ -62,7 +69,9 @@ def create_publication(db: Session, publication_data: dict, ppg_id: int):
     db.refresh(db_pub)
     return db_pub
 
-def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: str = None, sort_by: str = 'id', order: str = 'asc', filters: dict = None):
+from sqlalchemy import func, or_
+
+def get_publications(db: Session, skip: int = 0, limit: Optional[int] = 100, type_filter: str = None, sort_by: str = 'id', order: str = 'asc', filters: dict = None, search: str = None):
     query = db.query(models.Publication).options(
         joinedload(models.Publication.ppg).joinedload(models.PPG.university)
     )
@@ -70,6 +79,17 @@ def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: 
     if type_filter and type_filter != 'all':
         query = query.filter(models.Publication.tipo_documento == type_filter)
     
+    # Apply global search
+    if search:
+        search_filter = or_(
+            models.Publication.titulo.ilike(f"%{search}%"),
+            models.Publication.autor.ilike(f"%{search}%"),
+            models.Publication.orientador.ilike(f"%{search}%"),
+            models.Publication.resumo.ilike(f"%{search}%"),
+            models.Publication.palavras_chave.ilike(f"%{search}%")
+        )
+        query = query.filter(search_filter)
+
     # Apply filters
     if filters:
         # Specific ID filter
@@ -137,7 +157,10 @@ def get_publications(db: Session, skip: int = 0, limit: int = 100, type_filter: 
     else:
         query = query.order_by(sort_column.asc())
         
-    data = query.offset(skip).limit(limit).all()
+    if limit is not None:
+        data = query.offset(skip).limit(limit).all()
+    else:
+        data = query.all()
     
     return {"data": data, "total": total}
 
@@ -189,7 +212,7 @@ def get_analytics_ppg_types(db: Session):
         key = (uni_name, ppg_name)
         if key not in data:
             label = f"{uni_name}/{sigla}" if sigla else uni_name
-            data[key] = {"Mestrado": 0, "Doutorado": 0, "Universidade": uni_name, "PPG": ppg_name, "label": label}
+            data[key] = {"Mestrado": 0, "Doutorado": 0, "Universidade": uni_name, "PPG": ppg_name, "Sigla": sigla, "label": label}
         
         # Normalize types
         t = (tipo or "").lower()
@@ -203,6 +226,7 @@ def get_analytics_ppg_types(db: Session):
         {
             "universidade": v["Universidade"], 
             "ppg": v["PPG"], 
+            "sigla": v["Sigla"],
             "label": v["label"], 
             "mestrado": v["Mestrado"], 
             "doutorado": v["Doutorado"],
@@ -231,7 +255,7 @@ def get_analytics_ppg_years(db: Session):
         key = (uni_name, ppg_name)
         if key not in data:
             label = f"{uni_name}/{sigla}" if sigla else uni_name
-            data[key] = {"anos": {}, "Universidade": uni_name, "PPG": ppg_name, "label": label, "ano_criacao": ano_criacao}
+            data[key] = {"anos": {}, "Universidade": uni_name, "PPG": ppg_name, "Sigla": sigla, "label": label, "ano_criacao": ano_criacao}
             
         ano_int = int(ano)
         if ano_int not in data[key]["anos"]:
@@ -245,20 +269,18 @@ def get_analytics_ppg_years(db: Session):
         elif "tese" in t or "doutorado" in t:
             data[key]["anos"][ano_int]["doutorado"] += count
         
-    return [{"universidade": v["Universidade"], "ppg": v["PPG"], "label": v["label"], "ano_criacao": v["ano_criacao"], "anos": v["anos"]} for v in data.values()]
+    return [{"universidade": v["Universidade"], "ppg": v["PPG"], "sigla": v["Sigla"], "label": v["label"], "ano_criacao": v["ano_criacao"], "anos": v["anos"]} for v in data.values()]
 
 def get_analytics_ppg_missing(db: Session):
     from sqlalchemy import func, case
     
     # Check if string is null, entirely whitespace, 'n/a', etc.
-    resumo_nulo = case(
-        ((models.Publication.resumo == None) | (models.Publication.resumo == '') | (models.Publication.resumo == 'N/A') | (models.Publication.resumo == 'n/a'), 1),
-        else_=0
-    )
-    palavras_nulas = case(
-        ((models.Publication.palavras_chave == None) | (models.Publication.palavras_chave == '') | (models.Publication.palavras_chave == 'N/A') | (models.Publication.palavras_chave == 'n/a'), 1),
-        else_=0
-    )
+    resumo_vazio = (models.Publication.resumo == None) | (models.Publication.resumo == '') | (models.Publication.resumo == 'N/A') | (models.Publication.resumo == 'n/a')
+    palavras_vazio = (models.Publication.palavras_chave == None) | (models.Publication.palavras_chave == '') | (models.Publication.palavras_chave == 'N/A') | (models.Publication.palavras_chave == 'n/a')
+    pdf_vazio = (models.Publication.link_pdf == None) | (models.Publication.link_pdf == '') | (models.Publication.link_pdf == 'N/A') | (models.Publication.link_pdf == 'n/a') | (models.Publication.id.in_([258, 323, 447, 673, 778, 867, 1799, 1912, 1913, 1916]))
+    
+    resumo_nulo = case((resumo_vazio, 1), else_=0)
+    palavras_nulas = case((palavras_vazio, 1), else_=0)
     tipo_documento_nulo = case(((models.Publication.tipo_documento == None) | (models.Publication.tipo_documento == '') | (models.Publication.tipo_documento == 'N/A') | (models.Publication.tipo_documento == 'n/a'), 1), else_=0)
     autor_nulo = case(((models.Publication.autor == None) | (models.Publication.autor == '') | (models.Publication.autor == 'N/A') | (models.Publication.autor == 'n/a'), 1), else_=0)
     titulo_nulo = case(((models.Publication.titulo == None) | (models.Publication.titulo == '') | (models.Publication.titulo == 'N/A') | (models.Publication.titulo == 'n/a'), 1), else_=0)
@@ -266,12 +288,21 @@ def get_analytics_ppg_missing(db: Session):
     coorientador_nulo = case(((models.Publication.coorientador == None) | (models.Publication.coorientador == '') | (models.Publication.coorientador == 'N/A') | (models.Publication.coorientador == 'n/a'), 1), else_=0)
     referencia_nula = case(((models.Publication.referencia == None) | (models.Publication.referencia == '') | (models.Publication.referencia == 'N/A') | (models.Publication.referencia == 'n/a'), 1), else_=0)
     assuntos_nulos = case(((models.Publication.assuntos == None) | (models.Publication.assuntos == '') | (models.Publication.assuntos == 'N/A') | (models.Publication.assuntos == 'n/a'), 1), else_=0)
-    link_pdf_nulo = case(((models.Publication.link_pdf == None) | (models.Publication.link_pdf == '') | (models.Publication.link_pdf == 'N/A') | (models.Publication.link_pdf == 'n/a') | (models.Publication.id.in_([258, 323, 447, 673, 778, 867])), 1), else_=0)
+    link_pdf_nulo = case((pdf_vazio, 1), else_=0)
     ano_nulo = case(((models.Publication.ano == None), 1), else_=0)
+    
+    # Informação Completa: Possui Resumo E Palavras E PDF simultaneamente
+    informacao_completa = case(
+        (~resumo_vazio & ~palavras_vazio & ~pdf_vazio, 1),
+        else_=0
+    )
     
     results = db.query(
         models.University.name,
         models.PPG.nome_programa,
+        models.PPG.sigla,
+        func.count(models.Publication.id).label('total_pubs'),
+        func.sum(informacao_completa).label('completas'),
         func.sum(resumo_nulo).label('falta_resumo'),
         func.sum(palavras_nulas).label('falta_palavras_chave'),
         func.sum(tipo_documento_nulo).label('falta_tipo_documento'),
@@ -280,27 +311,30 @@ def get_analytics_ppg_missing(db: Session):
         func.sum(orientador_nulo).label('falta_orientador'),
         func.sum(coorientador_nulo).label('falta_coorientador'),
         func.sum(referencia_nula).label('falta_referencia'),
-        func.sum(assuntos_nulos).label('falta_assuntos'),
         func.sum(link_pdf_nulo).label('falta_link_pdf'),
-        func.sum(ano_nulo).label('falta_ano')
+        func.sum(ano_nulo).label('falta_ano'),
+        func.sum(assuntos_nulos).label('falta_assuntos')
     ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
      .join(models.University, models.PPG.university_id == models.University.id)\
-     .group_by(models.University.name, models.PPG.nome_programa).all()
+     .group_by(models.University.name, models.PPG.nome_programa, models.PPG.sigla).all()
      
     return [{
         "universidade": r[0], 
         "ppg": r[1], 
-        "falta_resumo": int(r[2] or 0), 
-        "falta_palavras_chave": int(r[3] or 0),
-        "falta_tipo_documento": int(r[4] or 0),
-        "falta_autor": int(r[5] or 0),
-        "falta_titulo": int(r[6] or 0),
-        "falta_orientador": int(r[7] or 0),
-        "falta_coorientador": int(r[8] or 0),
-        "falta_referencia": int(r[9] or 0),
-        "falta_assuntos": int(r[10] or 0),
-        "falta_link_pdf": int(r[11] or 0),
-        "falta_ano": int(r[12] or 0)
+        "sigla": r[2],
+        "total": r[3],
+        "completas": int(r[4] or 0),
+        "falta_resumo": int(r[5] or 0), 
+        "falta_palavras_chave": int(r[6] or 0),
+        "falta_tipo_documento": int(r[7] or 0),
+        "falta_autor": int(r[8] or 0),
+        "falta_titulo": int(r[9] or 0),
+        "falta_orientador": int(r[10] or 0),
+        "falta_coorientador": int(r[11] or 0),
+        "falta_referencia": int(r[12] or 0),
+        "falta_link_pdf": int(r[13] or 0),
+        "falta_ano": int(r[14] or 0),
+        "falta_assuntos": int(r[15] or 0)
     } for r in results]
 
 def get_analytics_keywords(db: Session, limit: int = 50):
@@ -319,11 +353,11 @@ def get_analytics_keywords(db: Session, limit: int = 50):
         if keywords_str:
             # Split only by semicolon
             keywords = re.split(r';\s*', keywords_str)
-
             for kw in keywords:
-                cleaned = kw.strip().lower()
-                if cleaned and len(cleaned) > 2:
-                    keyword_counts[cleaned] = keyword_counts.get(cleaned, 0) + 1
+                # Aplica normalização avançada (singular, ordem, typos)
+                normalized = normalizer.normalize(kw)
+                if normalized and len(normalized) > 2:
+                    keyword_counts[normalized] = keyword_counts.get(normalized, 0) + 1
                     
     # Sort descending and limit
     sorted_keywords = sorted(keyword_counts.items(), key=lambda x: x[1], reverse=True)
@@ -337,6 +371,7 @@ def get_analytics_keywords_by_ppg(db: Session):
     from sqlalchemy import func
     import re
     from collections import Counter
+
 
     # Fetch all publications with PPG and University info
     publications = db.query(
@@ -376,15 +411,15 @@ def get_analytics_keywords_by_ppg(db: Session):
 
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
             keywords = re.split(r';\s*', kw_str)
-
             for kw in keywords:
-                cleaned = kw.strip().lower()
-                if cleaned and len(cleaned) > 2:
+                # Aplica normalização avançada
+                normalized = normalizer.normalize(kw)
+                if normalized and len(normalized) > 2:
                     # Add to General
-                    ppg_data[key]["Geral"]["keywords"][cleaned] += 1
+                    ppg_data[key]["Geral"]["keywords"][normalized] += 1
                     # Add to specific year
                     if year:
-                        ppg_data[key]["years"][year]["keywords"][cleaned] += 1
+                        ppg_data[key]["years"][year]["keywords"][normalized] += 1
 
     # Format result
     result = []
@@ -429,6 +464,7 @@ def get_analytics_keywords_by_year(db: Session):
     import re
     from collections import Counter
 
+
     # Fetch all publications with year and keywords
     publications = db.query(
         models.Publication.ano,
@@ -446,11 +482,11 @@ def get_analytics_keywords_by_year(db: Session):
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
             # Split only by semicolon
             keywords = re.split(r';\s*', kw_str)
-
             for kw in keywords:
-                cleaned = kw.strip().lower()
-                if cleaned and len(cleaned) > 2:
-                    year_data[year]["keywords"][cleaned] += 1
+                # Aplica normalização avançada
+                normalized = normalizer.normalize(kw)
+                if normalized and len(normalized) > 2:
+                    year_data[year]["keywords"][normalized] += 1
 
     # Format result
     result = []
@@ -471,6 +507,7 @@ def get_analytics_keywords_by_year(db: Session):
 def get_analytics_keywords_by_grade(db: Session):
     import re
     from collections import Counter
+
     
     # Initialize data for grades 1 to 7
     grade_data = {str(i): {"total_pubs": 0, "keywords": Counter()} for i in range(1, 8)}
@@ -495,11 +532,11 @@ def get_analytics_keywords_by_grade(db: Session):
         
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
             keywords = re.split(r';\s*', kw_str)
-
             for kw in keywords:
-                cleaned_kw = kw.strip().lower()
-                if cleaned_kw and len(cleaned_kw) > 2:
-                    grade_data[cleaned_nota]["keywords"][cleaned_kw] += 1
+                # Aplica normalização avançada
+                normalized = normalizer.normalize(kw)
+                if normalized and len(normalized) > 2:
+                    grade_data[cleaned_nota]["keywords"][normalized] += 1
                     
     # Format result
     result = []
@@ -837,15 +874,16 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
         
         # Split keywords only by semicolon
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
-            pub_kws = {k.strip().lower() for k in re.split(r';\s*', kw_str) if k.strip()}
-
-            for cleaned in pub_kws:
-                if cleaned in req_keywords:
+            # Normalizar para bater com a busca solicitada
+            pub_kws = {normalizer.normalize(k) for k in re.split(r';\s*', kw_str) if k.strip()}
+            for normalized in pub_kws:
+                if normalized in req_keywords:
                     # Found a match!
-                    evolution_data[ano_int][cleaned]["total"] += 1
+                    evolution_data[ano_int][normalized]["total"] += 1
                     
                     if nota_str in ['3', '4', '5', '6', '7']:
-                        evolution_data[ano_int][cleaned]["grades"][nota_str] += 1
+                        evolution_data[ano_int][normalized]["grades"][nota_str] += 1
+
 
     # Format result for the API
     result = []
@@ -859,4 +897,28 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
             })
         
     return result
+    
+def get_analytics_stats_by_grade(db: Session):
+    from sqlalchemy import func, case
+    
+    # Notas CAPES padrão (3 a 7)
+    grades = ['3', '4', '5', '6', '7']
+    final_stats = []
+    
+    for grade in grades:
+        # Busca contagem de teses e dissertações para PPGs com esta nota específica
+        # Usamos nota_2025_2028 como referência solicitada pelo usuário
+        res = db.query(
+            func.sum(case(((models.Publication.tipo_documento.ilike('%disserta%')), 1), else_=0)).label('diss'),
+            func.sum(case(((models.Publication.tipo_documento.ilike('%tese%')), 1), else_=0)).label('tes')
+        ).join(models.PPG, models.Publication.ppg_id == models.PPG.id)\
+         .filter(models.PPG.nota_2025_2028 == grade).first()
+         
+        final_stats.append({
+            "nota": f"Nota {grade}",
+            "dissertacoes": int(res.diss or 0),
+            "teses": int(res.tes or 0)
+        })
+        
+    return sorted(final_stats, key=lambda x: x['nota'], reverse=True)
 

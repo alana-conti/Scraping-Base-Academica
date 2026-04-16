@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Search } from 'lucide-react';
 import axios from 'axios';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
@@ -17,6 +18,8 @@ const Dashboard = () => {
     const [scraping, setScraping] = useState(false);
     const [isScrapeModalOpen, setIsScrapeModalOpen] = useState(false);
     const [activeTab, setActiveTab] = useState('all');
+    const [selectedIds, setSelectedIds] = useState([]);
+    const [searchTerm, setSearchTerm] = useState('');
 
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
@@ -64,7 +67,8 @@ const Dashboard = () => {
                     type: activeTab,
                     sort_by: sortConfig.key,
                     order: sortConfig.direction,
-                    filters: Object.keys(activeFilters).length > 0 ? JSON.stringify(activeFilters) : null
+                    filters: Object.keys(activeFilters).length > 0 ? JSON.stringify(activeFilters) : null,
+                    search: searchTerm || null
                 }
             });
 
@@ -80,7 +84,7 @@ const Dashboard = () => {
 
     useEffect(() => {
         fetchData();
-    }, [currentPage, activeTab, sortConfig, filters]);
+    }, [currentPage, activeTab, sortConfig, filters, searchTerm]);
 
     useEffect(() => {
         const fetchUniversities = async () => {
@@ -97,11 +101,13 @@ const Dashboard = () => {
     const handleTabChange = (tabId) => {
         setActiveTab(tabId);
         setCurrentPage(1);
+        setSelectedIds([]);
     };
 
     const handleFilterChange = (key, value) => {
         setFilters(prev => ({ ...prev, [key]: value }));
         setCurrentPage(1);
+        setSelectedIds([]);
     };
 
     const clearFilters = () => {
@@ -118,8 +124,15 @@ const Dashboard = () => {
             palavras_chave: '',
             ano: ''
         });
+        setSearchTerm('');
         setCurrentPage(1);
+        setSelectedIds([]);
     };
+    
+    // Clear selection when page changes
+    useEffect(() => {
+        setSelectedIds([]);
+    }, [currentPage]);
 
     const clearSort = () => {
         setSortConfig({ key: 'id', direction: 'asc' });
@@ -264,8 +277,37 @@ const Dashboard = () => {
 
                         <Card title="Exportar">
                             <div className="flex flex-col space-y-4">
-                                <Button variant="secondary" onClick={downloadCSV}>Download CSV</Button>
-                                <Button variant="secondary" onClick={downloadExcel}>Download Excel</Button>
+                                <Button variant="secondary" onClick={() => {
+                                    const activeFilters = Object.fromEntries(
+                                        Object.entries(filters).filter(([_, value]) => value !== '')
+                                    );
+                                    downloadCSV(
+                                        activeTab, 
+                                        Object.keys(activeFilters).length > 0 ? activeFilters : null,
+                                        sortConfig.key,
+                                        sortConfig.direction,
+                                        selectedIds.length > 0 ? selectedIds : null,
+                                        searchTerm
+                                    );
+                                }}>Download CSV</Button>
+                                <Button variant="secondary" onClick={() => {
+                                    const activeFilters = Object.fromEntries(
+                                        Object.entries(filters).filter(([_, value]) => value !== '')
+                                    );
+                                    downloadExcel(
+                                        activeTab, 
+                                        Object.keys(activeFilters).length > 0 ? activeFilters : null,
+                                        sortConfig.key,
+                                        sortConfig.direction,
+                                        selectedIds.length > 0 ? selectedIds : null,
+                                        searchTerm
+                                    );
+                                }}>Download Excel</Button>
+                                {selectedIds.length > 0 && (
+                                    <div className="text-xs text-indigo-600 font-bold animate-pulse text-center">
+                                        {selectedIds.length} selecionado(s) para baixar
+                                    </div>
+                                )}
                             </div>
                         </Card>
 
@@ -288,20 +330,41 @@ const Dashboard = () => {
                     </div>
 
                     <Card title="Dados Coletados">
-                        <div className="mb-4 flex justify-between items-center">
-                            <Tabs tabs={tabs} activeTab={activeTab} onTabChange={handleTabChange} />
-                            <div className="flex gap-2">
-                                {sortConfig.key !== 'id' && (
-                                    <Button variant="secondary" onClick={clearSort} className="text-sm">
-                                        Limpar Ordenação
+                        <div className="flex flex-col space-y-4 mb-6">
+                            {/* Integrated Search Bar */}
+                            <div className="relative group">
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                    <Search size={18} className="text-gray-400 group-focus-within:text-indigo-500 transition-colors" />
+                                </div>
+                                <input
+                                    type="text"
+                                    placeholder="Buscar em todo o banco (título, autor, orientador, resumo...)"
+                                    className="block w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-lg leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 sm:text-sm transition-all shadow-sm"
+                                    value={searchTerm}
+                                    onChange={(e) => {
+                                        setSearchTerm(e.target.value);
+                                        setCurrentPage(1);
+                                        setSelectedIds([]);
+                                    }}
+                                />
+                            </div>
+
+                            {/* Tabs and Actions */}
+                            <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+                                <Tabs tabs={tabs} activeTab={activeTab} onTabChange={handleTabChange} />
+                                <div className="flex items-center gap-2">
+                                    {(sortConfig.key !== 'id' || searchTerm !== '') && (
+                                        <button 
+                                            onClick={clearFilters}
+                                            className="text-xs font-medium text-gray-400 hover:text-indigo-600 transition-colors px-2 py-1"
+                                        >
+                                            Limpar Busca e Filtros
+                                        </button>
+                                    )}
+                                    <Button variant="secondary" onClick={fetchData} className="text-xs py-1.5 px-3">
+                                        Atualizar Lista
                                     </Button>
-                                )}
-                                <Button variant="secondary" onClick={clearFilters} className="text-sm">
-                                    Limpar Filtros
-                                </Button>
-                                <Button variant="secondary" onClick={fetchData} className="text-sm">
-                                    Atualizar Lista
-                                </Button>
+                                </div>
                             </div>
                         </div>
 
@@ -317,6 +380,8 @@ const Dashboard = () => {
                                     universities={universities}
                                     sortConfig={sortConfig}
                                     onSortChange={requestSort}
+                                    selectedIds={selectedIds}
+                                    onSelectionChange={setSelectedIds}
                                 />
                                 <Pagination
                                     currentPage={currentPage}

@@ -9,8 +9,9 @@ const NavBar = () => {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex justify-between h-16">
                     <div className="flex">
-                        <div className="flex-shrink-0 flex items-center">
-                            <span className="text-xl font-bold text-indigo-600">PPGDR Scraper</span>
+                        <div className="flex-shrink-0 flex flex-col justify-center">
+                            <span className="text-lg font-bold text-indigo-700 leading-tight">Academic Analytics</span>
+                            <span className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">Gestão e análise de dados acadêmicos</span>
                         </div>
                         <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
                             <Link

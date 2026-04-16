@@ -6,8 +6,9 @@ export const api = axios.create({
     baseURL: API_URL,
 });
 
-export const getPublications = async (skip = 0, limit = 50, type = 'all', filters = null) => {
-    let url = `/publications/?skip=${skip}&limit=${limit}&type=${type}`;
+export const getPublications = async (page = 1, limit = 100, type = 'all', sortBy = 'id', order = 'asc', filters = null, search = null) => {
+    let url = `/publications/?skip=${(page - 1) * limit}&limit=${limit}&type=${type}&sort_by=${sortBy}&order=${order}`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
     if (filters) {
         url += `&filters=${encodeURIComponent(JSON.stringify(filters))}`;
     }
@@ -30,12 +31,26 @@ export const getAvailableScrapers = async () => {
     return response.data;
 };
 
-export const downloadCSV = () => {
-    window.open(`${API_URL}/export/csv`, '_blank');
+export const downloadCSV = (type = 'all', filters = null, sortBy = 'id', order = 'asc', ids = null, search = null) => {
+    let url = `${API_URL}/export/csv?type=${type}&sort_by=${sortBy}&order=${order}`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
+    if (ids) {
+        url += `&ids=${encodeURIComponent(JSON.stringify(ids))}`;
+    } else if (filters) {
+        url += `&filters=${encodeURIComponent(JSON.stringify(filters))}`;
+    }
+    window.open(url, '_blank');
 };
 
-export const downloadExcel = () => {
-    window.location.href = `${API_URL}/export/excel`
+export const downloadExcel = (type = 'all', filters = null, sortBy = 'id', order = 'asc', ids = null, search = null) => {
+    let url = `${API_URL}/export/excel?type=${type}&sort_by=${sortBy}&order=${order}`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
+    if (ids) {
+        url += `&ids=${encodeURIComponent(JSON.stringify(ids))}`;
+    } else if (filters) {
+        url += `&filters=${encodeURIComponent(JSON.stringify(filters))}`;
+    }
+    window.location.href = url;
 }
 
 export const getStats = async () => {
@@ -104,3 +119,7 @@ export const getKeywordEvolution = async (keywords = []) => {
     return response.data;
 };
 
+export const getPpgStatsByGrade = async () => {
+    const response = await api.get('/analytics/stats-by-grade');
+    return response.data;
+};
