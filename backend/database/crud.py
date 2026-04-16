@@ -2,6 +2,8 @@ from sqlalchemy.orm import Session, joinedload
 from typing import Optional, List, Dict
 from . import models
 import os
+import re
+from collections import defaultdict, Counter
 from ..utils.keyword_normalizer import KeywordNormalizer
 
 # Instância global do normalizador para as análises
@@ -922,3 +924,122 @@ def get_analytics_stats_by_grade(db: Session):
         
     return sorted(final_stats, key=lambda x: x['nota'], reverse=True)
 
+
+def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
+    """
+    Retorna estatísticas isoladas apenas para a lista específica de publicações
+    (O "Tópico Específico" criado pelo usuário).
+    Suporta grandes volumes de dados via chunking (limite SQLite).
+    """
+    import re
+    from collections import Counter
+    from sqlalchemy import func
+    
+    if not publication_ids:
+        return {
+            "total": 0, "teses": 0, "dissertacoes": 0,
+            "anos": [], "keywords": [], "ppgs": [],
+            "universidades": [], "evolution_local": [], "evolution_global": []
+        }
+
+    # Helper para fatiar IDs (limite 999 do SQLite)
+    def chunks(lst, n):
+        for i in range(0, len(lst), n):
+            yield lst[i:i + n]
+
+    # 1. Estatísticas Básicas e Timeline (Anos)
+    total = len(publication_ids)
+    teses = 0
+    diss = 0
+    anos_counter = Counter()
+    
+    for chunk in chunks(publication_ids, 900):
+        # Tipo Documento
+        teses += db.query(models.Publication).filter(models.Publication.id.in_(chunk), models.Publication.tipo_documento.ilike('%tese%')).count()
+        diss += db.query(models.Publication).filter(models.Publication.id.in_(chunk), models.Publication.tipo_documento.ilike('%disserta%')).count()
+        
+        # Timeline
+        anos_chunk = db.query(models.Publication.ano, func.count(models.Publication.id))\
+                       .filter(models.Publication.id.in_(chunk), models.Publication.ano.isnot(None))\
+                       .group_by(models.Publication.ano).all()
+        for ano_val, count_val in anos_chunk:
+            anos_counter[ano_val] += count_val
+
+    anos_data = sorted([{"ano": k, "quantidade": v} for k, v in anos_counter.items()], key=lambda x: x['ano'])
+
+    # 2. Universities (Top 10)
+    unis_counter = Counter()
+    for chunk in chunks(publication_ids, 900):
+        unis_chunk = db.query(models.University.name, func.count(models.Publication.id))\
+                       .join(models.PPG, models.University.id == models.PPG.university_id)\
+                       .join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+                       .filter(models.Publication.id.in_(chunk))\
+                       .group_by(models.University.name).all()
+        for name, count in unis_chunk:
+            unis_counter[name] += count
+    
+    unis_data = [{"nome": k, "quantidade": v} for k, v in unis_counter.most_common(10)]
+
+    # 3. PPGs (Top 15) com Universidade no tooltip solicitado
+    ppgs_counter = {} # { (nome, sigla, universidade): count }
+    for chunk in chunks(publication_ids, 900):
+        ppgs_chunk = db.query(
+            models.PPG.nome_programa, models.PPG.sigla, models.University.name,
+            func.count(models.Publication.id)
+        ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+         .join(models.University, models.PPG.university_id == models.University.id)\
+         .filter(models.Publication.id.in_(chunk))\
+         .group_by(models.PPG.nome_programa, models.PPG.sigla, models.University.name).all()
+        
+        for nome, sigla, uni, count in ppgs_chunk:
+            key = (nome, sigla or "N/A", uni)
+            ppgs_counter[key] = ppgs_counter.get(key, 0) + count
+
+    # Converter para lista e pegar top 15
+    sorted_ppgs = sorted(ppgs_counter.items(), key=lambda x: x[1], reverse=True)[:15]
+    ppgs_data = [{"nome": k[0], "sigla": k[1], "universidade": k[2], "quantidade": v} for k, v in sorted_ppgs]
+
+    # 4. Keywords Extraction + Timeline per Keyword (Local)
+    kw_counter = Counter()
+    kw_timeline_local = defaultdict(lambda: Counter())
+    
+    for chunk in chunks(publication_ids, 900):
+        kw_chunk = db.query(models.Publication.palavras_chave, models.Publication.ano)\
+                     .filter(models.Publication.id.in_(chunk), models.Publication.palavras_chave.isnot(None)).all()
+        for kw_str, ano in kw_chunk:
+            if kw_str and kw_str not in ['N/A', 'n/a', '']:
+                kws = re.split(r';\s*', kw_str)
+                for kw in kws:
+                    normalized = normalizer.normalize(kw)
+                    if normalized and len(normalized) > 2:
+                        kw_counter[normalized] += 1
+                        if ano: kw_timeline_local[normalized][ano] += 1
+                    
+    top_kws_list = [k for k, v in kw_counter.most_common(15)]
+    top_keywords_data = [{"palavra": k, "frequencia": v} for k, v in kw_counter.most_common(20)]
+
+    # Global Trend
+    global_evolution = []
+    if top_kws_list:
+        global_evolution = get_analytics_keyword_evolution(db, top_kws_list)
+
+    # Local Evolution formatting
+    local_evolution = []
+    all_years = sorted(list(set(yr for kw in top_kws_list for yr in kw_timeline_local[kw].keys())))
+    for yr in all_years:
+        point = {"year": yr}
+        for kw in top_kws_list:
+            point[kw] = kw_timeline_local[kw][yr]
+        local_evolution.append(point)
+    
+    return {
+        "total": total,
+        "teses": teses,
+        "dissertacoes": diss,
+        "anos": anos_data,
+        "keywords": top_keywords_data,
+        "ppgs": ppgs_data,
+        "universidades": unis_data,
+        "evolution_local": local_evolution,
+        "evolution_global": global_evolution
+    }

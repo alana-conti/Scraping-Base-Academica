@@ -434,3 +434,13 @@ def read_programs_by_grade(grade: str, period: str, db: Session = Depends(get_db
 @app.get("/analytics/tracking")
 def read_analysis_tracking(db: Session = Depends(get_db)):
     return crud.get_analysis_tracking_stats(db)
+
+class CustomTopicRequest(BaseModel):
+    publication_ids: List[int]
+
+@app.post("/analytics/custom-topic")
+def analytics_custom_topic(request: CustomTopicRequest, db: Session = Depends(get_db)):
+    try:
+        return crud.get_custom_topic_analytics(db, request.publication_ids)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

@@ -123,3 +123,10 @@ export const getPpgStatsByGrade = async () => {
     const response = await api.get('/analytics/stats-by-grade');
     return response.data;
 };
+
+export const getCustomTopicAnalytics = async (publicationIds) => {
+    const response = await api.post('/analytics/custom-topic', {
+        publication_ids: publicationIds
+    });
+    return response.data;
+};

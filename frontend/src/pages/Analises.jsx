@@ -3,10 +3,11 @@ import NavBar from '../components/NavBar';
 import DadosPPG from '../components/DadosPPG';
 import PalavrasChave from '../components/PalavrasChave';
 import Amostra from '../components/Amostra';
+import TopicoEspecifico from '../components/TopicoEspecifico';
 import DashboardHeader from '../components/DashboardHeader';
 import GlobalFilters from '../components/GlobalFilters';
 import { getAnalysisTrackingStats, getUniversities, getPpgTypesStats } from '../services/api';
-import { Tag, Database, ClipboardList, LayoutDashboard } from 'lucide-react';
+import { Tag, Database, ClipboardList, LayoutDashboard, Target } from 'lucide-react';
 
 const Analises = () => {
     const [selectedAspect, setSelectedAspect] = useState('amostra');
@@ -72,6 +73,8 @@ const Analises = () => {
                 return <DadosPPG filters={filters} refreshKey={refreshKey} />;
             case 'palavras_chave':
                 return <PalavrasChave filters={filters} refreshKey={refreshKey} />;
+            case 'topico_especifico':
+                return <TopicoEspecifico filters={filters} refreshKey={refreshKey} />;
 
             default:
                 return (
@@ -141,6 +144,16 @@ const Analises = () => {
                                 >
                                     <Tag size={18} />
                                     <span>Palavras-chave</span>
+                                </button>
+                                <button
+                                    onClick={() => setSelectedAspect('topico_especifico')}
+                                    className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'topico_especifico'
+                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
+                                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                                        }`}
+                                >
+                                    <Target size={18} />
+                                    <span>Tópico Específico</span>
                                 </button>
                             </nav>
                         </div>

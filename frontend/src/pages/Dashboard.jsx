@@ -9,6 +9,7 @@ import Spinner from '../components/Spinner';
 import Tabs from '../components/Tabs';
 import Pagination from '../components/Pagination';
 import ScrapeModal from '../components/ScrapeModal';
+import CompletenessIndicator from '../components/CompletenessIndicator';
 import { getPublications, startScrape, downloadCSV, downloadExcel, getStats, getUniversities, api } from '../services/api';
 
 const Dashboard = () => {
@@ -166,7 +167,21 @@ const Dashboard = () => {
     };
 
     const columns = [
-        { header: 'ID', accessor: 'id', filterable: true, filterKey: 'id', sortable: true, sortKey: 'id', className: 'w-16 whitespace-nowrap' },
+        { 
+            header: 'ID', 
+            accessor: 'id', 
+            filterable: true, 
+            filterKey: 'id', 
+            sortable: true, 
+            sortKey: 'id', 
+            render: (row) => (
+                <div className="flex items-center gap-2">
+                    <CompletenessIndicator pub={row} />
+                    <span>{row.id}</span>
+                </div>
+            ),
+            className: 'w-24 whitespace-nowrap' 
+        },
         { header: 'Universidade', accessor: 'universidade', filterable: true, filterKey: 'universidade', sortable: true, sortKey: 'universidade', className: 'w-24 whitespace-nowrap' },
         {
             header: 'PPG',

@@ -333,7 +333,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
 
     if (loading) {
         return (
-            <Card title="Palaras-Chaves Mais Frequentes (Geral)">
+            <Card title="Palavras-chave Mais Frequentes (Geral)">
                 <div className="flex justify-center items-center h-64">
                     <Spinner />
                 </div>
