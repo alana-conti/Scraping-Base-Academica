@@ -9,14 +9,14 @@ from backend.database.models import Publication
 def delete_pub():
     db = SessionLocal()
     try:
-        #pub = db.query(Publication).filter(Publication.id == 4501).first()
+        #pub = db.query(Publication).filter(Publication.id == 4295).first()
         #if pub:
-        #    print(f"Deletando publicação ID 4501: {pub.titulo}")
+        #    print(f"Deletando publicação ID 4295: {pub.titulo}")
         #    db.delete(pub)
         #    db.commit()
-        #    print("Publicação 4501 deletada com sucesso.")
+        #    print("Publicação 4295 deletada com sucesso.")
         #else:
-            print("Publicação 4501 não encontrada no banco.")
+            print("Publicação 4295 não encontrada no banco.")
     except Exception as e:
         print(f"Erro ao deletar: {e}")
         db.rollback()

@@ -509,8 +509,8 @@ def get_analytics_keywords_by_grade(db: Session):
     from collections import Counter
 
     
-    # Initialize data for grades 1 to 7
-    grade_data = {str(i): {"total_pubs": 0, "keywords": Counter()} for i in range(1, 8)}
+    # Initialize data for grades 3 to 7
+    grade_data = {str(i): {"total_pubs": 0, "keywords": Counter()} for i in range(3, 8)}
     
     # Fetch publications with their PPG grade
     results = db.query(
@@ -525,7 +525,7 @@ def get_analytics_keywords_by_grade(db: Session):
             
         cleaned_nota = str(nota).strip()
         if cleaned_nota not in grade_data:
-            # We only care about 1-7 as per objective, but let's handle unexpected
+            # We only care about 3-7 as per objective, but let's handle unexpected
             continue
             
         grade_data[cleaned_nota]["total_pubs"] += 1

@@ -1030,7 +1030,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                 <div className="p-6 border-b border-gray-200 flex justify-between items-start sm:flex-row flex-col gap-6">
                     <div className="flex sm:flex-row flex-col sm:items-start items-start gap-6 w-full">
                         <div className="flex items-center gap-4 shrink-0">
-                            <h3 className="text-lg font-bold text-gray-900">Palavras-Chave por Nota (1-7)</h3>
+                            <h3 className="text-lg font-bold text-gray-900">Palavras-Chave por Nota (3-7)</h3>
                             <div className="flex bg-gray-100 rounded-lg p-1 border border-gray-200">
                                 <button
                                     onClick={() => setGradeViewMode('table')}

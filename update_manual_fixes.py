@@ -8,6 +8,7 @@ def apply_manual_fixes():
     import re
     try:
         general_fixes = {
+
                 }        
         for pid, data in general_fixes.items():
             pub = db.query(models.Publication).filter(models.Publication.id == pid).first()
@@ -56,6 +57,12 @@ NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajusta
 """
 
 """
+
+                    4521: {"tipo": "Dissertação"}
+
+                    5002: {"palavras_chave": "Largo de São Domingos; Rio de Janeiro; Urbanidades; Branqueamento"}
+
+
 4584: {"palavras_chave": "Inovações tecnológicas; Cultura -- Aspectos sociais; Vídeocassete; Comunicação na tecnologia; Sociologia urbana; Rio de Janeiro (RJ) -- Condições sociais; Planejamento Urbano e Regional", "resumo": "A presente dissertação de mestrado tem como objetivo central compreender a relação entre o espaço urbano e esfera da cultura. Tal questão surge da nossa percepção a respeito dos novos objetos e processos que vêm ocorrendo com o advento de novos meios de comunicação e diversão. Essa inserção se relaciona com o urbano e a sua organização, porque gera novas atividades produtivas, empregos e novas formas de consumo, lazer e de comunicação social entre grupos sociais diversos, indo além da esfera restrita da indústria cultural. O modo de operar essa questão é por meio do estudo do circuito de filmes em videocassetes no território brasileiro, buscando compreender seus processos condicionantes, suas formas de produzir e de consumir, assim como seus efeitos na vida cultural dos espaços metropolitanos. Este trabalho apresenta ao leitor os contornos teóricos e as bases histórico-empíricas nos quais o vídeo está inserido."},
                 3945: {"palavras_chave": "movimento do timbó; movimentos sociorreligiosos; tradição religiosa de são joão maria"},
                 3880: {"palavras_chave": "água da chuva; alternativa hídrica; tecnologias sociais; desenvolvimento"},

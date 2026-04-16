@@ -353,7 +353,7 @@ const Dashboard = () => {
                             <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
                                 <Tabs tabs={tabs} activeTab={activeTab} onTabChange={handleTabChange} />
                                 <div className="flex items-center gap-2">
-                                    {(sortConfig.key !== 'id' || searchTerm !== '') && (
+                                    {(sortConfig.key !== 'id' || searchTerm !== '' || Object.values(filters).some(val => val !== '')) && (
                                         <button 
                                             onClick={clearFilters}
                                             className="text-xs font-medium text-gray-400 hover:text-indigo-600 transition-colors px-2 py-1"
