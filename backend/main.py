@@ -243,6 +243,26 @@ def read_publications(
     
     return {"data": publications_dto, "total": result["total"]}
 
+@app.get("/publications/{pub_id}/pdf")
+def get_pdf(pub_id: int, part: int = 1, db: Session = Depends(get_db)):
+    pub = crud.get_publication(db, pub_id)
+    if not pub or not pub.caminho_local:
+        raise HTTPException(status_code=404, detail="PDF não encontrado no Drive")
+    
+    paths = [p.strip() for p in pub.caminho_local.split('|')]
+    if part < 1 or part > len(paths):
+        raise HTTPException(status_code=404, detail=f"Parte {part} não encontrada")
+    
+    filepath = paths[part-1]
+    
+    if not os.path.exists(filepath):
+        # Tenta sanitizar o caminho se for Windows
+        filepath = filepath.replace('\\', '/')
+        if not os.path.exists(filepath):
+             raise HTTPException(status_code=404, detail=f"Arquivo não encontrado no disco: {filepath}")
+             
+    return FileResponse(filepath, media_type='application/pdf')
+
 @app.get("/stats")
 def read_stats(db: Session = Depends(get_db)):
     return crud.get_publication_stats(db)

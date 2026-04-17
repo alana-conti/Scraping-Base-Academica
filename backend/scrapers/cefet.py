@@ -24,9 +24,6 @@ class CefetScraper(BaseScraper):
         self.university_name = "CEFET-RJ"
         self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Regional e Sistemas Produtivos"  # Matches PPG ID 25 in database
         self.base_url = "https://biblioteca.cefet-rj.br"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     def _setup_driver(self):
         chrome_options = webdriver.ChromeOptions()

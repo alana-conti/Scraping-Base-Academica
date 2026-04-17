@@ -18,9 +18,6 @@ class UniscScraper(BaseScraper):
         self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Regional"
         self.base_url = "https://repositorio.unisc.br/jspui/handle/11624/"
         self.collection_url = "https://repositorio.unisc.br/jspui/handle/11624/145"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     # ------------------------------------------------------------------ #
     #  Utilities                                                          #

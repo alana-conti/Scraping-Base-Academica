@@ -23,9 +23,6 @@ class FurbScraper(BaseScraper):
         self.university_name = "FURB"
         self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Regional"
         self.base_url = "https://bu.furb.br/consulta/portalConsulta/"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     def _setup_driver(self):
         chrome_options = webdriver.ChromeOptions()

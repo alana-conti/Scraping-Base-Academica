@@ -21,9 +21,6 @@ class UnijuiScraper(BaseScraper):
         self.base_search_url = "https://bibliodigital.unijui.edu.br/collections/5594e6f7-e8c2-4406-88f2-1e5c734b0298/search"
         self.base_domain = "https://bibliodigital.unijui.edu.br"
         
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     @staticmethod
     def _clean_filename(filename: str) -> str:

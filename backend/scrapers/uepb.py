@@ -20,9 +20,6 @@ class UepbScraper(BaseScraper):
         # UUID da comunidade obtido do HTML fornecido
         self.scope = "ac092317-5e3b-4abc-814b-1aca7bf08dc9"
         
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     @staticmethod
     def _clean_filename(filename: str) -> str:

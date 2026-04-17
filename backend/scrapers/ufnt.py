@@ -23,9 +23,6 @@ class UfntScraper(BaseScraper):
         # stores its final data (PDFs, abstracts) on the UFT repository.
         self.uft_helper = UftScraper()
         
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     # ------------------------------------------------------------------ #
     #  Link discovery on UFNT                                            #

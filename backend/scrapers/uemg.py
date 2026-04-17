@@ -23,9 +23,6 @@ class UemgScraper(BaseScraper):
         self.base_url = "https://pos.uemg.br/producao/dissertacoes"
         self.domain = "https://pos.uemg.br"
         
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs", "uemg")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     def _clean_filename(self, filename: str) -> str:
         return "".join(c for c in filename if c.isalnum() or c == " ").strip().replace(" ", "_")

@@ -24,9 +24,6 @@ class UFRJScraper(BaseScraper):
         self.ppg_name = "Programa de Pós-graduação em Planejamento Urbano e Regional"
         self.base_url = "https://minerva.ufrj.br/F"
         self.headless = headless
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     def _get_driver(self):
         chrome_options = Options()

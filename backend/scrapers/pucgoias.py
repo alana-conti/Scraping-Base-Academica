@@ -18,9 +18,6 @@ class PucGoiasScraper(BaseScraper):
         self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Regional e Direito à Cidade"
         self.base_url = "https://tede2.pucgoias.edu.br"
         self.collection_url = "https://tede2.pucgoias.edu.br/handle/tede/2085"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     # ------------------------------------------------------------------ #
     #  Utilities                                                         #

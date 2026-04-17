@@ -19,9 +19,6 @@ class FaccatScraper(BaseScraper):
         self.sigla = "PPGDR"
         self.region = "Sul"
         self.base_url = "https://www2.faccat.br/portal/?q=mestradodr"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs_faccat")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     def _get_google_drive_download_link(self, url: str) -> str:
         if 'drive.google.com' not in url:

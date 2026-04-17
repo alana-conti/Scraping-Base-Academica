@@ -22,9 +22,6 @@ class UtfprScraper(BaseScraper):
             "https://repositorio.utfpr.edu.br/jspui/handle/1/2125": "Dissertação",
             "https://repositorio.utfpr.edu.br/jspui/handle/1/4325": "Tese"
         }
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     # ------------------------------------------------------------------ #
     #  Utilities                                                          #

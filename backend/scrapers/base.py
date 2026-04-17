@@ -1,6 +1,10 @@
 from abc import ABC, abstractmethod
+import os
 import re
 from typing import List, Dict, Any
+
+# Diretório padrão para downloads de PDFs (Google Drive)
+DEFAULT_DOWNLOAD_DIR = os.path.join("G:\\", "Meu Drive", "Dados Academic Analytics Scraper", "Downloads PDFs Dissertações")
 
 class BaseScraper(ABC):
     def __init__(self):
@@ -8,6 +12,11 @@ class BaseScraper(ABC):
         self.ppg_name = "Unknown"
         self.sigla = "Unknown"
         self.region = "Unknown"
+        
+        # Diretório de download centralizado — pode ser sobrescrito via env var DOWNLOAD_DIR
+        self.download_dir = os.environ.get("DOWNLOAD_DIR", DEFAULT_DOWNLOAD_DIR)
+        if not os.path.exists(self.download_dir):
+            os.makedirs(self.download_dir, exist_ok=True)
 
     @staticmethod
     def normalize_keywords(text: str) -> str:

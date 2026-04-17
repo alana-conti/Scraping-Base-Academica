@@ -58,6 +58,12 @@ NEM TODOS OS IDs correspondem mais pq algumas duplicidades do banco foram ajusta
 
 """
 
+                    2266: {"link_pdf": ""},
+                    4582: {"link_pdf": ""},
+                    4645: {"link_pdf": ""},
+                    4704: {"link_pdf": ""},
+                    4787: {"link_pdf": ""},
+
                     4521: {"tipo": "Dissertação"}
 
                     5002: {"palavras_chave": "Largo de São Domingos; Rio de Janeiro; Urbanidades; Branqueamento"}

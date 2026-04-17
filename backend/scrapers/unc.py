@@ -29,9 +29,6 @@ class UncScraper(BaseScraper):
         self.marc_path = "/api/acervo/{}/marc"
         self.links_path = "/api/vinculos/links-resultado"
         
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     @staticmethod
     def _generate_shortid(length=9) -> str:

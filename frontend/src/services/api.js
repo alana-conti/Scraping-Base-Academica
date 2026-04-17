@@ -130,3 +130,7 @@ export const getCustomTopicAnalytics = async (publicationIds) => {
     });
     return response.data;
 };
+
+export const getLocalPdfUrl = (pubId, part = 1) => {
+    return `${API_URL}/publications/${pubId}/pdf?part=${part}`;
+};

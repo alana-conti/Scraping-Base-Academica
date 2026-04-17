@@ -17,9 +17,6 @@ class UemsScraper(BaseScraper):
         self.university_name = "UEMS"
         self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Regional e de Sistemas Produtivos"
         self.base_url = "https://www.uems.br/ppg/ppgdrs/Banco-de-Teses-e-Dissertacoes"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs_uems")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     def _get_google_drive_download_link(self, url: str) -> str:
         """

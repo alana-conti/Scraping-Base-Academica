@@ -17,9 +17,6 @@ class UnitauScraper(BaseScraper):
         super().__init__()
         self.university_name = "UNITAU"
         self.base_url = "https://biblioteca.sophia.com.br/terminalri/726"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs", "unitau")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
             
         # Definimos tanto as Coleções quanto os Termos de Busca para cobertura total
         self.searches = [

@@ -21,9 +21,6 @@ class UnialfaScraper(BaseScraper):
         self.base_search_url = "https://repositorio.unialfa.com.br/collections/ad876407-0bdd-427b-b43b-dab78f9b02ae/search"
         self.base_domain = "https://repositorio.unialfa.com.br"
         
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     @staticmethod
     def _clean_filename(filename: str) -> str:

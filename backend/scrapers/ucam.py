@@ -22,9 +22,6 @@ class UcamScraper(BaseScraper):
             "Tese": "https://cidades.ucam-campos.br/producoes/teses/"
         }
         
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     @staticmethod
     def _clean_filename(filename: str) -> str:

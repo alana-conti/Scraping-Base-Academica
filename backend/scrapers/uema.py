@@ -19,9 +19,6 @@ class UemaScraper(BaseScraper):
         self.ppg_name = "Programa de Pós-graduação em Desenvolvimento Socioespacial e Regional"
         self.base_url = "https://repositorio.uema.br/handle/123456789/"
         self.collection_url = "https://repositorio.uema.br/handle/123456789/2179"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     @staticmethod
     def _clean_filename(filename: str) -> str:

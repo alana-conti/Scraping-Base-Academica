@@ -166,6 +166,9 @@ def get_publications(db: Session, skip: int = 0, limit: Optional[int] = 100, typ
     
     return {"data": data, "total": total}
 
+def get_publication(db: Session, publication_id: int):
+    return db.query(models.Publication).filter(models.Publication.id == publication_id).first()
+
 def get_all_source_urls(db: Session):
     return [r.fonte_url for r in db.query(models.Publication.fonte_url).all()]
 

@@ -22,9 +22,6 @@ class UnioesteScraper(BaseScraper):
             "https://tede.unioeste.br/handle/tede/610": "Dissertação",
             "https://tede.unioeste.br/handle/tede/611": "Tese"
         }
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
         self.headers = {"Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7"}
 
     # ------------------------------------------------------------------ #

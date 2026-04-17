@@ -22,9 +22,6 @@ class UftScraper(BaseScraper):
             "https://repositorio.uft.edu.br/handle/11612/1125",  # Teses
             "https://repositorio.uft.edu.br/handle/11612/51"    # Dissertações
         ]
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
         
         # URLs to ignore as requested
         self.ignored_urls = {

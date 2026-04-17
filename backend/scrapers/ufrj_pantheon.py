@@ -13,9 +13,6 @@ class UFRJPantheonScraper(BaseScraper):
         self.base_url = "https://pantheon.ufrj.br"
         # URL da coleção específica do IPPUR
         self.collection_handle = "/handle/11422/80"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs", "ufrj_pantheon")
-        if not os.path.exists(self.download_dir):
-            os.makedirs(self.download_dir)
 
     def _extract_details(self, detail_url: str) -> Optional[Dict[str, Any]]:
         try:

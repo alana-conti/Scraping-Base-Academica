@@ -16,8 +16,6 @@ class UnifacsScraper(BaseScraper):
         self.base_url = "https://repositorio.animaeducacao.com.br"
         self.api_base_url = "https://repositorio-api.animaeducacao.com.br/server/api"
         self.collection_uuid = "5f1f3f75-daf5-4e93-95b3-d21a0472a677"
-        self.download_dir = os.path.join(os.getcwd(), "downloads_pdfs")
-        if not os.path.exists(self.download_dir): os.makedirs(self.download_dir)
 
     @staticmethod
     def _clean_filename(filename: str) -> str:

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
     Search, CheckSquare, Square, ListPlus, Trash2, BarChart2, Loader2, X, CheckCheck, Download, 
-    Image as ImageIcon, ChevronDown, ChevronUp, ExternalLink, ArrowUpRight, Info, Plus, FolderDown, Target
+    Image as ImageIcon, ChevronDown, ChevronUp, ExternalLink, ArrowUpRight, Info, Plus, FolderDown, Target, FileText
 } from 'lucide-react';
 import { api, getCustomTopicAnalytics, downloadCSV, downloadExcel } from '../services/api';
 import html2canvas from 'html2canvas';
@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import Button from './Button';
 import CompletenessIndicator from './CompletenessIndicator';
+import PdfCell from './PdfCell';
 
 const TopicoEspecifico = () => {
     // Busca State
@@ -57,6 +58,7 @@ const TopicoEspecifico = () => {
     const chartKeywordsRef = useRef(null);
     const chartPpgRef = useRef(null);
     const chartEvolutionRef = useRef(null);
+    const chartEvolutionCompareRef = useRef(null);
 
     const [exportingAll, setExportingAll] = useState(false);
 
@@ -83,7 +85,8 @@ const TopicoEspecifico = () => {
             { ref: chartIesRef, name: '02_distribuicao_ies.png' },
             { ref: chartKeywordsRef, name: '03_palavras_chave_frequentes.png' },
             { ref: chartPpgRef, name: '04_ranking_ppgs.png' },
-            { ref: chartEvolutionRef, name: '05_evolucao_temporal.png' }
+            { ref: chartEvolutionRef, name: '05_evolucao_temporal_recorte.png' },
+            { ref: chartEvolutionCompareRef, name: '06_evolucao_temporal_global.png' }
         ];
 
         try {
@@ -339,6 +342,7 @@ const TopicoEspecifico = () => {
                                             Ano
                                             <input type="text" placeholder="Ex: 2023" className="block w-full mt-1 border border-gray-300 rounded px-2 py-1 text-[10px] font-normal" value={filters.ano} onChange={(e) => handleFilterChange('ano', e.target.value)} />
                                         </th>
+                                        <th className="px-4 py-3 w-16 text-center">PDF</th>
                                         <th className="px-4 py-3 w-10"></th>
                                     </tr>
                                 </thead>
@@ -367,6 +371,9 @@ const TopicoEspecifico = () => {
                                                         </td>
                                                         <td className="px-4 py-3 text-gray-500">
                                                             {pub.ano || 'S/N'}
+                                                        </td>
+                                                        <td className="px-4 py-3 text-center transition-all bg-white group-hover:bg-indigo-50/50">
+                                                            <PdfCell link_pdf={pub.link_pdf} caminho_local={pub.caminho_local} pub_id={pub.id} />
                                                         </td>
                                                         <td className="px-4 py-3 text-center">
                                                             <button 
@@ -407,9 +414,9 @@ const TopicoEspecifico = () => {
                                                                         </div>
                                                                         <div>
                                                                             <p className="font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-1">Acesso Externo</p>
-                                                                            <div className="mt-2 flex flex-col gap-2">
-                                                                                {pub.link_pdf && <a href={pub.link_pdf} target="_blank" rel="noopener noreferrer" className="w-fit text-[11px] bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded flex items-center gap-1 font-medium transition-colors"><ExternalLink size={12}/> Abrir Arquivo PDF</a>}
-                                                                                {pub.fonte_url && <a href={pub.fonte_url} target="_blank" rel="noopener noreferrer" className="w-fit text-[11px] bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded flex items-center gap-1 font-medium transition-colors"><ExternalLink size={12}/> Abrir no Repositório Fonte</a>}
+                                                                            <div className="mt-2 text-left">
+                                                                                <PdfCell link_pdf={pub.link_pdf} caminho_local={pub.caminho_local} pub_id={pub.id} />
+                                                                                {pub.fonte_url && <a href={pub.fonte_url} target="_blank" rel="noopener noreferrer" className="w-fit text-[11px] bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded flex items-center gap-1 font-medium mt-2 transition-colors"><ExternalLink size={12}/> Abrir no Repositório Fonte</a>}
                                                                             </div>
                                                                         </div>
                                                                     </div>
@@ -500,9 +507,6 @@ const TopicoEspecifico = () => {
                                     <button onClick={() => downloadExcel('all', null, 'id', 'asc', basket.map(p=>p.id))} className="text-[11px] bg-white border border-gray-200 text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 px-3 py-1.5 rounded flex items-center gap-1 font-medium transition-colors shadow-sm">
                                         <Download size={12}/> Excel
                                     </button>
-                                    <button onClick={() => handleExportImage(tableRef, 'tabela-carrinho.png')} className="text-[11px] bg-white border border-gray-200 text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 px-3 py-1.5 rounded flex items-center gap-1 font-medium transition-colors shadow-sm">
-                                        <ImageIcon size={12}/> Imagem
-                                    </button>
                                 </div>
                             )}
                             <Button 
@@ -562,7 +566,7 @@ const TopicoEspecifico = () => {
                                         <XAxis dataKey="ano" axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
                                         <YAxis axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
                                         <Tooltip cursor={{fill: '#f8fafc'}} />
-                                        <Bar dataKey="quantidade" fill="#4f46e5" radius={[4, 4, 0, 0]} barSize={40} isAnimationActive={false}>
+                                        <Bar dataKey="quantidade" fill="#4f46e5" radius={[4, 4, 0, 0]} barSize={60} isAnimationActive={false}>
                                             <LabelList dataKey="quantidade" position="top" style={{ fill: '#4f46e5', fontSize: 12, fontWeight: 'bold' }} />
                                         </Bar>
                                     </BarChart>
@@ -757,6 +761,18 @@ const TopicoEspecifico = () => {
                                 </div>
                             </div>
 
+                            {/* Componente de Legenda Customizada */}
+                            <div className="flex flex-wrap justify-center gap-6 mb-4 px-4 py-2 bg-gray-50 rounded-xl border border-gray-100">
+                                <div className="flex items-center gap-2">
+                                    <div className="w-6 h-0.5 bg-indigo-600"></div>
+                                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tighter">Linha Contínua: Recorte Local</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <div className="w-6 h-0.5 border-t-2 border-dashed border-indigo-400"></div>
+                                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tighter">Linha Pontilhada: Global (Benchmark)</span>
+                                </div>
+                            </div>
+
                             <div className="h-[520px]">
                                 <ResponsiveContainer width="100%" height="100%">
                                     {evolutionView === 'local' ? (
@@ -773,7 +789,7 @@ const TopicoEspecifico = () => {
                                             <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} dy={10} />
                                             <YAxis axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
                                             <Tooltip />
-                                            <Legend verticalAlign="bottom" height={36} />
+                                            <Legend verticalAlign="bottom" height={36} iconType="plainline" />
                                             {selectedKeywords.map((kw, i) => (
                                                 <Area 
                                                     key={kw}
@@ -805,7 +821,7 @@ const TopicoEspecifico = () => {
                                             <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} dy={10} />
                                             <YAxis axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
                                             <Tooltip />
-                                            <Legend verticalAlign="bottom" height={40} iconType="circle" />
+                                            <Legend verticalAlign="bottom" height={40} iconType="plainline" />
                                             {selectedKeywords.map((kw, i) => (
                                                 <React.Fragment key={kw}>
                                                     <Line 
@@ -831,6 +847,69 @@ const TopicoEspecifico = () => {
                                         </LineChart>
                                     )}
                                 </ResponsiveContainer>
+                            </div>
+                        </div>
+
+                        {/* CONTAINER ESCONDIDO PARA EXPORTAÇÃO (BENCHMARK GLOBAL PERMANENTE) */}
+                        <div className="fixed -left-[2000px] top-0 pointer-events-none" style={{ width: '1200px' }}>
+                            <div ref={chartEvolutionCompareRef} className="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm" style={{ width: '1200px' }}>
+                                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-6">Benchmark Global - Evolução Temporal</h3>
+                                
+                                <div className="flex flex-wrap justify-center gap-6 mb-6 px-4 py-2 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-6 h-0.5 bg-indigo-600"></div>
+                                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tighter">Linha Contínua: Recorte Local</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-6 h-0.5 border-t-2 border-dashed border-indigo-400"></div>
+                                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tighter">Linha Pontilhada: Global (Benchmark)</span>
+                                    </div>
+                                </div>
+
+                                <div className="h-[500px]">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <LineChart 
+                                            data={(analytics?.evolution_global || []).map(item => {
+                                                const point = { year: item.year };
+                                                selectedKeywords.forEach(kw => {
+                                                    point[`${kw}_global`] = item.keywords?.[kw]?.total || 0;
+                                                    point[`${kw}_local`] = (analytics?.evolution_local || []).find(l => l.year === item.year)?.[kw] || 0;
+                                                });
+                                                return point;
+                                            })} 
+                                            margin={{ top: 10, right: 30, left: 10, bottom: 20 }}
+                                        >
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                                            <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} dy={10} />
+                                            <YAxis axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
+                                            <Tooltip />
+                                            <Legend verticalAlign="bottom" height={40} iconType="plainline" />
+                                            {selectedKeywords.map((kw, i) => (
+                                                <React.Fragment key={kw}>
+                                                    <Line 
+                                                        type="monotone" 
+                                                        dataKey={`${kw}_global`} 
+                                                        stroke={COLORS[i % COLORS.length]} 
+                                                        strokeWidth={1} 
+                                                        strokeDasharray="4 4" 
+                                                        name={`${kw} (Global)`} 
+                                                        dot={false} 
+                                                        isAnimationActive={false}
+                                                    />
+                                                    <Line 
+                                                        type="monotone" 
+                                                        dataKey={`${kw}_local`} 
+                                                        stroke={COLORS[i % COLORS.length]} 
+                                                        strokeWidth={2} 
+                                                        dot={{ r: 2.5, fill: COLORS[i % COLORS.length], strokeWidth: 1 }} 
+                                                        name={`${kw} (Recorte)`} 
+                                                        isAnimationActive={false}
+                                                    />
+                                                </React.Fragment>
+                                            ))}
+                                        </LineChart>
+                                    </ResponsiveContainer>
+                                </div>
                             </div>
                         </div>
 
