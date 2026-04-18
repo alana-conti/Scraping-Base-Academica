@@ -761,17 +761,6 @@ const TopicoEspecifico = () => {
                                 </div>
                             </div>
 
-                            {/* Componente de Legenda Customizada */}
-                            <div className="flex flex-wrap justify-center gap-6 mb-4 px-4 py-2 bg-gray-50 rounded-xl border border-gray-100">
-                                <div className="flex items-center gap-2">
-                                    <div className="w-6 h-0.5 bg-indigo-600"></div>
-                                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tighter">Linha Contínua: Recorte Local</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <div className="w-6 h-0.5 border-t-2 border-dashed border-indigo-400"></div>
-                                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tighter">Linha Pontilhada: Global (Benchmark)</span>
-                                </div>
-                            </div>
 
                             <div className="h-[520px]">
                                 <ResponsiveContainer width="100%" height="100%">

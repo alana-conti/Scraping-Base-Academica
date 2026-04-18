@@ -19,7 +19,7 @@ const KeywordEvolutionSection = () => {
         const initLoad = async () => {
             try {
                 setLoadingEvo(true);
-                const stats = await getKeywordsStats(500);
+                const stats = await getKeywordsStats(0); // 0 = sem limite para pegar todas as opções para o datalist
                 const allKws = stats.keywords.map(k => k.palavra);
                 setAvailableKeywords([...allKws].sort((a, b) => a.localeCompare(b, 'pt-BR')));
                 
@@ -39,7 +39,11 @@ const KeywordEvolutionSection = () => {
 
     const handleAddKw = async (e) => {
         if (e.key === 'Enter' && inputValue.trim()) {
-            const newKw = inputValue.trim().toLowerCase();
+            const rawVal = inputValue.trim();
+            // Tenta encontrar a versão formatada nas sugestões
+            const match = availableKeywords.find(k => k.toLowerCase() === rawVal.toLowerCase());
+            const newKw = match || rawVal;
+            
             if (!kws.includes(newKw)) {
                 const newKws = [...kws, newKw];
                 setKws(newKws);

@@ -6,145 +6,347 @@ from collections import Counter
 class KeywordNormalizer:
     def __init__(self, mapping_path=None):
         self.mapping = {}
-        if not mapping_path:
-            # Tenta encontrar o arquivo no mesmo diretório do script
+        # Se mapping_path for None, tenta carregar o padrão. 
+        # Se for "" (vazio), não carrega nada (útil para regeneração limpa).
+        if mapping_path is None:
             mapping_path = os.path.join(os.path.dirname(__file__), 'keyword_mapping.json')
             
-        if os.path.exists(mapping_path):
+        if mapping_path and os.path.exists(mapping_path):
             try:
                 with open(mapping_path, 'r', encoding='utf-8') as f:
                     self.mapping = json.load(f)
             except Exception as e:
                 print(f"Erro ao carregar mapa de palavras-chave: {e}")
 
-                
-        # Regras de singularização (Simplificadas para PT-BR)
-        self.plural_rules = [
-            (r'([lmnrsz])es$', r'\1'), # professores -> professor, meses -> mes
-            (r'ões$', 'ão'),
-            (r'ães$', 'ão'),
-            (r'ãos$', 'ão'),
-            (r'eis$', 'el'),
-            (r'ais$', 'al'),
-            (r'ois$', 'ol'),
-            (r'uis$', 'ul'),
-            (r'ns$', 'm'),
-            (r'([aeiou])s$', r'\1'),
-        ]
+        # Palavras que terminam com padrões de plural mas são singulares ou nomes próprios
+        self.suffix_exceptions = {
+            'cais', 'lápis', 'pires', 'tênis', 'atlas', 'pires', 'oásis', 'fezes',
+            'ourives', 'pires', 'antenas', 'processos', 'causa', 'anais'
+        }
+        
+        # Palavras terminadas em 's' natural (Etapa B)
+        self.s_exceptions = {
+            'cais', 'lápis', 'vírus', 'tênis', 'atlas', 'pires', 'oásis', 'cais',
+            'afrodiaspóricos', 'bônus', 'ônibus', 'status', 'ifrs', 'pós', 'mês', 'país', 'atrás', 'português',
+            'inglês', 'francês', 'camponês', 'burguês', 'análise', 'síntese', 'crise', 'ênfase', 'hipótese', 'tese', 'exegese',
+            'metrópole', 'cidade', 'sociedade', 'favela', 'favela-bairro', 'silveiras', 'dianópolis', 'reis',
+            'pelotas', 'tocantins', 'palmas', 'goiás', 'lauro de freitas', 'canudos', 'petrobras', 'sete quedas', 
+            'são luís', 'venâncio aires', 'campos dos goytacazes', 'políticas', 'públicas', 'estados', 'gerações', 
+            'municípios', 'agricultores', 'colonos', 'agentes', 'drogas', 'coredes', 'habitus', 'camponeses', 
+            'feiras', 'catadores', 'royalties', 'direitos', 'racionalidades', 'haitianos', 'associações', 
+            'surdos', 'leis', 'estudantes', 'microcervejarias', 'jardins', 'mananciais', 'custos', 'confecções', 
+            'campus', 'favelas', 'valores', 'fatores', 'espaços'
+        }
+        
+        # Palavras protegidas de singularização agressiva (terminadas em 'res' mas o singular termina em 're')
+        self.res_exceptions = {
+            'desastre', 'mestre', 'silvestre', 'semestre', 'trimestre', 'bimestre', 'terrestre'
+        }
 
+        # Siglas para formatação de display
+        self.acronyms = {
+            'pronaf', 'capes', 'ufrj', 'ibge', 'sus', 'ipea', 'cnpq', 'fapesp', 'unigru', 'ufrgs', 'usp', 'unesp', 'unicamp',
+            'sig', 'ti', 'itg', 'itcl', 'itcd', 'iptu', 'ipva', 'icms', 'iss', 'pge', 'pndu', 'pdu', 'ppg', 'ies'
+        }
+
+        # Frases protegidas de singularização (Etapa B)
+        self.protected_phrases = {
+            'movimento dos trabalhadores rurais sem terra', 'slow cities', 'pequenos municípios', 'ecossocioeconomias das organizações',
+            'objetivos de desenvolvimento sustentável', 'objetivos do desenvolvimento sustentável', 'comissão nacional para os objetivos de desenvolvimento sustentável',
+            'comunidades quilombolas', 'sementes crioulas', 'territórios contestados', 'colônias de imigrantes germânicos',
+            'movimentos de massa', 'arranjos associativos territoriais', 'desigualdades regionais', 'povos e comunidades tradicionais',
+            'povos indígenas', 'relações de gênero', 'indicadores de desenvolvimento', 'não-humanos', 'objetivos de desenvolvimento do milênio',
+            'governança das águas', 'sistemas complexos', 'atores locais', 'gestão de conflitos', 'implementação de políticas públicas',
+            'diferenças regionais', 'meios de vida', 'relações de poder', 'instituições comunitárias', 'redes de cooperação',
+            'sistemas agroflorestais', 'praças públicas', 'estudos culturais', 'organizações da sociedade civil', 'círculos de cooperação',
+            'redes de sociabilidade', 'produção de alimentos', 'cadeias curtas', 'cidades gêmeas', 'ações conjuntas', 'redes sociais',
+            'ciências sociais aplicadas', 'programas de pós-graduação', 'cidades inteligentes', 'equipamentos comunitários',
+            'relações interorganizacionais', 'cursos de licenciatura', 'educação em solos', 'redes sociotécnicas', 'vazios urbanos',
+            'cidades inteligentes e sustentáveis', 'institutos federais', 'análise de redes sociais', 'percepção dos usuários',
+            'rede global cidades e comunidades amigáveis à pessoa idosa', 'feiras livres', 'relações sociais', 'municípios de pequeno porte',
+            'conflitos agrários', 'espaços verdes urbanos', 'princípios cooperativistas', 'barreiras à inovação', 'contratações públicas',
+            'contas governamentais', 'tribunal de contas', 'dados em painel', 'polos de crescimento', 'análise envoltória de dados',
+            'suas', 'hortas urbanas', 'transformações socioespaciais', 'áreas rurais', 'resíduos sólidos urbanos', 'royalties do petróleo',
+            'relações internacionais', 'microfinanças', 'cidades digitais', 'gestão de cidades', 'classes sociais', 'smart cities',
+            'estradas rurais', 'características socioeconômicas', 'economia dos custos de transação', 'mínimos quadrados ordinários',
+            'acidentes de trânsito', 'despesas públicas', 'resíduos urbanos', 'mercado de terras', 'incubadoras', 'dejetos suínos',
+            'cooperativas agropecuárias', 'gestão de custos', 'cidades interioranas de porte médio', 'canais de distribuição',
+            'microrregiões paranaenses', 'empreendimentos econômicos solidários', 'territorialidades específicas', 'grandes projetos',
+            'política nacional de resíduos sólidos', 'bibliotecas comunitárias', 'programa mulheres mil', 'gestão de resíduos sólidos',
+            'práticas sustentáveis', 'dimensões da sustentabilidade', 'loteamentos fechados', 'finanças solidárias', 'serventias extrajudiciais',
+            'conselhos gestores', 'grandes projetos de investimento', 'estudos configuracionais', 'grandes projetos urbanos',
+            'autômatos celulares', 'sistemas configuracionais urbanos', 'práticas urbanas insurgentes', 'redes espaciais urbanas',
+            'modelos configuracionais urbanos', 'modelos configuracionais', 'estudos configuracionais urbanos', 'movimento de pedestres',
+            'modelos espaciais', 'edifícios altos', 'paradigma das novas mobilidades', 'conjuntos habitacionais', 'equipamentos sociais urbanos',
+            'cooperativas habitacionais', 'sistemas configuracionais', 'atores político-territoriais', 'escalas de poder',
+            'zonas urbanas', 'práticas espaciais', 'instrumentos da política urbana', 'conjuntos residenciais', 'máquinas e implementos agrícolas',
+            'máquinas agrícolas', 'práticas de gestão', 'gestão de pessoas', 'sistemas de saúde', 'gestão estratégica de pessoas',
+            'gestão por competências', 'recursos humanos', 'gestão de recursos humanos', 'competências essenciais',
+            'modelagem de equações estruturais', 'condições de trabalho', 'educação de jovens e adultos', 'resolução de conflitos',
+            'gestão de resíduos sólidos urbanos', 'arranjos produtivos locais (apls)', 'associação de moradores', 'gestão de resíduos',
+            'programas de transferência de renda', 'circuitos curtos de comercialização', 'instrumentos coercitivos',
+            'práticas integrativas e complementares', 'habilidades sociais', 'partidos políticos', 'araguaína tocantins'
+        }
 
     def _apply_singular(self, word):
-        if len(word) <= 3: return word
-        for plural, singular in self.plural_rules:
-            if re.search(plural, word):
-                return re.sub(plural, singular, word)
-        return word
+        """
+        Etapa B: Singularização Gramatical (Léxica)
+        Retorna (palavra_singular, categoria, justificativa)
+        """
+        if len(word) <= 3: return word, None, None
+        
+        lower_term = word.lower()
+
+        # 1. Proteção de exceções de "S" natural
+        if lower_term in self.s_exceptions:
+            return lower_term, None, None
+
+        if lower_term in self.suffix_exceptions:
+            return lower_term, None, None
+
+        # Regras de sufixos (Etapa B)
+        if lower_term.endswith('ões') or lower_term.endswith('ães'):
+            mod = lower_term[:-3] + 'ão'
+            return mod, "Singularização", "Flexão de número (ões/ães -> ão)"
+        elif lower_term.endswith('ais') and lower_term not in ['cais', 'anais']:
+            mod = lower_term[:-3] + 'al'
+            return mod, "Singularização", "Flexão de número (ais -> al)"
+        elif lower_term.endswith('eis') and lower_term not in ['reis', 'úteis', 'fáceis']:
+            mod = lower_term[:-3] + 'el'
+            return mod, "Singularização", "Flexão de número (eis -> el)"
+        elif lower_term.endswith('ois'):
+            mod = lower_term[:-3] + 'ol'
+            return mod, "Singularização", "Flexão de número (ois -> ol)"
+        elif lower_term.endswith('uis'):
+            mod = lower_term[:-3] + 'ul'
+            return mod, "Singularização", "Flexão de número (uis -> ul)"
+        elif lower_term.endswith('res'):
+            # Se termina em 'res', pode ser plural de 'r' (indicador) ou 're' (desastre)
+            base_r = lower_term[:-2] # ex: indicadores -> indicador
+            base_re = lower_term[:-1] # ex: desastres -> desastre
+            
+            if any(lower_term.startswith(ex) for ex in self.res_exceptions):
+                # Se for um desastre/mestre etc, remove apenas o 's'
+                return base_re, "Singularização", "Flexão de número (s final)"
+            
+            # Caso contrário, remove 'es'
+            return base_r, "Singularização", "Flexão de número (res -> r)"
+        elif lower_term.endswith('ns'):
+            mod = lower_term[:-2] + 'm'
+            return mod, "Singularização", "Flexão de número (ns -> m)"
+        elif lower_term.endswith('s'):
+            # S final após vogal (Etapa B - regra final)
+            if len(lower_term) > 3 and lower_term[-2] in 'aeiouáéíóúãõ':
+                mod = lower_term[:-1]
+                return mod, "Singularização", "Flexão de número (s final)"
+
+        return lower_term, None, None
 
     def basic_normalize(self, text):
+        """
+        Etapa A: Limpeza Estrutural (Sintática)
+        """
         if not text: return ""
         
-        # 0. Remoção de sufixos de catálogo (ex: -- teses, -- dissertações)
-        text = re.split(r'\s*--\s*', text)[0]
-
-        # Lowercase and clean
-
-        text = " ".join(text.lower().split())
+        # 1. Correção de Hifenização (Quebras de linha artificiais)
+        # Ex: "Blu-\nmenau" ou "Blu- \n menau" -> "Blumenau"
+        text = re.sub(r'(\w+)-\s*\n\s*(\w+)', r'\1\2', text)
+        
+        # 2. Unificação de Separadores (Hierarquia)
+        # Converte --, — ou - (com ou sem espaços) para o padrão " - "
+        text = text.replace('--', ' - ').replace('—', ' - ')
+        text = re.sub(r'\s*-\s*', ' - ', text)
+        
+        # 2. Case Folding (Interno)
+        text = text.lower()
+        
+        # 3. Remoção de aspas e caracteres residuais
         text = text.replace('"', '').replace("'", "")
         
-        # Singularize each word (except very short ones or specific connectors)
-        words = text.split()
-        normalized_words = []
-        for w in words:
-            if w in ['de', 'do', 'da', 'os', 'as', 'dos', 'das', 'e', 'em', 'para']:
-                normalized_words.append(w)
-            else:
-                normalized_words.append(self._apply_singular(w))
+        # 4. Trim e Normalização de Espaços
+        text = " ".join(text.split())
         
-        return " ".join(normalized_words)
+        # 5. Remoção de Ruído de Metadados (Ex: "-- Teses", "-- Dissertações")
+        # Remove sufixos comuns que indicam o tipo de documento mas não o tema
+        text = re.sub(r'\s*-\s*(?:tese|teses|dissertação|dissertações|monografia|estudo)$', '', text)
+        
+        # 6. Remoção de Siglas Específicas (solicitadas pelo usuário)
+        text = re.sub(r'\s*\(ods\)\s*$', '', text)
+        text = re.sub(r'\s*\(cnods\)\s*$', '', text)
+        
+        # 7. Remoção de ponto final
+        text = re.sub(r'\.$', '', text)
+        
+        # 7. Limpeza de hífens residuais (evitar " - - ")
+        text = re.sub(r'\s*-\s*-\s*', ' - ', text)
+        text = " ".join(text.split())
+        
+        return text
 
     def get_canonical_order(self, text):
-        # Para lidar com "planejamento urbano" vs "urbano planejamento"
-        words = text.split()
-        # Remove conectores para a chave de comparação
-        clean_words = [w for w in words if w not in ['de', 'do', 'da', 'e', 'o', 'a']]
-        return " ".join(sorted(clean_words))
+        """
+        Etapa C: Unificação de Ordem (Semântica)
+        """
+        # Divide por partes (separador hierárquico -)
+        parts = [p.strip() for p in text.split('-')]
+        
+        # Para cada parte, ordena as palavras (exceto conectores)
+        ordered_parts = []
+        for p in parts:
+            words = p.split()
+            clean_words = [w for w in words if w not in ['de', 'do', 'da', 'e', 'o', 'a', 'com', 'em', 'para']]
+            if clean_words:
+                ordered_parts.append(" ".join(sorted(clean_words)))
+            else:
+                ordered_parts.append(p)
+                
+        # Mantém a ordem das partes hierárquicas, mas ordena as palavras dentro de cada uma
+        # OU ordena as próprias partes? Na etapa C, vamos ordenar as partes também para garantir unificação total.
+        return " - ".join(sorted(ordered_parts))
 
-    def normalize(self, text):
+    def format_display(self, text):
+        """
+        Formata o termo para exibição visual (Proper Case + Siglas)
+        """
         if not text: return ""
         
-        # 1. Limpeza básica
-
-        text = self.basic_normalize(text)
+        connectors = {'de', 'do', 'da', 'dos', 'das', 'e', 'em', 'para', 'com', 'o', 'a', 'os', 'as'}
         
-        # 2. Verificar mapping manual/pré-calculado
-        if text in self.mapping:
-            return self.mapping[text]
+        # Divide por partes do separador
+        parts = [p.strip() for p in text.split('-')]
+        formatted_parts = []
+        
+        for p in parts:
+            words = p.split()
+            formatted_words = []
+            for i, w in enumerate(words):
+                low_w = w.lower()
+                if low_w in self.acronyms:
+                    formatted_words.append(w.upper())
+                elif low_w in connectors and i != 0:
+                    formatted_words.append(low_w)
+                else:
+                    formatted_words.append(w.capitalize())
+            formatted_parts.append(" ".join(formatted_words))
             
-        return text
+        return " - ".join(formatted_parts)
+
+    def normalize(self, text, return_info=False):
+        """
+        Executa o protocolo completo de normalização.
+        """
+        if not text: return "" if not return_info else ("", [])
+        
+        logs = []
+        original_raw = text
+        
+        # 1. Etapa A: Limpeza
+        text_clean = self.basic_normalize(text)
+        
+        # Só loga Limpeza se houver mudança estrutural significativa (além de case folding)
+        # Comparamos as versões normalizadas para ignorar apenas o case folding
+        if text_clean.lower() != original_raw.lower().replace('--', ' - ').replace('—', ' - ').strip():
+             if text_clean != original_raw.lower():
+                logs.append({"original": text, "mod": text_clean, "cat": "Limpeza", "just": "Ajuste sintático (separadores/chars)"})
+        
+        # 2. Etapa B: Singularização
+        # Verifica se o termo completo é uma frase protegida
+        if text_clean in self.protected_phrases:
+            text_singular = text_clean
+            has_singularization = False
+        else:
+            words = text_clean.split()
+            normalized_words = []
+            has_singularization = False
+            
+            for w in words:
+                if w in ['de', 'do', 'da', 'os', 'as', 'dos', 'das', 'e', 'em', 'para', 'com', '-']:
+                    normalized_words.append(w)
+                else:
+                    sing_w, cat, just = self._apply_singular(w)
+                    if sing_w != w:
+                        has_singularization = True
+                        logs.append({"original": w, "mod": sing_w, "cat": cat, "just": just})
+                    normalized_words.append(sing_w)
+            
+            text_singular = " ".join(normalized_words)
+        
+        final_text = text_singular.replace(' - ', ' - ') # Garantir espaço único
+        
+        # 3. Verificar mapping manual/pré-calculado
+        if final_text in self.mapping:
+            prev = final_text
+            final_text = self.mapping[final_text]
+            if final_text != prev:
+                logs.append({"original": prev, "mod": final_text, "cat": "Padronização", "just": "Mapeamento manual/automático"})
+        
+        if return_info:
+            return final_text, logs
+            
+        return final_text
 
 def generate_mapping(all_keywords_with_freq):
     """
-    Gera um mapa de normalização baseado na frequência e regras solicitadas.
-    all_keywords_with_freq: list of (kw, freq)
+    Gera um mapa de normalização baseado na frequência e regras do protocolo.
     """
     normalizer = KeywordNormalizer()
-    temp_map = {} # key: normalized_base -> value: (original_text, total_freq)
     
-    # 1. Primeira passada: Agrupar por singularização e ordem de termos
-    groups = {} # key: canonical_sorted_base -> list of (original, freq)
+    # 1. Agrupar por Chave de Comparação (Etapa C)
+    groups = {} # key: canonical_sorted_base -> list of (original, freq, basic_normalized)
     
     for kw, freq in all_keywords_with_freq:
-        # Singulariza e limpa
-        base = normalizer.basic_normalize(kw)
-        # Cria chave canônica (ordem das palavras)
+        # A. Limpeza e B. Singularização básica
+        base = normalizer.normalize(kw)
+        # C. Chave Canônica
         key = normalizer.get_canonical_order(base)
         
         if key not in groups:
             groups[key] = []
-        groups[key].append((kw, freq, base))
+        groups[key].append({"orig": kw, "freq": freq, "base": base})
         
     final_mapping = {}
+    audit_log = [] # List of dicts for the table
     
     for key, items in groups.items():
-        # Encontra a forma "base" mais frequente dentro do grupo
-        # Ex: "políticas públicas" (100) e "política pública" (20) 
-        # Ambas viram "política pública" (base singularizada)
-        
-        # Soma frequências por forma base singularizada
+        # Encontra a forma "base" (singularizada) mais frequente do grupo para ser o representante
         base_counts = Counter()
-        original_repr = {} # base -> a forma original mais bonita/frequente para representar
+        for item in items:
+            base_counts[item["base"]] += item["freq"]
         
-        for orig, freq, base in items:
-            base_counts[base] += freq
-            if base not in original_repr or freq > original_repr[base][1]:
-                original_repr[base] = (orig, freq)
-        
-        # A forma base vencedora é a que tem mais ocorrências totais
         winner_base = base_counts.most_common(1)[0][0]
         
         # Mapeia todos do grupo para o vencedor
-        for orig, freq, base in items:
-            final_mapping[base] = winner_base
-            # Também mapeia a forma original bruta (sem singularizar ainda) caso necessário
-            # Mas o normalizer aplica basic_normalize antes de checar o map.
+        for item in items:
+            if item["base"] != winner_base:
+                # Registro de Unificação Semântica
+                audit_log.append({
+                    "Termo Original": item["base"],
+                    "Termo Normalizado": winner_base,
+                    "Categoria de Ajuste": "Unificação",
+                    "Justificativa": f"Ordem Semântica / Agrupamento (Chave: {key})"
+                })
+            final_mapping[item["base"]] = winner_base
             
-    # Adicionar correções manuais óbvias e siglas
-    manual_fixes = {
-        "gestao": "gestão",
-        "desenvolviemnto": "desenvolvimento",
-        "sustentabilidade": "sustentabilidade",
-        "planejamento": "planejamento",
-        "ifrs": "instituto federal do rio grande do sul", # Exemplo
-        "ufrj": "universidade federal do rio de janeiro",
-    }
-    
-    for k, v in manual_fixes.items():
-        final_mapping[k] = v
-        
-    return final_mapping
+            # Se o original bruto for diferente da base, registra a singularização/limpeza
+            # (Isso será feito de forma mais rica no script de geração de mapa)
+            
+    return final_mapping, audit_log
 
 if __name__ == "__main__":
     # Teste rápido
     normalizer = KeywordNormalizer()
-    print(f"Políticas Públicas -> {normalizer.normalize('Políticas Públicas')}")
-    print(f"Gestao -> {normalizer.normalize('gestao')}")
+    tests = [
+        "Políticas Públicas", 
+        "Desastres", 
+        "Indicadores", 
+        "Planejamento Urbano", 
+        "Urbano Planejamento", 
+        "Cais", 
+        "Negras e negros afrodiaspóricos"
+    ]
+    for t in tests:
+        res, logs = normalizer.normalize(t, return_info=True)
+        print(f"'{t}' -> '{res}'")
+        for l in logs:
+            print(f"  [{l['cat']}] {l['original']} -> {l['mod']} ({l['just']})")
+        print(f"  Chave: {normalizer.get_canonical_order(res)}")

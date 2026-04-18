@@ -367,9 +367,15 @@ def get_analytics_keywords(db: Session, limit: int = 50):
     # Sort descending and limit
     sorted_keywords = sorted(keyword_counts.items(), key=lambda x: x[1], reverse=True)
     
+    # Se o limite for 0 ou menor, retorna tudo (para sugestões completas)
+    if limit > 0:
+        subset = sorted_keywords[:limit]
+    else:
+        subset = sorted_keywords
+
     return {
         "total": len(keyword_counts),
-        "keywords": [{"palavra": k, "frequencia": v} for k, v in sorted_keywords[:limit]]
+        "keywords": [{"palavra": normalizer.format_display(k), "frequencia": v} for k, v in subset]
     }
 
 def get_analytics_keywords_by_ppg(db: Session):
@@ -435,7 +441,7 @@ def get_analytics_keywords_by_ppg(db: Session):
         total_keywords_all = sum(stats["Geral"]["keywords"].values())
         
         # Format general top keywords
-        general_top = [{"palavra": k, "frequencia": v} for k, v in stats["Geral"]["keywords"].most_common(50)]
+        general_top = [{"palavra": normalizer.format_display(k), "frequencia": v} for k, v in stats["Geral"]["keywords"].most_common(50)]
         
         # Format years breakdown
         years_breakdown = {}
@@ -443,7 +449,7 @@ def get_analytics_keywords_by_ppg(db: Session):
             years_breakdown[str(year)] = {
                 "total_publications": year_stats["total_pubs"],
                 "total_keywords": sum(year_stats["keywords"].values()),
-                "top_keywords": [{"palavra": k, "frequencia": v} for k, v in year_stats["keywords"].most_common(50)]
+                "top_keywords": [{"palavra": normalizer.format_display(k), "frequencia": v} for k, v in year_stats["keywords"].most_common(50)]
             }
         
         result.append({
@@ -485,8 +491,8 @@ def get_analytics_keywords_by_year(db: Session):
         year_data[year]["total_pubs"] += 1
         
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
-            # Split only by semicolon
-            keywords = re.split(r';\s*', kw_str)
+            # Separador estrito ; solicitado
+            keywords = [k.strip() for k in kw_str.split(';') if k.strip()]
             for kw in keywords:
                 # Aplica normalização avançada
                 normalized = normalizer.normalize(kw)
@@ -497,7 +503,8 @@ def get_analytics_keywords_by_year(db: Session):
     result = []
     for year, stats in year_data.items():
         # Get top 50 keywords WITH counts (expanded limit)
-        top_kws = [{"palavra": k, "frequencia": v} for k, v in stats["keywords"].most_common(50)]
+        # Aplicamos format_display apenas para a saída visual
+        top_kws = [{"palavra": normalizer.format_display(k), "frequencia": v} for k, v in stats["keywords"].most_common(50)]
         
         result.append({
             "year": year,
@@ -536,7 +543,7 @@ def get_analytics_keywords_by_grade(db: Session):
         grade_data[cleaned_nota]["total_pubs"] += 1
         
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
-            keywords = re.split(r';\s*', kw_str)
+            keywords = [k.strip() for k in kw_str.split(';') if k.strip()]
             for kw in keywords:
                 # Aplica normalização avançada
                 normalized = normalizer.normalize(kw)
@@ -547,7 +554,7 @@ def get_analytics_keywords_by_grade(db: Session):
     result = []
     for grade in sorted(grade_data.keys()):
         stats = grade_data[grade]
-        top_kws = [{"palavra": k, "frequencia": v} for k, v in stats["keywords"].most_common(50)]
+        top_kws = [{"palavra": normalizer.format_display(k), "frequencia": v} for k, v in stats["keywords"].most_common(50)]
         
         result.append({
             "nota": grade,
@@ -846,8 +853,18 @@ def get_analysis_tracking_stats(db: Session):
 def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
     import re
     
-    # Normalize requested keywords
-    req_keywords = {k.strip().lower() for k in keywords if k.strip()}
+    # Map lowercase version to the original string provided by the frontend
+    # This ensures the frontend finds the data using the exact keys it sent
+    req_map = {}
+    for k in keywords:
+        clean = k.strip()
+        if clean:
+            lower = clean.lower()
+            if lower not in req_map:
+                req_map[lower] = clean
+                
+    req_keywords = set(req_map.keys())
+    
     if not req_keywords:
         return []
 
@@ -872,22 +889,23 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
             
         if ano_int not in evolution_data:
             evolution_data[ano_int] = {
-                kw: {"total": 0, "grades": {str(g): 0 for g in range(3, 8)}} for kw in req_keywords
+                req_map[kw]: {"total": 0, "grades": {str(g): 0 for g in range(3, 8)}} for kw in req_keywords
             }
             
         nota_str = str(nota).strip() if nota else "N/A"
         
         # Split keywords only by semicolon
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
-            # Normalizar para bater com a busca solicitada
-            pub_kws = {normalizer.normalize(k) for k in re.split(r';\s*', kw_str) if k.strip()}
+            # Separador estrito ; solicitado
+            pub_kws = {normalizer.normalize(k) for k in kw_str.split(';') if k.strip()}
             for normalized in pub_kws:
                 if normalized in req_keywords:
                     # Found a match!
-                    evolution_data[ano_int][normalized]["total"] += 1
+                    display_name = req_map[normalized]
+                    evolution_data[ano_int][display_name]["total"] += 1
                     
                     if nota_str in ['3', '4', '5', '6', '7']:
-                        evolution_data[ano_int][normalized]["grades"][nota_str] += 1
+                        evolution_data[ano_int][display_name]["grades"][nota_str] += 1
 
 
     # Format result for the API
@@ -1010,21 +1028,21 @@ def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
         kw_chunk = db.query(models.Publication.palavras_chave, models.Publication.ano)\
                      .filter(models.Publication.id.in_(chunk), models.Publication.palavras_chave.isnot(None)).all()
         for kw_str, ano in kw_chunk:
-            if kw_str and kw_str not in ['N/A', 'n/a', '']:
-                kws = re.split(r';\s*', kw_str)
-                for kw in kws:
+                keywords = [k.strip() for k in kw_str.split(';') if k.strip()]
+                for kw in keywords:
                     normalized = normalizer.normalize(kw)
                     if normalized and len(normalized) > 2:
                         kw_counter[normalized] += 1
                         if ano: kw_timeline_local[normalized][ano] += 1
                     
     top_kws_list = [k for k, v in kw_counter.most_common(15)]
-    top_keywords_data = [{"palavra": k, "frequencia": v} for k, v in kw_counter.most_common(20)]
+    top_keywords_data = [{"palavra": normalizer.format_display(k), "frequencia": v} for k, v in kw_counter.most_common(20)]
 
-    # Global Trend
+    # Global Trend - Envia os nomes formatados para garantir que as chaves batam no front
     global_evolution = []
     if top_kws_list:
-        global_evolution = get_analytics_keyword_evolution(db, top_kws_list)
+        formatted_top_kws = [normalizer.format_display(k) for k in top_kws_list]
+        global_evolution = get_analytics_keyword_evolution(db, formatted_top_kws)
 
     # Local Evolution formatting
     local_evolution = []
@@ -1032,7 +1050,8 @@ def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
     for yr in all_years:
         point = {"year": yr}
         for kw in top_kws_list:
-            point[kw] = kw_timeline_local[kw][yr]
+            display_name = normalizer.format_display(kw)
+            point[display_name] = kw_timeline_local[kw][yr]
         local_evolution.append(point)
     
     return {
