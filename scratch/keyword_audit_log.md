@@ -3,8 +3,8 @@
 > **Status:** Concluído. Este log foca em ajustes estruturais e gramaticais.
 
 ## 📊 Resumo
-- **Keywords Brutas Analisadas (DB):** 11012
-- **Ajustes de Singularização/Unificação:** 1471
+- **Keywords Brutas Analisadas (DB):** 11006
+- **Ajustes de Singularização/Unificação:** 1484
 - **Registro Completo:** [Ver CSV Mestre](keyword_master_record.csv)
 
 ## 📝 Amostra de Ajustes
@@ -12,9 +12,6 @@
 | Original | ➡️ | Normalizado | Categoria | Justificativa |
 | :--- | :---: | :--- | :--- | :--- |
 | `"Vila" Progresso` | ➡️ | `vila progresso` | **Limpeza** | Ajuste sintático (separadores/chars) |
-| `-- 1500-1822` | ➡️ | `- 1500 - 1822` | **Limpeza** | Ajuste sintático (separadores/chars) |
-| `1843-1913` | ➡️ | `1843 - 1913` | **Limpeza** | Ajuste sintático (separadores/chars) |
-| `1930-2004 -- Crítica e interpretação` | ➡️ | `1930 - 2004 - crítica e interpretação` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Abastecimento -- Agua potavel -- Buenos aires` | ➡️ | `abastecimento - agua potavel - buenos aires` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Abastecimento -- Porto Alegre` | ➡️ | `abastecimento - porto alegre` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Abastecimento de água -- Rio de Janeiro (RJ)` | ➡️ | `abastecimento de água - rio de janeiro (rj)` | **Limpeza** | Ajuste sintático (separadores/chars) |
@@ -47,6 +44,7 @@ Latina` | ➡️ | `américa latina` | **Limpeza** | Ajuste sintático (separado
 | `Análise de Custo-Benefício` | ➡️ | `análise de custo - benefício` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Análise de Custo-benefício` | ➡️ | `análise de custo - benefício` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Análise econômico-financeira` | ➡️ | `análise econômico - financeira` | **Limpeza** | Ajuste sintático (separadores/chars) |
+| `Aplicativo “Geraplaca”` | ➡️ | `aplicativo geraplaca` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Ar -- Poluição -- São Paulo, Região Metropolitana de (SP)` | ➡️ | `ar - poluição - são paulo, região metropolitana de (sp)` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Araguaína  Tocantins` | ➡️ | `araguaína tocantins` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Araguaína-TO` | ➡️ | `araguaína - to` | **Limpeza** | Ajuste sintático (separadores/chars) |
@@ -86,7 +84,6 @@ Hidrográfica` | ➡️ | `bacia hidrográfica` | **Limpeza** | Ajuste sintátic
 | `Barreiras não-tarifárias` | ➡️ | `barreiras não - tarifárias` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Belo Horizonte (MG) -- Planos` | ➡️ | `belo horizonte (mg) - planos` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Belo Horizonte (MG) -- Transporte` | ➡️ | `belo horizonte (mg) - transporte` | **Limpeza** | Ajuste sintático (separadores/chars) |
-| `Belém (PA) - -- História` | ➡️ | `belém (pa) - história` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Bem-Viver` | ➡️ | `bem - viver` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Bem-estar` | ➡️ | `bem - estar` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Bens imóveis e impostos -- Brasil` | ➡️ | `bens imóveis e impostos - brasil` | **Limpeza** | Ajuste sintático (separadores/chars) |
@@ -149,7 +146,6 @@ Hidrográfica` | ➡️ | `bacia hidrográfica` | **Limpeza** | Ajuste sintátic
 | `Cidades -- Santa Maria (RS)` | ➡️ | `cidades - santa maria (rs)` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Cidades Norte-Americanas (EUA)` | ➡️ | `cidades norte - americanas (eua)` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Cidades coloniais -- Portugal` | ➡️ | `cidades coloniais - portugal` | **Limpeza** | Ajuste sintático (separadores/chars) |
-| `Cidades e vilas - -- História` | ➡️ | `cidades e vilas - história` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Cidades e vilas -- História` | ➡️ | `cidades e vilas - história` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Cidades e vilas -- Santa Catarina -- História` | ➡️ | `cidades e vilas - santa catarina - história` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Cidades e vilas -- Rio de Janeiro (RJ) -- História` | ➡️ | `cidades e vilas - rio de janeiro (rj) - história` | **Limpeza** | Ajuste sintático (separadores/chars) |
@@ -187,6 +183,7 @@ educação` | ➡️ | `cooperativismo e educação` | **Limpeza** | Ajuste sint
 | `Copacabana (Rio de Janeiro, RJ) -- Condições sociais` | ➡️ | `copacabana (rio de janeiro, rj) - condições sociais` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Coredes-RS` | ➡️ | `coredes - rs` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Corporativismo - -- Indústrias - -- Rio de Janeiro (Estado)` | ➡️ | `corporativismo - indústrias - rio de janeiro (estado)` | **Limpeza** | Ajuste sintático (separadores/chars) |
+| `Corpos d’água urbanos` | ➡️ | `corpos dágua urbanos` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Cosmo-ontologia` | ➡️ | `cosmo - ontologia` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Costa leste-sul-mato-grossense` | ➡️ | `costa leste - sul - mato - grossense` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Covid-19` | ➡️ | `covid - 19` | **Limpeza** | Ajuste sintático (separadores/chars) |
@@ -203,6 +200,7 @@ educação` | ➡️ | `cooperativismo e educação` | **Limpeza** | Ajuste sint
 | `Curitiba (PR) - -- Planos` | ➡️ | `curitiba (pr) - planos` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Custo-benefício` | ➡️ | `custo - benefício` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Deficientes Físico-Motores` | ➡️ | `deficientes físico - motores` | **Limpeza** | Ajuste sintático (separadores/chars) |
+| `Derrida, Jacques, 1930-2004 - Crítica e interpretação` | ➡️ | `derrida, jacques, 1930 - 2004 - crítica e interpretação` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Desapropriacao de terras -- Itaipu` | ➡️ | `desapropriacao de terras - itaipu` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Descentralização Político-Administrativa` | ➡️ | `descentralização político - administrativa` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Desempenho econômico-financeiro` | ➡️ | `desempenho econômico - financeiro` | **Limpeza** | Ajuste sintático (separadores/chars) |
@@ -338,6 +336,7 @@ Integrado` | ➡️ | `ensino médio integrado` | **Limpeza** | Ajuste sintátic
 | `Ferro-gusa` | ➡️ | `ferro - gusa` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Ferrovia Norte-Sul` | ➡️ | `ferrovia norte - sul` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Ferrovia Oeste-Leste` | ➡️ | `ferrovia oeste - leste` | **Limpeza** | Ajuste sintático (separadores/chars) |
+| `Festa de Sant’Ana` | ➡️ | `festa de santana` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Finanças municipais -- Rio de Janeiro, Região Metropolitana do (RJ)` | ➡️ | `finanças municipais - rio de janeiro, região metropolitana do (rj)` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Formação Sócio-espacial da Amazônia` | ➡️ | `formação sócio - espacial da amazônia` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Fortaleza (CE) -- Condições sociais` | ➡️ | `fortaleza (ce) - condições sociais` | **Limpeza** | Ajuste sintático (separadores/chars) |
@@ -349,6 +348,7 @@ Integrado` | ➡️ | `ensino médio integrado` | **Limpeza** | Ajuste sintátic
 | `Fábrica do setor coureiro- calçadista` | ➡️ | `fábrica do setor coureiro - calçadista` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Gamboa (Rio de Janeiro, RJ) -- História` | ➡️ | `gamboa (rio de janeiro, rj) - história` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Geografia regional -- Brasil` | ➡️ | `geografia regional - brasil` | **Limpeza** | Ajuste sintático (separadores/chars) |
+| `Gestão Financeira em PME’s` | ➡️ | `gestão financeira em pmes` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Governador Valadares (MG) -- Aspectos econômicos` | ➡️ | `governador valadares (mg) - aspectos econômicos` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Governo militar - -- Brasil` | ➡️ | `governo militar - brasil` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Governos  subnacionais` | ➡️ | `governos subnacionais` | **Limpeza** | Ajuste sintático (separadores/chars) |
@@ -408,11 +408,12 @@ Integrado` | ➡️ | `ensino médio integrado` | **Limpeza** | Ajuste sintátic
 | `Jacobina-Bahia` | ➡️ | `jacobina - bahia` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Jardim das Margaridas - Salvador-BA` | ➡️ | `jardim das margaridas - salvador - ba` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Jitaúna-Bahia` | ➡️ | `jitaúna - bahia` | **Limpeza** | Ajuste sintático (separadores/chars) |
-| `Jovem “nem-nem”` | ➡️ | `jovem “nem - nem”` | **Limpeza** | Ajuste sintático (separadores/chars) |
+| `Jovem “nem-nem”` | ➡️ | `jovem nem - nem` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Juazeiro do Norte (CE) -- Teses` | ➡️ | `juazeiro do norte (ce)` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Juiz de Fora (MG) - -- Urbanização` | ➡️ | `juiz de fora (mg) - urbanização` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Lagoa Rodrigo de Freitas (Rio de Janeiro, RJ) -- História` | ➡️ | `lagoa rodrigo de freitas (rio de janeiro, rj) - história` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Lagoa de (RJ) -- Aspectos ambientais` | ➡️ | `lagoa de (rj) - aspectos ambientais` | **Limpeza** | Ajuste sintático (separadores/chars) |
+| `Lemos, Antônio José de, 1843-1913` | ➡️ | `lemos, antônio josé de, 1843 - 1913` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Literatura infantojuvenil -- Opiniões sobre a cidade` | ➡️ | `literatura infantojuvenil - opiniões sobre a cidade` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Litoral Centro-Norte de Santa Catarina` | ➡️ | `litoral centro - norte de santa catarina` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Lixo -- Reciclagem` | ➡️ | `lixo - reciclagem` | **Limpeza** | Ajuste sintático (separadores/chars) |
@@ -523,6 +524,5 @@ Itajaí` | ➡️ | `médio vale do itajaí` | **Limpeza** | Ajuste sintático (
 | `Pandemia da Covid-19` | ➡️ | `pandemia da covid - 19` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Pandemia da covid-19` | ➡️ | `pandemia da covid - 19` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Pandemia de COVID-19` | ➡️ | `pandemia de covid - 19` | **Limpeza** | Ajuste sintático (separadores/chars) |
-| `Pandemia de Covid-19` | ➡️ | `pandemia de covid - 19` | **Limpeza** | Ajuste sintático (separadores/chars) |
 
-*... e outros 971 ajustes detalhados no arquivo CSV.*
+*... e outros 984 ajustes detalhados no arquivo CSV.*

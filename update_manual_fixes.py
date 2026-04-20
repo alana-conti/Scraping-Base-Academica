@@ -8,7 +8,11 @@ def apply_manual_fixes():
     import re
     try:
         general_fixes = {
-
+                    4680: {"palavras_chave": "Cidades e vilas - História; Petrópolis (RJ) - História - Período colonial, - 1500-1822; Planejamento urbano e regional"},
+                    4591: {"palavras_chave": "Lemos, Antônio José de, 1843-1913; Planejamento urbano - Belém (PA); Belém (PA) - História; Planejamento urbano e regional"},
+                    4363: {"palavras_chave": "Derrida, Jacques, 1930-2004 - Crítica e interpretação; Canções em português; Planejamento urbano e regional"},
+                    1265: {"palavras_chave": "Petróleo; Desenvolvimento; Royalties do petróleo; Municípios beneficiários; Estado da Bahia; Lei 9, 478/97; Maldição do Petróleo"},
+                    1886: {"palavras_chave": "Política Habitacional; Assessoria Técnica; Arquitetura; Lei 11, 888/2008"}
                 }        
         for pid, data in general_fixes.items():
             pub = db.query(models.Publication).filter(models.Publication.id == pid).first()

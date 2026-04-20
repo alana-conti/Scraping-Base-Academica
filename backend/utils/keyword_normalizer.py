@@ -160,8 +160,10 @@ class KeywordNormalizer:
         # 2. Case Folding (Interno)
         text = text.lower()
         
-        # 3. Remoção de aspas e caracteres residuais
+        # 3. Remoção de aspas (normais e curvas) e caracteres residuais
         text = text.replace('"', '').replace("'", "")
+        text = text.replace('“', '').replace('”', '').replace('‘', '').replace('’', '')
+        text = text.replace('«', '').replace('»', '')
         
         # 4. Trim e Normalização de Espaços
         text = " ".join(text.split())

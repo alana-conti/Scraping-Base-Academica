@@ -69,6 +69,7 @@ desenvolvimento,desenvolvimento,43,Inalterado,Manutenção do termo original,des
 Desenvolvimento,desenvolvimento,240,Inalterado,Manutenção do termo original,desenvolvimento
 desenvolvimentos,desenvolvimento,1,Singularização,Flexão de número (s final),desenvolvimento
 DESENVOLVIMENTO,desenvolvimento,1,Inalterado,Manutenção do termo original,desenvolvimento
+“Desenvolvimento”,desenvolvimento,1,Limpeza,Ajuste sintático (separadores/chars),desenvolvimento
 Desenvolvimento.,desenvolvimento,1,Limpeza,Ajuste sintático (separadores/chars),desenvolvimento
 território,território,27,Inalterado,Manutenção do termo original,território
 Território,território,101,Inalterado,Manutenção do termo original,território
@@ -584,8 +585,10 @@ Sustentabilidade Empresarial,sustentabilidade empresarial,3,Inalterado,Manutenç
 Sustentabilidade empresarial,sustentabilidade empresarial,2,Inalterado,Manutenção do termo original,empresarial sustentabilidade
 Fundição,fundição,2,Inalterado,Manutenção do termo original,fundição
 Território Catarinense,território catarinense,2,Inalterado,Manutenção do termo original,catarinense território
-“Terceirização,“terceirização,1,Inalterado,Manutenção do termo original,“terceirização
-“Facções”,“facções”,1,Inalterado,Manutenção do termo original,“facções”
+“Terceirização,terceirização,1,Limpeza,Ajuste sintático (separadores/chars),terceirização
+terceirização,terceirização,2,Inalterado,Manutenção do termo original,terceirização
+Terceirização,terceirização,4,Inalterado,Manutenção do termo original,terceirização
+“Facções”,facções,1,Limpeza,Ajuste sintático (separadores/chars),facção
 Reestruturação produtiva,reestruturação produtiva,4,Inalterado,Manutenção do termo original,produtiva reestruturação
 Reestruturação Produtiva,reestruturação produtiva,6,Inalterado,Manutenção do termo original,produtiva reestruturação
 reestruturação produtiva,reestruturação produtiva,1,Inalterado,Manutenção do termo original,produtiva reestruturação
@@ -694,8 +697,6 @@ Poder,poder,8,Inalterado,Manutenção do termo original,poder
 poder,poder,1,Inalterado,Manutenção do termo original,poder
 desenvolvimento territorial (rural),desenvolvimento territorial (rural),1,Inalterado,Manutenção do termo original,(rural) desenvolvimento territorial
 confecção do vestuário,confecção do vestuário,1,Inalterado,Manutenção do termo original,confecção vestuário
-terceirização,terceirização,2,Inalterado,Manutenção do termo original,terceirização
-Terceirização,terceirização,4,Inalterado,Manutenção do termo original,terceirização
 quarteirização,quarteirização,1,Inalterado,Manutenção do termo original,quarteirização
 quinteirização,quinteirização,1,Inalterado,Manutenção do termo original,quinteirização
 Salete/SC,salete/sc,1,Inalterado,Manutenção do termo original,salete/sc
@@ -916,6 +917,7 @@ Governança Local,governança local,1,Inalterado,Manutenção do termo original,
 Governança local,governança local,1,Inalterado,Manutenção do termo original,governança local
 Microbacia Hidrográfica do Ribeirão Fresco,microbacia hidrográfica do ribeirão fresco,1,Inalterado,Manutenção do termo original,fresco hidrográfica microbacia ribeirão
 Vocação Regional,vocação regional,2,Inalterado,Manutenção do termo original,regional vocação
+“Vocação regional”,vocação regional,1,Limpeza,Ajuste sintático (separadores/chars),regional vocação
 Identidade Profissional,identidade profissional,1,Inalterado,Manutenção do termo original,identidade profissional
 identidade profissional,identidade profissional,1,Inalterado,Manutenção do termo original,identidade profissional
 Agroindústria,agroindústria,10,Inalterado,Manutenção do termo original,agroindústria
@@ -934,7 +936,6 @@ indústrias de cristais,indústrias de cristais,1,Inalterado,Manutenção do ter
 abertura econômica,abertura econômica,1,Inalterado,Manutenção do termo original,abertura econômica
 Construção social,construção social,1,Inalterado,Manutenção do termo original,construção social
 construções sociais,construção social,1,Singularização,Flexão de número (ões/ães -> ão); Flexão de número (ais -> al),construção social
-“Vocação regional”,“vocação regional”,1,Inalterado,Manutenção do termo original,regional” “vocação
 Pecuária,pecuária,2,Inalterado,Manutenção do termo original,pecuária
 pecuária,pecuária,2,Inalterado,Manutenção do termo original,pecuária
 Ética,ética,4,Inalterado,Manutenção do termo original,ética
@@ -3258,7 +3259,7 @@ características individuais,características individuais,1,Inalterado,Manutenç
 percepção dos usuários,percepção dos usuários,2,Inalterado,Manutenção do termo original,dos percepção usuários
 Percepção dos usuários,percepção dos usuários,4,Inalterado,Manutenção do termo original,dos percepção usuários
 Velhice,velhice,1,Inalterado,Manutenção do termo original,velhice
-Programa “Cidades e Comunidades Amigáveis à Pessoa Idosa” (OMS),programa “cidades e comunidades amigáveis à pessoa idosa” (oms),1,Inalterado,Manutenção do termo original,(oms) amigável comunidade idosa” pessoa programa à “cidade
+Programa “Cidades e Comunidades Amigáveis à Pessoa Idosa” (OMS),programa cidades e comunidades amigáveis à pessoa idosa (oms),1,Limpeza,Ajuste sintático (separadores/chars),(oms) amigável cidade comunidade idosa pessoa programa à
 Valores e Ideais,valores e ideais,1,Inalterado,Manutenção do termo original,ideal valores
 IFPR-Câmpus Palmas,ifpr - câmpus palmas,1,Limpeza,Ajuste sintático (separadores/chars),câmpu palmas - ifpr
 Mulheres Mil,mulheres mil,1,Inalterado,Manutenção do termo original,mil mulher
@@ -3625,7 +3626,7 @@ Plano Diretor Participativo,plano diretor participativo,2,Inalterado,Manutençã
 Plano diretor participativo,plano diretor participativo,1,Inalterado,Manutenção do termo original,diretor participativo plano
 Planejamento urbano sustentável,planejamento urbano sustentável,2,Inalterado,Manutenção do termo original,planejamento sustentável urbano
 Desenvolvimento regional e/ou local,desenvolvimento regional e/ou local,1,Inalterado,Manutenção do termo original,desenvolvimento e/ou local regional
-(Sub)representação1 das mulheres,(sub)representação das mulheres,1,Inalterado,Manutenção do termo original,(sub)representação das mulheres
+(Sub)representação1 das mulheres,(sub)representação1 das mulheres,1,Inalterado,Manutenção do termo original,(sub)representação1 das mulher
 Paridade de gênero,paridade de gênero,1,Inalterado,Manutenção do termo original,gênero paridade
 Estado Democrático de Direito,estado democrático de direito,2,Inalterado,Manutenção do termo original,democrático direito estado
 estado democrático de direito,estado democrático de direito,1,Inalterado,Manutenção do termo original,democrático direito estado
@@ -4381,8 +4382,7 @@ Crédito rural,crédito rural,2,Inalterado,Manutenção do termo original,crédi
 Crédito Rural,crédito rural,3,Inalterado,Manutenção do termo original,crédito rural
 Royalties do petróleo,royalties do petróleo,2,Inalterado,Manutenção do termo original,petróleo royalties
 Municípios beneficiários,municípios beneficiários,1,Inalterado,Manutenção do termo original,beneficiário municípios
-Lei 9,lei 9,1,Inalterado,Manutenção do termo original,9 lei
-478/97,478/97,1,Inalterado,Manutenção do termo original,478/97
+"Lei 9, 478/97","lei 9, 478/97",1,Inalterado,Manutenção do termo original,"478/97 9, lei"
 Maldição do Petróleo,maldição do petróleo,1,Inalterado,Manutenção do termo original,maldição petróleo
 Transporte público,transporte público,3,Inalterado,Manutenção do termo original,público transporte
 transporte público,transporte público,1,Inalterado,Manutenção do termo original,público transporte
@@ -5594,7 +5594,7 @@ Estado Capitalista,estado capitalista,1,Inalterado,Manutenção do termo origina
 Agricultura Certificada,agricultura certificada,1,Inalterado,Manutenção do termo original,agricultura certificada
 Espaço,espaço,11,Inalterado,Manutenção do termo original,espaço
 espaço,espaço,3,Inalterado,Manutenção do termo original,espaço
-"“Península"" da Ponta da Ponta d’Areia",“península da ponta da ponta d’areia,1,Limpeza,Ajuste sintático (separadores/chars),d’areia ponta ponta “península
+"“Península"" da Ponta da Ponta d’Areia",península da ponta da ponta dareia,1,Limpeza,Ajuste sintático (separadores/chars),dareia península ponta ponta
 territorialidade negra,territorialidade negra,1,Inalterado,Manutenção do termo original,negra territorialidade
 Territorialidade negra,territorialidade negra,1,Inalterado,Manutenção do termo original,negra territorialidade
 Novo Imperialismo,novo imperialismo,1,Inalterado,Manutenção do termo original,imperialismo novo
@@ -5649,11 +5649,10 @@ Projetos de Extensão,projeto de extensão,1,Singularização,Flexão de número
 "projetos de
 extensão",projeto de extensão,1,"Limpeza, Singularização",Ajuste sintático (separadores/chars); Flexão de número (s final),extensão projeto
 Desigual,desigual,1,Inalterado,Manutenção do termo original,desigual
-Ponta d’Areia,ponta d’areia,1,Inalterado,Manutenção do termo original,d’areia ponta
+Ponta d’Areia,ponta dareia,1,Limpeza,Ajuste sintático (separadores/chars),dareia ponta
 Políticas ambientais,políticas ambientais,1,Inalterado,Manutenção do termo original,ambiental políticas
 Assessoria Técnica,assessoria técnica,1,Inalterado,Manutenção do termo original,assessoria técnica
-Lei 11,lei 11,1,Inalterado,Manutenção do termo original,11 lei
-888/2008,888/2008,1,Inalterado,Manutenção do termo original,888/2008
+"Lei 11, 888/2008","lei 11, 888/2008",1,Inalterado,Manutenção do termo original,"11, 888/2008 lei"
 Gentrificação,gentrificação,6,Inalterado,Manutenção do termo original,gentrificação
 gentrificação,gentrificação,3,Inalterado,Manutenção do termo original,gentrificação
 Empreendedorismo social,empreendedorismo social,1,Inalterado,Manutenção do termo original,empreendedorismo social
@@ -6067,7 +6066,6 @@ São João da Barra,são joão da barra,4,Inalterado,Manutenção do termo origi
 administração de conflitos,administração de conflitos,1,Inalterado,Manutenção do termo original,administração conflito
 ConselhoComunitário de Segurança,conselhocomunitário de segurança,1,Inalterado,Manutenção do termo original,conselhocomunitário segurança
 Campos dos Goytacazes,campo dos goytacaze,15,Singularização,Flexão de número (s final); Flexão de número (s final),campo dos goytacaze
-“Desenvolvimento”,“desenvolvimento”,1,Inalterado,Manutenção do termo original,“desenvolvimento”
 Problema Público,problema público,1,Inalterado,Manutenção do termo original,problema público
 Arenas Públicas,arenas públicas,1,Inalterado,Manutenção do termo original,arena públicas
 Centro histórico,centro histórico,3,Inalterado,Manutenção do termo original,centro histórico
@@ -6210,8 +6208,8 @@ secretaria de obras públicas do rio grande do sul,secretaria de obras públicas
 Estagnação,estagnação,1,Inalterado,Manutenção do termo original,estagnação
 Sistemas Locais de Inovação,sistemas locais de inovação,1,Inalterado,Manutenção do termo original,inovação local sistema
 sinergia e inovação informacional,sinergia e inovação informacional,1,Inalterado,Manutenção do termo original,informacional inovação sinergia
-´espaço de fluxos’,´espaço de fluxos’,1,Inalterado,Manutenção do termo original,fluxos’ ´espaço
-‘espaço de lugares’,‘espaço de lugares’,1,Inalterado,Manutenção do termo original,lugares’ ‘espaço
+´espaço de fluxos’,´espaço de fluxos,1,Limpeza,Ajuste sintático (separadores/chars),fluxo ´espaço
+‘espaço de lugares’,espaço de lugares,1,Limpeza,Ajuste sintático (separadores/chars),espaço lugar
 ´espaço híbrido´,´espaço híbrido´,1,Inalterado,Manutenção do termo original,híbrido´ ´espaço
 pólos e parques tecnológicos intra-urbanos,pólos e parques tecnológicos intra - urbanos,1,Limpeza,Ajuste sintático (separadores/chars),intra parque pólo tecnológico - urbano
 projeto Cidade Saúde de Porto Alegre,projeto cidade saúde de porto alegre,1,Inalterado,Manutenção do termo original,alegre cidade porto projeto saúde
@@ -6345,7 +6343,8 @@ jardins,jardins,1,Inalterado,Manutenção do termo original,jardins
 "Secchi, B.","secchi, b",1,Limpeza,Ajuste sintático (separadores/chars),"b secchi,"
 Preservação ambiental -- Pelotas (RS),preservação ambiental - pelotas (rs),1,Limpeza,Ajuste sintático (separadores/chars),(rs) pelotas - ambiental preservação
 Planejamento urbano -- Belém (PA),planejamento urbano - belém (pa),1,Limpeza,Ajuste sintático (separadores/chars),(pa) belém - planejamento urbano
-Planejamento urbano - -- Belém (PA),planejamento urbano - belém (pa),2,Limpeza,Ajuste sintático (separadores/chars),(pa) belém - planejamento urbano
+Planejamento urbano - Belém (PA),planejamento urbano - belém (pa),1,Inalterado,Manutenção do termo original,(pa) belém - planejamento urbano
+Planejamento urbano - -- Belém (PA),planejamento urbano - belém (pa),1,Limpeza,Ajuste sintático (separadores/chars),(pa) belém - planejamento urbano
 planejamento de transportes,planejamento de transporte,3,Singularização,Flexão de número (s final),planejamento transporte
 Planejamento em Transportes,planejamento de transporte,1,Inalterado,Manutenção do termo original,planejamento transporte
 circulação urbana,circulação urbana,2,Inalterado,Manutenção do termo original,circulação urbana
@@ -6888,7 +6887,7 @@ Políticas públicas de habitação,políticas públicas de habitação,1,Inalte
 Antigas áreas portuárias,antigas áreas portuárias,1,Inalterado,Manutenção do termo original,antiga portuária área
 Reabilitação urbana,reabilitação urbana,1,Inalterado,Manutenção do termo original,reabilitação urbana
 reabilitação urbana,reabilitação urbana,1,Inalterado,Manutenção do termo original,reabilitação urbana
-Zone d’Aménagement Concerté,zone d’aménagement concerté,1,Inalterado,Manutenção do termo original,concerté d’aménagement zone
+Zone d’Aménagement Concerté,zone daménagement concerté,1,Limpeza,Ajuste sintático (separadores/chars),concerté daménagement zone
 ZAC,zac,1,Inalterado,Manutenção do termo original,zac
 Operação Urbana Consorciada,operação urbana consorciada,3,Inalterado,Manutenção do termo original,consorciada operação urbana
 rupturas,rupturas,1,Inalterado,Manutenção do termo original,ruptura
@@ -7112,8 +7111,8 @@ Placa de Logradouro,placa de logradouro,1,Inalterado,Manutenção do termo origi
 Nome de Rua,nome de rua,1,Inalterado,Manutenção do termo original,nome rua
 Identidade Visual,identidade visual,1,Inalterado,Manutenção do termo original,identidade visual
 Identidade visual,identidade visual,1,Inalterado,Manutenção do termo original,identidade visual
-Aplicativo “Geraplaca”,aplicativo “geraplaca”,1,Inalterado,Manutenção do termo original,aplicativo “geraplaca”
-Tipografia “Placatec” e Legibilidade,tipografia “placatec” e legibilidade,1,Inalterado,Manutenção do termo original,legibilidade tipografia “placatec”
+Aplicativo “Geraplaca”,aplicativo geraplaca,1,Limpeza,Ajuste sintático (separadores/chars),aplicativo geraplaca
+Tipografia “Placatec” e Legibilidade,tipografia placatec e legibilidade,1,Limpeza,Ajuste sintático (separadores/chars),legibilidade placatec tipografia
 Localização comercial,localização comercial,1,Inalterado,Manutenção do termo original,comercial localização
 crescimento logístico,crescimento logístico,1,Inalterado,Manutenção do termo original,crescimento logístico
 Entorno urbano,entorno urbano,2,Inalterado,Manutenção do termo original,entorno urbano
@@ -8694,7 +8693,7 @@ Núcleos de Prática Jurídica,núcleo de prática jurídica,1,Singularização,
 PUC Goiás,puc goiás,1,Inalterado,Manutenção do termo original,goiás puc
 Licenças ambientais,licenças ambientais,1,Inalterado,Manutenção do termo original,ambiental licença
 Córrego buritis,córrego buritis,1,Inalterado,Manutenção do termo original,buriti córrego
-Corpos d’água urbanos,corpos d’água urbanos,1,Inalterado,Manutenção do termo original,corpo d’água urbano
+Corpos d’água urbanos,corpos dágua urbanos,1,Limpeza,Ajuste sintático (separadores/chars),corpo dágua urbano
 História urbana de Goiânia,história urbana de goiânia,1,Inalterado,Manutenção do termo original,goiânia história urbana
 Liderança e transformação digital,liderança e transformação digital,1,Inalterado,Manutenção do termo original,digital liderança transformação
 SEBRAETEC,sebraetec,1,Inalterado,Manutenção do termo original,sebraetec
@@ -8752,7 +8751,7 @@ Qualidade de Vida em Goiânia,qualidade de vida em goiânia,1,Inalterado,Manuten
 Caldas Novas,caldas novas,1,Inalterado,Manutenção do termo original,calda nova
 Turismo social,turismo social,1,Inalterado,Manutenção do termo original,social turismo
 Segregação socioambiental,segregação socioambiental,1,Inalterado,Manutenção do termo original,segregação socioambiental
-Jovem “nem-nem”,jovem “nem - nem”,1,Limpeza,Ajuste sintático (separadores/chars),jovem “nem - nem”
+Jovem “nem-nem”,jovem nem - nem,1,Limpeza,Ajuste sintático (separadores/chars),jovem nem - nem
 desenvolvimento humano e regional,desenvolvimento humano e regional,1,Inalterado,Manutenção do termo original,desenvolvimento humano regional
 serviços notariais e de registro,serviços notariais e de registro,1,Inalterado,Manutenção do termo original,notarial registro serviço
 Patrimônio Mundial,patrimônio mundial,1,Inalterado,Manutenção do termo original,mundial patrimônio
@@ -9113,7 +9112,7 @@ Deslocamento a pé,deslocamento a pé,1,Inalterado,Manutenção do termo origina
 Pedestre,pedestre,1,Inalterado,Manutenção do termo original,pedestre
 Mossoró,mossoró,2,Inalterado,Manutenção do termo original,mossoró
 Currais Novos,currais novos,1,Inalterado,Manutenção do termo original,curral novo
-Festa de Sant’Ana,festa de sant’ana,1,Inalterado,Manutenção do termo original,festa sant’ana
+Festa de Sant’Ana,festa de santana,1,Limpeza,Ajuste sintático (separadores/chars),festa santana
 Práticas e percepções socioespaciais,práticas e percepções socioespaciais,1,Inalterado,Manutenção do termo original,percepção prática socioespacial
 Mulheres encarceradas,mulheres encarceradas,1,Inalterado,Manutenção do termo original,encarcerada mulher
 Movimento indígena,movimento indígena,1,Inalterado,Manutenção do termo original,indígena movimento
@@ -9125,7 +9124,7 @@ Eixos comerciais,eixos comerciais,1,Inalterado,Manutenção do termo original,co
 João Pessoa,joão pessoa,1,Inalterado,Manutenção do termo original,joão pessoa
 Múltiplos fluxos,múltiplos fluxos,1,Inalterado,Manutenção do termo original,fluxo múltiplo
 Estados,estados,2,Inalterado,Manutenção do termo original,estados
-“Chão da escola”,“chão da escola”,1,Inalterado,Manutenção do termo original,escola” “chão
+“Chão da escola”,chão da escola,1,Limpeza,Ajuste sintático (separadores/chars),chão escola
 Diferenças,diferenças,1,Inalterado,Manutenção do termo original,diferença
 Conema/RN,conema/rn,1,Inalterado,Manutenção do termo original,conema/rn
 RMNatal,rmnatal,2,Inalterado,Manutenção do termo original,rmnatal
@@ -9613,7 +9612,7 @@ Desempenho Organizacional,desempenho organizacional,1,Inalterado,Manutenção do
 Qualidade acadêmica,qualidade acadêmica,1,Inalterado,Manutenção do termo original,acadêmica qualidade
 Práticas institucionais,práticas institucionais,1,Inalterado,Manutenção do termo original,institucional prática
 Inovação empresarial,inovação empresarial,1,Inalterado,Manutenção do termo original,empresarial inovação
-Gestão Financeira em PME’s,gestão financeira em pme’s,1,Inalterado,Manutenção do termo original,financeira gestão pme’s
+Gestão Financeira em PME’s,gestão financeira em pmes,1,Limpeza,Ajuste sintático (separadores/chars),financeira gestão pme
 "Margem Liquida, Modelagem de Inovação e Rentabilidade, Python","margem liquida, modelagem de inovação e rentabilidade, python",1,Inalterado,Manutenção do termo original,"inovação liquida, margem modelagem python rentabilidade,"
 Índices de criminalidade,índices de criminalidade,1,Inalterado,Manutenção do termo original,criminalidade índice
 Polícia Militar de Santa Catarina,polícia militar de santa catarina,1,Inalterado,Manutenção do termo original,catarina militar polícia santa
@@ -9715,7 +9714,7 @@ Transnacionais,transnacionais,1,Inalterado,Manutenção do termo original,transn
 Empresariado do Norte – Fluminense,empresariado do norte – fluminense,1,Inalterado,Manutenção do termo original,empresariado fluminense norte –
 Política pública educacional,política pública educacional,1,Inalterado,Manutenção do termo original,educacional política pública
 Fatores socioeconômicos e políticos,fatores socioeconômicos e políticos,1,Inalterado,Manutenção do termo original,fatores político socioeconômico
-“Efeito-escola”,“efeito - escola”,1,Limpeza,Ajuste sintático (separadores/chars),escola” - “efeito
+“Efeito-escola”,efeito - escola,1,Limpeza,Ajuste sintático (separadores/chars),efeito - escola
 Projeto político-pedagógico participativo,projeto político - pedagógico participativo,1,Limpeza,Ajuste sintático (separadores/chars),participativo pedagógico - político projeto
 Gestão escolar democrática,gestão escolar democrática,1,Inalterado,Manutenção do termo original,democrática escolar gestão
 Integração escola e comunidade,integração escola e comunidade,1,Inalterado,Manutenção do termo original,comunidade escola integração
@@ -9998,7 +9997,7 @@ empreendimentos industriais,empreendimentos industriais,1,Inalterado,Manutençã
 desigualdade ambiental injustiça ambiental,desigualdade ambiental injustiça ambiental,1,Inalterado,Manutenção do termo original,ambiental ambiental desigualdade injustiça
 Trabalho intelectual,trabalho intelectual,1,Inalterado,Manutenção do termo original,intelectual trabalho
 Cidades e vilas -- História,cidade e vila - história,3,"Limpeza, Singularização",Ajuste sintático (separadores/chars); Flexão de número (s final); Flexão de número (s final),cidade vila - história
-Cidades e vilas - -- História,cidade e vila - história,1,"Limpeza, Singularização",Ajuste sintático (separadores/chars); Flexão de número (s final); Flexão de número (s final),cidade vila - história
+Cidades e vilas - História,cidade e vila - história,1,Singularização,Flexão de número (s final); Flexão de número (s final),cidade vila - história
 Rio de Janeiro (RJ) -- História,rio de janeiro (rj) - história,5,Limpeza,Ajuste sintático (separadores/chars),(rj) janeiro rio - história
 Rio de Janeiro (RJ) - -- História,rio de janeiro (rj) - história,1,Limpeza,Ajuste sintático (separadores/chars),(rj) janeiro rio - história
 Planejamento regional -- Amazônia,planejamento regional - amazônia,1,Limpeza,Ajuste sintático (separadores/chars),amazônia - planejamento regional
@@ -10100,9 +10099,7 @@ Teoria Democrática,teoria democrática,1,Inalterado,Manutenção do termo origi
 Venezuela,venezuela,1,Inalterado,Manutenção do termo original,venezuela
 Equador,equador,1,Inalterado,Manutenção do termo original,equador
 tecnologias agrícolas,tecnologias agrícolas,1,Inalterado,Manutenção do termo original,agrícola tecnologia
-Derrida,derrida,1,Inalterado,Manutenção do termo original,derrida
-Jacques,jacques,1,Inalterado,Manutenção do termo original,jacque
-1930-2004 -- Crítica e interpretação,1930 - 2004 - crítica e interpretação,1,Limpeza,Ajuste sintático (separadores/chars),1930 - 2004 - crítica interpretação
+"Derrida, Jacques, 1930-2004 - Crítica e interpretação","derrida, jacques, 1930 - 2004 - crítica e interpretação",1,Limpeza,Ajuste sintático (separadores/chars),"1930 derrida, jacques, - 2004 - crítica interpretação"
 Canções em português,canções em português,1,Inalterado,Manutenção do termo original,canção português
 Província Fluminense,província fluminense,1,Inalterado,Manutenção do termo original,fluminense província
 Nação,nação,2,Inalterado,Manutenção do termo original,nação
@@ -10475,10 +10472,8 @@ Pobres – Habitação,pobres – habitação,1,Inalterado,Manutenção do termo
 Transporte urbano - -- Rio de Janeiro (RJ),transporte urbano - rio de janeiro (rj),1,Limpeza,Ajuste sintático (separadores/chars),(rj) janeiro rio - transporte urbano
 Conceição,conceição,1,Inalterado,Manutenção do termo original,conceição
 Ilha da (RJ),ilha da (rj),1,Inalterado,Manutenção do termo original,(rj) ilha
-Lemos,lemos,1,Inalterado,Manutenção do termo original,lemo
-Antônio José de,antônio josé de,1,Inalterado,Manutenção do termo original,antônio josé
-1843-1913,1843 - 1913,1,Limpeza,Ajuste sintático (separadores/chars),1843 - 1913
-Belém (PA) - -- História,belém (pa) - história,1,Limpeza,Ajuste sintático (separadores/chars),(pa) belém - história
+"Lemos, Antônio José de, 1843-1913","lemos, antônio josé de, 1843 - 1913",1,Limpeza,Ajuste sintático (separadores/chars),"1843 antônio de, josé lemos, - 1913"
+Belém (PA) - História,belém (pa) - história,1,Inalterado,Manutenção do termo original,(pa) belém - história
 Programa Rio Rua,programa rio rua,1,Inalterado,Manutenção do termo original,programa rio rua
 Renovação urbana - -- Rio de Janeiro (RJ),renovação urbana - rio de janeiro (rj),1,Limpeza,Ajuste sintático (separadores/chars),(rj) janeiro rio - renovação urbana
 Rio de Janeiro (RJ) - -- Revitalização,rio de janeiro (rj) - revitalização,1,Limpeza,Ajuste sintático (separadores/chars),(rj) janeiro rio - revitalização
@@ -10612,8 +10607,7 @@ Reprodução da Força de Trabalho,reprodução da força de trabalho,1,Inaltera
 Trabalho Infantojuvenil Urbano,trabalho infantojuvenil urbano,1,Inalterado,Manutenção do termo original,infantojuvenil trabalho urbano
 Programa de Erradicação do Trabalho Infantil,programa de erradicação do trabalho infantil,1,Inalterado,Manutenção do termo original,erradicação infantil programa trabalho
 ordem pública,ordem pública,1,Inalterado,Manutenção do termo original,ordem pública
-Petrópolis (RJ) - -- História - -- Período colonial,petrópolis (rj) - história - período colonial,1,Limpeza,Ajuste sintático (separadores/chars),(rj) petrópoli - colonial período - história
--- 1500-1822,- 1500 - 1822,1,Limpeza,Ajuste sintático (separadores/chars), - 1500 - 1822
+"Petrópolis (RJ) - História - Período colonial, - 1500-1822","petrópolis (rj) - história - período colonial, - 1500 - 1822",1,Limpeza,Ajuste sintático (separadores/chars),"(rj) petrópoli - 1500 - 1822 - colonial, período - história"
 Rio de Janeiro (RJ) -- Zona Oeste,rio de janeiro (rj) - zona oeste,1,Limpeza,Ajuste sintático (separadores/chars),(rj) janeiro rio - oeste zona
 Responsabilidade social da empresa,responsabilidade social da empresa,1,Inalterado,Manutenção do termo original,empresa responsabilidade social
 Rondônia -- Colonização,rondônia - colonização,1,Limpeza,Ajuste sintático (separadores/chars),colonização - rondônia
@@ -10801,7 +10795,7 @@ Prática sócio-espacial,prática sócio - espacial,1,Limpeza,Ajuste sintático 
 Organização do Movimento Social,organização do movimento social,1,Inalterado,Manutenção do termo original,movimento organização social
 Fórum Social de Manguinhos,fórum social de manguinhos,1,Inalterado,Manutenção do termo original,fórum manguinho social
 Programa de Aceleração do Crescimento (PAC),programa de aceleração do crescimento (pac),1,Inalterado,Manutenção do termo original,(pac) aceleração crescimento programa
-“Poder Local” representado pelo comando do narcotráfico,“poder local” representado pelo comando do narcotráfico,1,Inalterado,Manutenção do termo original,comando local” narcotráfico pelo representado “poder
+“Poder Local” representado pelo comando do narcotráfico,poder local representado pelo comando do narcotráfico,1,Limpeza,Ajuste sintático (separadores/chars),comando local narcotráfico pelo poder representado
 Trajetória político-institucional,trajetória político - institucional,1,Limpeza,Ajuste sintático (separadores/chars),institucional - político trajetória
 Movimento por moradia,movimento por moradia,1,Inalterado,Manutenção do termo original,moradia movimento por
 Valor da Educação Escolar,valor da educação escolar,1,Inalterado,Manutenção do termo original,educação escolar valor
