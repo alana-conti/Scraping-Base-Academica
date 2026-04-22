@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Card from './Card';
 import Spinner from './Spinner';
-import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade, getKeywordEvolution } from '../services/api';
+import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade, getKeywordsByRegion, getKeywordEvolution } from '../services/api';
 import html2canvas from 'html2canvas';
 import { ComposedChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, Cell } from 'recharts';
 import { Table as TableIcon, BarChart3 as ChartIcon, Type as LabelsIcon } from 'lucide-react';
@@ -193,6 +193,21 @@ const KeywordEvolutionSection = () => {
         return obj;
     });
 
+    const regionChartData = continuousData.map(item => {
+        const obj = { year: item.year };
+        if (targetKw && item.keywords && item.keywords[targetKw]) {
+            const regions = item.keywords[targetKw].regions || {};
+            obj['SUL'] = regions['SUL'] || 0;
+            obj['SUDESTE'] = regions['SUDESTE'] || 0;
+            obj['NORTE'] = regions['NORTE'] || 0;
+            obj['NORDESTE'] = regions['NORDESTE'] || 0;
+            obj['CENTRO-OESTE'] = regions['CENTRO-OESTE'] || 0;
+        } else {
+            obj['SUL'] = 0; obj['SUDESTE'] = 0; obj['NORTE'] = 0; obj['NORDESTE'] = 0; obj['CENTRO-OESTE'] = 0;
+        }
+        return obj;
+    });
+
     const evenYearTicks = [];
     if (minYear > 0) {
         const start = minYear % 2 === 0 ? minYear : minYear + 1;
@@ -235,6 +250,12 @@ const KeywordEvolutionSection = () => {
                         >
                             Por Nota CAPES
                         </button>
+                        <button 
+                            onClick={() => setViewMode('region')} 
+                            className={`px-3 py-1.5 text-xs whitespace-nowrap font-bold rounded-md transition-all ${viewMode === 'region' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                        >
+                            Por Região
+                        </button>
                     </div>
 
                     <div className="bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
@@ -273,7 +294,7 @@ const KeywordEvolutionSection = () => {
                         </div>
                     </div>
 
-                    {viewMode === 'grade' && (
+                    {(viewMode === 'grade' || viewMode === 'region') && (
                         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                             <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Detalhar palavra:</label>
                             <select
@@ -355,7 +376,7 @@ const KeywordEvolutionSection = () => {
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
-                ) : (
+                ) : viewMode === 'grade' ? (
                     <div style={{ height: '400px' }} className="w-full">
                         <ResponsiveContainer width="100%" height="100%">
                             <LineChart data={gradeChartData} margin={{ top: 20, right: 30, left: 60, bottom: 35 }}>
@@ -396,6 +417,75 @@ const KeywordEvolutionSection = () => {
                             </LineChart>
                         </ResponsiveContainer>
                     </div>
+                ) : viewMode === 'region' ? (
+                    <div style={{ height: '400px' }} className="w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <LineChart data={regionChartData} margin={{ top: 20, right: 30, left: 60, bottom: 35 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                <XAxis
+                                    dataKey="year"
+                                    type="number"
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    tickMargin={10}
+                                    domain={['dataMin', 'dataMax']}
+                                    padding={{ left: 0, right: 0 }}
+                                    ticks={evenYearTicks}
+                                    tickFormatter={(val) => val.toString()}
+                                    interval={0}
+                                    label={{ value: 'Anos', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
+                                />
+                                <YAxis
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
+                                />
+                                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
+                                <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                                <Line type="monotone" dataKey="NORTE" name="Norte" stroke="#10b981" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="NORTE" position="top" fontSize={10} offset={10} fill="#10b981" />}
+                                </Line>
+                                <Line type="monotone" dataKey="NORDESTE" name="Nordeste" stroke="#f59e0b" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="NORDESTE" position="top" fontSize={10} offset={10} fill="#f59e0b" />}
+                                </Line>
+                                <Line type="monotone" dataKey="CENTRO-OESTE" name="Centro-Oeste" stroke="#f43f5e" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="CENTRO-OESTE" position="top" fontSize={10} offset={10} fill="#f43f5e" />}
+                                </Line>
+                                <Line type="monotone" dataKey="SUDESTE" name="Sudeste" stroke="#a16207" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="SUDESTE" position="top" fontSize={10} offset={10} fill="#a16207" />}
+                                </Line>
+                                <Line type="monotone" dataKey="SUL" name="Sul" stroke="#3b82f6" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="SUL" position="top" fontSize={10} offset={10} fill="#3b82f6" />}
+                                </Line>
+                            </LineChart>
+                        </ResponsiveContainer>
+                    </div>
+                ) : (
+                    <div style={{ height: '400px' }} className="w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={totalKeywordsFrequency} margin={{ top: 20, right: 30, left: 60, bottom: 45 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                <XAxis
+                                    dataKey="name"
+                                    tick={{ fontSize: 10, fill: '#4b5563', fontWeight: 500 }}
+                                    interval={0}
+                                    height={40}
+                                    label={{ value: 'Palavras-chave', position: 'insideBottom', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
+                                />
+                                <YAxis
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
+                                />
+                                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0' }} cursor={{ fill: '#f8fafc' }} />
+                                <Bar dataKey="total" name="Frequência Total" radius={[4, 4, 0, 0]}>
+                                    {totalKeywordsFrequency.map((entry, index) => (
+                                        <React.Fragment key={`cell-${index}`}>
+                                            <Cell fill={colors[kws.indexOf(entry.name) % colors.length]} />
+                                        </React.Fragment>
+                                    ))}
+                                    {showLabels && <LabelList dataKey="total" position="top" fontSize={12} fontWeight="bold" fill="#1e293b" />}
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
                 )}
             </div>
 
@@ -412,11 +502,16 @@ const KeywordEvolutionSection = () => {
                                 ['Palavra-chave', 'Frequência Total'],
                                 ...totalKeywordsFrequency.map(d => [d.name, d.total])
                             ], 'frequencia_total_selecionadas');
-                        } else {
+                        } else if (viewMode === 'grade') {
                             exportToCSV([
                                 ['Ano', 'Nota 3', 'Nota 4', 'Nota 5', 'Nota 6', 'Nota 7'],
                                 ...gradeChartData.map(d => [d.year, d['Nota 3'], d['Nota 4'], d['Nota 5'], d['Nota 6'], d['Nota 7']])
-                            ], `evolucao_temporal_${targetKw}`);
+                            ], `evolucao_temporal_nota_${targetKw}`);
+                        } else if (viewMode === 'region') {
+                            exportToCSV([
+                                ['Ano', 'Sul', 'Sudeste', 'Norte', 'Nordeste', 'Centro-Oeste'],
+                                ...regionChartData.map(d => [d.year, d['SUL'], d['SUDESTE'], d['NORTE'], d['NORDESTE'], d['CENTRO-OESTE']])
+                            ], `evolucao_temporal_regiao_${targetKw}`);
                         }
                     }}
                     onImage={() => exportToImage('chart-keyword-evolution', 'evolucao_temporal_palavras_chave')}
@@ -786,6 +881,12 @@ const PalavrasChave = ({ filters, refreshKey }) => {
     const [selectedGrade, setSelectedGrade] = useState("3");
     const [selectedGradeYear, setSelectedGradeYear] = useState("Geral");
     const [loadingGrade, setLoadingGrade] = useState(false);
+    const [regionViewMode, setRegionViewMode] = useState('mosaic');
+    const [selectedRegionYear, setSelectedRegionYear] = useState('Geral');
+    const [keywordsByRegion, setKeywordsByRegion] = useState([]);
+    const [loadingRegion, setLoadingRegion] = useState(true);
+    const [regionLimit, setRegionLimit] = useState(10);
+    const [selectedRegion, setSelectedRegion] = useState('SUDESTE');
 
     // Lógica de filtragem via useMemo com segurança
     const keywordsByPpg = useMemo(() => {
@@ -857,6 +958,21 @@ const PalavrasChave = ({ filters, refreshKey }) => {
         };
         loadGradeData();
     }, [selectedGradeYear, refreshKey]);
+
+    useEffect(() => {
+        const loadRegionData = async () => {
+            setLoadingRegion(true);
+            try {
+                const data = await getKeywordsByRegion(selectedRegionYear);
+                setKeywordsByRegion(data);
+            } catch (e) {
+                console.error("Failed to load keywords by region", e);
+            } finally {
+                setLoadingRegion(false);
+            }
+        };
+        loadRegionData();
+    }, [selectedRegionYear]);
 
 
 
@@ -1289,6 +1405,177 @@ const PalavrasChave = ({ filters, refreshKey }) => {
         );
     };
 
+        const regionColors = {
+            'NORTE': '#10b981',
+            'NORDESTE': '#f59e0b',
+            'CENTRO-OESTE': '#f43f5e',
+            'SUDESTE': '#a16207',
+            'SUL': '#3b82f6'
+        };
+
+        const KeywordsByRegionChart = () => {
+            const selectedData = keywordsByRegion.find(r => r.region === selectedRegion);
+            if (!selectedData) return null;
+
+            const chartData = selectedData.top_keywords.slice(0, regionLimit);
+            const currentColor = regionColors[selectedRegion] || '#f59e0b';
+
+        if (chartData.length === 0) {
+            return (
+                <div id="chart-keywords-region" className="p-12 w-full bg-white flex flex-col items-center justify-center text-gray-400 italic border-2 border-dashed border-gray-100 rounded-lg">
+                    <div className="text-lg">Sem dados de Palavras-chave</div>
+                    <div className="text-sm">Não foram encontradas publicações com palavras-chave para esta região.</div>
+                </div>
+            );
+        }
+
+        const CustomYAxisTick = (props) => {
+            const { x, y, payload } = props;
+            const currentStr = payload.value;
+            const chunks = [];
+            let tempStr = currentStr;
+            while (tempStr.length > 25) {
+                let breakIdx = tempStr.lastIndexOf(' ', 25);
+                if (breakIdx === -1) breakIdx = 25;
+                chunks.push(tempStr.slice(0, breakIdx));
+                tempStr = tempStr.slice(breakIdx).trim();
+            }
+            if (tempStr) chunks.push(tempStr);
+
+            return (
+                <g transform={`translate(${x},${y})`}>
+                    {chunks.map((chunk, index) => (
+                        <text
+                            key={index}
+                            x={0}
+                            y={(index - (chunks.length - 1) / 2) * 12}
+                            dy={4}
+                            textAnchor="end"
+                            fill="#666"
+                            fontSize={11}
+                        >
+                            {chunk}
+                        </text>
+                    ))}
+                </g>
+            );
+        };
+
+        return (
+            <div id="chart-keywords-region" className="p-6 w-full bg-white" style={{ height: `${(chartData.length * 45) + 120}px` }}>
+                <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                        layout="vertical"
+                        data={chartData}
+                        margin={{ top: 50, right: 80, left: 100, bottom: 20 }}
+                    >
+                        <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={true} />
+                        <XAxis
+                            type="number"
+                            label={{ value: 'FREQUÊNCIA', position: 'insideBottom', offset: -5, style: { fontSize: '11px', fontWeight: 'bold' } }}
+                        />
+                        <YAxis
+                            type="category"
+                            dataKey="palavra"
+                            width={140}
+                            tick={<CustomYAxisTick />}
+                            label={{ value: 'PALAVRAS-CHAVE', position: 'insideTopLeft', offset: 0, dy: -30, dx: 135, style: { fontSize: '11px', fontWeight: 'bold', textAnchor: 'middle' } }}
+                        />
+                        <Tooltip
+                            contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+                            cursor={{ fill: 'transparent' }}
+                        />
+                        <Bar dataKey="frequencia" name="Frequência" fill={currentColor} radius={[0, 4, 4, 0]} barSize={25}>
+                            <LabelList dataKey="frequencia" position="right" fill={currentColor} fontSize={12} fontWeight="bold" />
+                        </Bar>
+                    </BarChart>
+                </ResponsiveContainer>
+            </div>
+        );
+    };
+
+    const KeywordsRegionMosaicView = () => {
+        const regionColors = {
+            'NORTE': '#10b981',
+            'NORDESTE': '#f59e0b',
+            'CENTRO-OESTE': '#f43f5e',
+            'SUDESTE': '#a16207',
+            'SUL': '#3b82f6'
+        };
+
+        if (loadingRegion) {
+            return (
+                <div className="flex justify-center items-center h-64 w-full">
+                    <Spinner />
+                </div>
+            );
+        }
+
+        return (
+            <div id="mosaic-keywords-region" className="p-6 bg-gray-50 border border-gray-100 rounded-lg">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {["NORTE", "NORDESTE", "CENTRO-OESTE", "SUDESTE", "SUL"].map(region => {
+                        const regionData = keywordsByRegion.find(r => r.region === region);
+                        const chartData = regionData ? regionData.top_keywords.slice(0, 5) : [];
+
+                        return (
+                            <div key={region} className="bg-white p-4 rounded-lg shadow-sm border border-gray-100 flex flex-col h-[300px]">
+                                <div className="flex justify-between items-center mb-4 pb-2 border-b border-gray-50">
+                                    <h4 className="font-bold text-gray-800 text-sm">{region}</h4>
+                                    <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Top 5 Palavras-chave</span>
+                                </div>
+                                <div className="flex-1 min-h-0">
+                                    {chartData.length > 0 ? (
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart layout="vertical" data={chartData} margin={{ left: 20, right: 60, top: 0, bottom: 0 }}>
+                                                <XAxis
+                                                    type="number"
+                                                    height={0}
+                                                    axisLine={false}
+                                                    tickLine={false}
+                                                    tick={false}
+                                                    domain={[0, dataMax => Math.ceil(dataMax * 1.25)]}
+                                                />
+                                                <YAxis
+                                                    type="category"
+                                                    dataKey="palavra"
+                                                    width={120}
+                                                    fontSize={10}
+                                                    tick={{ fill: '#4b5563', fontWeight: '500' }}
+                                                    axisLine={false}
+                                                    tickLine={false}
+                                                />
+                                                <Tooltip
+                                                    contentStyle={{ fontSize: '10px', borderRadius: '4px', border: '1px solid #e5e7eb' }}
+                                                    cursor={{ fill: '#f9fafb' }}
+                                                />
+                                                <Bar
+                                                    dataKey="frequencia"
+                                                    fill={regionColors[region]}
+                                                    radius={[0, 4, 4, 0]}
+                                                    barSize={20}
+                                                >
+                                                    <LabelList
+                                                        dataKey="frequencia"
+                                                        content={renderBarLabel}
+                                                    />
+                                                </Bar>
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    ) : (
+                                        <div className="flex items-center justify-center h-full text-xs text-gray-400 italic">
+                                            Sem registros para {selectedRegionYear === 'Geral' ? 'este período' : selectedRegionYear}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    };
+
     return (
         <div className="space-y-6">
             <KeywordEvolutionSection />
@@ -1653,6 +1940,161 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                     </div>
                 ) : (
                     <KeywordsByYearChart />
+                )}
+            </div>
+
+            {/* Nova seção: Palavras-chave por Região */}
+            <div className="bg-white rounded-lg shadow">
+                <div className="p-6 border-b border-gray-200 flex justify-between items-start sm:flex-row flex-col gap-6">
+                    <div className="flex sm:flex-row flex-col sm:items-start items-start gap-6 w-full">
+                        <div className="flex items-center gap-4 shrink-0">
+                            <h3 className="text-lg font-bold text-gray-900">Palavras-Chave por Região</h3>
+                            <div className="flex bg-gray-100 rounded-lg p-1 border border-gray-200">
+                                <button
+                                    onClick={() => setRegionViewMode('table')}
+                                    className={`p-1.5 rounded-md transition-colors flex items-center justify-center ${regionViewMode === 'table' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                    title="Ver Tabela"
+                                >
+                                    <TableIcon size={18} />
+                                </button>
+                                <button
+                                    onClick={() => setRegionViewMode('chart')}
+                                    className={`p-1.5 rounded-md transition-colors flex items-center justify-center ${regionViewMode === 'chart' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                    title="Ver Gráfico Detalhado"
+                                >
+                                    <ChartIcon size={18} />
+                                </button>
+                                <button
+                                    onClick={() => setRegionViewMode('mosaic')}
+                                    className={`p-1.5 rounded-md transition-colors flex items-center justify-center ${regionViewMode === 'mosaic' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                    title="Ver Mosaico (Top 5 por Região)"
+                                >
+                                    <div className="grid grid-cols-2 gap-0.5 transform scale-75">
+                                        <div className="w-2 h-2 bg-current rounded-[1px]"></div>
+                                        <div className="w-2 h-2 bg-current rounded-[1px]"></div>
+                                        <div className="w-2 h-2 bg-current rounded-[1px]"></div>
+                                        <div className="w-2 h-2 bg-current rounded-[1px]"></div>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+                        <div className="flex flex-col gap-3">
+                            {/* Filtro de Ano para Mosaico e Tabela */}
+                            {regionViewMode !== 'chart' && (
+                                <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
+                                    <label htmlFor="region-year-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Período:</label>
+                                    <select
+                                        id="region-year-select"
+                                        value={selectedRegionYear}
+                                        onChange={(e) => setSelectedRegionYear(e.target.value)}
+                                        className="block w-full sm:w-32 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                    >
+                                        <option value="Geral">Geral (Todos)</option>
+                                        {keywordsByYear.map(y => (
+                                            <option key={y.year} value={y.year}>{y.year}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+
+                            {regionViewMode === 'chart' && (
+                                <>
+                                    <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
+                                        <label htmlFor="region-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Selecionar Região:</label>
+                                        <select
+                                            id="region-select"
+                                            value={selectedRegion}
+                                            onChange={(e) => setSelectedRegion(e.target.value)}
+                                            className="block w-full sm:w-32 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                        >
+                                            {["NORTE", "NORDESTE", "CENTRO-OESTE", "SUDESTE", "SUL"].map(region => (
+                                                <option key={region} value={region}>{region}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
+                                        <label htmlFor="region-year-select-det" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Período:</label>
+                                        <select
+                                            id="region-year-select-det"
+                                            value={selectedRegionYear}
+                                            onChange={(e) => setSelectedRegionYear(e.target.value)}
+                                            className="block w-full sm:w-32 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                        >
+                                            <option value="Geral">Geral (Todos)</option>
+                                            {keywordsByYear.map(y => (
+                                                <option key={y.year} value={y.year}>{y.year}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
+                                        <label htmlFor="region-limit-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Exibir Top:</label>
+                                        <select
+                                            id="region-limit-select"
+                                            value={regionLimit}
+                                            onChange={(e) => setRegionLimit(Number(e.target.value))}
+                                            className="block w-full sm:w-24 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                        >
+                                            <option value={5}>5</option>
+                                            <option value={10}>10</option>
+                                            <option value={20}>20</option>
+                                            <option value={30}>30</option>
+                                        </select>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                    <ActionButtons
+                        onCsv={() => exportToCSV([
+                            ['Região', 'Principais Palavras-chave', 'Total Palavras-Chave', 'Total de Trabalhos'],
+                            ...keywordsByRegion.map(row => [row.region, row.top_keywords.slice(0, regionLimit).map(k => k.palavra).join("; "), row.total_keywords || 0, row.total_publications])
+                        ], 'palavras_chave_por_regiao')}
+                        onImage={() => {
+                            let elementId = 'chart-keywords-region';
+                            if (regionViewMode === 'table') elementId = 'table-keywords-region-container';
+                            if (regionViewMode === 'mosaic') elementId = 'mosaic-keywords-region';
+                            exportToImage(elementId, 'palavras_chave_por_regiao');
+                        }}
+                    />
+                </div>
+
+                {regionViewMode === 'table' ? (
+                    <div id="table-keywords-region-container" className="p-6 bg-white">
+                        <div id="table-keywords-region" className="overflow-x-auto">
+                            <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
+                                <thead className="bg-gray-50">
+                                    <tr>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Região</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Palavras-Chave ({selectedRegionYear})</th>
+                                        <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Total Palavras-Chave</th>
+                                        <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Total Trabalhos</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="bg-white divide-y divide-gray-200">
+                                    {keywordsByRegion.map((row, idx) => (
+                                        <tr key={idx} className="hover:bg-gray-50">
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-900 border border-gray-200">
+                                                {row.region}
+                                            </td>
+                                            <td className="px-6 py-4 text-sm text-gray-600 border border-gray-200">
+                                                {row.top_keywords.slice(0, regionLimit).map(k => k.palavra).join("; ") || <span className="text-gray-400 italic">Sem dados</span>}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">
+                                                {row.total_keywords || 0}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">
+                                                {row.total_publications}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                ) : regionViewMode === 'chart' ? (
+                    <KeywordsByRegionChart />
+                ) : (
+                    <KeywordsRegionMosaicView />
                 )}
             </div>
 

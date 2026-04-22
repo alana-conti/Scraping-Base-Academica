@@ -96,6 +96,15 @@ export const getKeywordsByGrade = async (year = null) => {
     return response.data;
 };
 
+export const getKeywordsByRegion = async (year = null) => {
+    let url = '/analytics/keywords-by-region';
+    if (year && year !== 'Geral') {
+        url += `?year=${year}`;
+    }
+    const response = await api.get(url);
+    return response.data;
+};
+
 export const getSampleStats = async () => {
     const response = await api.get('/analytics/sample');
     return response.data;

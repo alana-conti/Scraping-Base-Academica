@@ -572,6 +572,61 @@ def get_analytics_keywords_by_grade(db: Session, year: Optional[int] = None):
         
     return result
 
+def get_analytics_keywords_by_region(db: Session, year: Optional[int] = None):
+    import re
+    from collections import Counter
+    
+    # Initialize data for brazilian regions
+    regions = ["NORTE", "NORDESTE", "CENTRO-OESTE", "SUDESTE", "SUL"]
+    region_data = {r: {"total_pubs": 0, "keywords": Counter()} for r in regions}
+    
+    # Fetch publications with their University region
+    query = db.query(
+        models.University.region,
+        models.Publication.palavras_chave
+    ).join(models.PPG, models.University.id == models.PPG.university_id)\
+     .join(models.Publication, models.PPG.id == models.Publication.ppg_id)
+    
+    if year:
+        query = query.filter(models.Publication.ano == year)
+        
+    results = query.all()
+    
+    for region, kw_str in results:
+        if not region:
+            continue
+            
+        region_upper = region.strip().upper()
+        if region_upper not in region_data:
+            continue
+            
+        region_data[region_upper]["total_pubs"] += 1
+        
+        if kw_str and kw_str not in ['N/A', 'n/a', '']:
+            # Separador estrito ; solicitado
+            keywords = [k.strip() for k in kw_str.split(';') if k.strip()]
+            for kw in keywords:
+                # Aplica normalização avançada
+                normalized = normalizer.normalize(kw)
+                if normalized and len(normalized) > 2:
+                    region_data[region_upper]["keywords"][normalized] += 1
+                    
+    # Format result
+    result = []
+    # Use the defined order for consistency
+    for region in regions:
+        stats = region_data[region]
+        top_kws = [{"palavra": normalizer.format_display(k), "frequencia": v} for k, v in stats["keywords"].most_common(50)]
+        
+        result.append({
+            "region": region,
+            "top_keywords": top_kws,
+            "total_publications": stats["total_pubs"],
+            "total_keywords": sum(stats["keywords"].values())
+        })
+        
+    return result
+
 def get_analytics_sample(db: Session):
     import pandas as pd
     import os
@@ -875,17 +930,22 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
     if not req_keywords:
         return []
 
-    # Fetch publications with year, grade, and keywords
+    # Fetch publications with year, grade, region and keywords
     results = db.query(
         models.Publication.ano,
         models.PPG.nota_capes,
+        models.University.region,
         models.Publication.palavras_chave
     ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+     .join(models.University, models.PPG.university_id == models.University.id)\
      .filter(models.Publication.ano.isnot(None), models.Publication.palavras_chave.isnot(None)).all()
      
     evolution_data = {}
     
-    for ano, nota, kw_str in results:
+    # Regiões padrão para inicialização
+    all_regions = ["NORTE", "NORDESTE", "CENTRO-OESTE", "SUDESTE", "SUL"]
+    
+    for ano, nota, region, kw_str in results:
         if not ano:
             continue
             
@@ -896,10 +956,15 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
             
         if ano_int not in evolution_data:
             evolution_data[ano_int] = {
-                req_map[kw]: {"total": 0, "grades": {str(g): 0 for g in range(3, 8)}} for kw in req_keywords
+                req_map[kw]: {
+                    "total": 0, 
+                    "grades": {str(g): 0 for g in range(3, 8)},
+                    "regions": {r: 0 for r in all_regions}
+                } for kw in req_keywords
             }
             
         nota_str = str(nota).strip() if nota else "N/A"
+        region_str = str(region).strip().upper() if region else "OUTROS"
         
         # Split keywords only by semicolon
         if kw_str and kw_str not in ['N/A', 'n/a', '']:
@@ -913,6 +978,9 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
                     
                     if nota_str in ['3', '4', '5', '6', '7']:
                         evolution_data[ano_int][display_name]["grades"][nota_str] += 1
+                    
+                    if region_str in all_regions:
+                        evolution_data[ano_int][display_name]["regions"][region_str] += 1
 
 
     # Format result for the API
@@ -924,7 +992,13 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
         # Adiciona ano anterior com 0 para iniciar o gráfico na origem
         result.append({
             "year": min_year - 1,
-            "keywords": {display_name: {"total": 0, "grades": {str(g): 0 for g in range(3, 8)}} for display_name in req_map.values()}
+            "keywords": {
+                display_name: {
+                    "total": 0, 
+                    "grades": {str(g): 0 for g in range(3, 8)},
+                    "regions": {r: 0 for r in all_regions}
+                } for display_name in req_map.values()
+            }
         })
 
     for ano in sorted_years:
@@ -937,11 +1011,10 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
             })
         
     return result
-    
+
 def get_analytics_stats_by_grade(db: Session):
     from sqlalchemy import func, case
     
-    # Notas CAPES padrão (3 a 7)
     grades = ['3', '4', '5', '6', '7']
     final_stats = []
     
