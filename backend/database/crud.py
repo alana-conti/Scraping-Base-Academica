@@ -673,6 +673,7 @@ def get_analytics_sample(db: Session):
         models.PPG.linhas_pesquisa,
         models.PPG.nota_2021_2024,
         models.PPG.nota_2025_2028,
+        models.University.region.label('regiao'),
         func.count(models.Publication.id).label('total_pubs')
     ).join(models.PPG, models.University.id == models.PPG.university_id)\
      .outerjoin(models.Publication, models.PPG.id == models.Publication.ppg_id)\
@@ -687,7 +688,8 @@ def get_analytics_sample(db: Session):
          models.PPG.area_concentracao,
          models.PPG.linhas_pesquisa,
          models.PPG.nota_2021_2024,
-         models.PPG.nota_2025_2028
+         models.PPG.nota_2025_2028,
+         models.University.region
      ).all()
     
     from sqlalchemy import or_
@@ -737,7 +739,8 @@ def get_analytics_sample(db: Session):
             "total_pubs": r.total_pubs,
             "teses": teses,
             "dissertacoes": dissertacoes,
-            "status_mapeamento": status_mapeamento
+            "status_mapeamento": status_mapeamento,
+            "regiao": r.regiao
         })
 
     # Mapeamento de Notas 2025 fornecido pelo usuário (ajustado para os nomes no Excel)
@@ -811,7 +814,8 @@ def get_analytics_sample(db: Session):
             "status_mapeamento": db_item['status_mapeamento'],
             "total_pubs": db_item['total_pubs'],
             "teses": db_item['teses'],
-            "dissertacoes": db_item['dissertacoes']
+            "dissertacoes": db_item['dissertacoes'],
+            "regiao": db_item.get('regiao')
         }
         final_sample.append(item)
 
@@ -1034,6 +1038,34 @@ def get_analytics_stats_by_grade(db: Session):
         })
         
     return sorted(final_stats, key=lambda x: x['nota'], reverse=True)
+
+def get_analytics_stats_by_region(db: Session):
+    from sqlalchemy import func, case
+    
+    regions = ['Norte', 'Nordeste', 'Centro-Oeste', 'Sudeste', 'Sul']
+    final_stats = []
+    
+    for r in regions:
+        # Conta PPGs nesta região
+        ppg_count = db.query(models.PPG).join(models.University, models.PPG.university_id == models.University.id)\
+                      .filter(models.University.region.ilike(f"%{r}%")).count()
+
+        # Busca contagem de teses e dissertações para PPGs vinculados a universidades desta região
+        res = db.query(
+            func.sum(case(((models.Publication.tipo_documento.ilike('%disserta%')), 1), else_=0)).label('diss'),
+            func.sum(case(((models.Publication.tipo_documento.ilike('%tese%')), 1), else_=0)).label('tes')
+        ).join(models.PPG, models.Publication.ppg_id == models.PPG.id)\
+         .join(models.University, models.PPG.university_id == models.University.id)\
+         .filter(models.University.region.ilike(f"%{r}%")).first()
+         
+        final_stats.append({
+            "regiao": r,
+            "ppgs": ppg_count,
+            "dissertacoes": int(res.diss or 0),
+            "teses": int(res.tes or 0)
+        })
+        
+    return final_stats
 
 
 def get_custom_topic_analytics(db: Session, publication_ids: list[int]):

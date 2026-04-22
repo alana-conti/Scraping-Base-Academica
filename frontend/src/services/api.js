@@ -137,6 +137,11 @@ export const getPpgStatsByGrade = async () => {
     return response.data;
 };
 
+export const getPpgStatsByRegion = async () => {
+    const response = await api.get('/analytics/stats-by-region');
+    return response.data;
+};
+
 export const getCustomTopicAnalytics = async (publicationIds) => {
     const response = await api.post('/analytics/custom-topic', {
         publication_ids: publicationIds

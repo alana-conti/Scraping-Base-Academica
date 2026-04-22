@@ -439,6 +439,10 @@ def analytics_keywords_by_region(year: Optional[int] = None, db: Session = Depen
 def analytics_stats_by_grade(db: Session = Depends(get_db)):
     return crud.get_analytics_stats_by_grade(db)
 
+@app.get("/analytics/stats-by-region")
+def analytics_stats_by_region(db: Session = Depends(get_db)):
+    return crud.get_analytics_stats_by_region(db)
+
 @app.get("/analytics/keywords-evolution")
 def analytics_keywords_evolution(keywords: List[str] = Query(default=[]), db: Session = Depends(get_db)):
     return crud.get_analytics_keyword_evolution(db, keywords)

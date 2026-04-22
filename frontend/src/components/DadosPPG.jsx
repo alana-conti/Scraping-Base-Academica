@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Card from './Card';
 import Spinner from './Spinner';
-import { getPpgTypesStats, getPpgYearsStats, getPpgMissingStats, getPpgStatsByGrade } from '../services/api';
+import { getPpgTypesStats, getPpgYearsStats, getPpgMissingStats } from '../services/api';
 import html2canvas from 'html2canvas';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, LineChart, Line, ScatterChart, Scatter, ZAxis, Cell } from 'recharts';
 import { Table as TableIcon, BarChart3 as ChartIcon, BarChart2 as HistogramIcon, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -27,7 +27,6 @@ const DadosPPG = ({ filters, refreshKey }) => {
     const [rawTypesData, setRawTypesData] = useState([]);
     const [rawYearsData, setRawYearsData] = useState([]);
     const [rawMissingData, setRawMissingData] = useState([]);
-    const [gradeStats, setGradeStats] = useState([]);
 
     // Filtros aplicados via useMemo para performance com segurança
     const typesData = useMemo(() => {
@@ -82,8 +81,6 @@ const DadosPPG = ({ filters, refreshKey }) => {
                 }).catch(e => console.error("Erro ao carregar anos:", e));
 
                 getPpgMissingStats().then(setRawMissingData).catch(e => console.error("Erro ao carregar dados faltantes:", e));
-                
-                getPpgStatsByGrade().then(setGradeStats).catch(e => console.error("Erro ao carregar estatísticas por nota:", e));
 
             } catch (error) {
                 console.error("Error in dashboard initialization", error);
@@ -1257,43 +1254,6 @@ const DadosPPG = ({ filters, refreshKey }) => {
                     <YearsChart />
                 )}
             </div>
-
-            {/* Nova Tabela: Dados por Nota da Capes */}
-            <div className="bg-white rounded-lg shadow mb-8">
-                <div className="p-6 border-b border-gray-200 flex justify-between items-center">
-                    <h3 className="text-lg font-bold text-gray-900">Trabalhos por Nota da Capes</h3>
-                    <ActionButtons
-                        onCsv={() => exportToCSV([
-                            ['Nota Capes', 'Qtd. Dissertações', 'Qtd. Teses', 'Total Trabalhos'],
-                            ...gradeStats.map(row => [row.nota, row.dissertacoes, row.teses, row.dissertacoes + row.teses])
-                        ], 'trabalhos_por_nota_capes')}
-                        onImage={() => exportToImage('table-grade-stats', 'trabalhos_por_nota_capes')}
-                    />
-                </div>
-                <div id="table-grade-stats" className="overflow-x-auto p-6 bg-white">
-                    <table className="min-w-full divide-y divide-gray-300 border border-gray-300 rounded-lg overflow-hidden shadow-sm">
-                        <thead className="bg-gray-100/50">
-                            <tr>
-                                <th className="px-4 py-2 text-center text-[10px] font-bold text-gray-500 uppercase tracking-widest border-b border-gray-300 border-r border-gray-300">Nota Capes</th>
-                                <th className="px-4 py-2 text-center text-[10px] font-bold text-indigo-600 uppercase tracking-widest border-b border-gray-300 border-r border-gray-300">Qtd. Dissertações</th>
-                                <th className="px-4 py-2 text-center text-[10px] font-bold text-blue-600 uppercase tracking-widest border-b border-gray-300 border-r border-gray-300">Qtd. Teses</th>
-                                <th className="px-4 py-2 text-center text-[10px] font-bold text-gray-800 uppercase tracking-widest border-b border-gray-300">Total Trabalhos</th>
-                            </tr>
-                        </thead>
-                        <tbody className="bg-white divide-y divide-gray-300">
-                            {gradeStats.map((row, idx) => (
-                                <tr key={idx} className="hover:bg-indigo-50/10 transition-colors">
-                                    <td className="px-4 py-2 whitespace-nowrap text-[11px] text-center font-bold text-gray-700 border-r border-gray-300">{row.nota}</td>
-                                    <td className="px-4 py-2 whitespace-nowrap text-xs text-center font-bold text-indigo-600 border-r border-gray-300">{row.dissertacoes.toLocaleString()}</td>
-                                    <td className="px-4 py-2 whitespace-nowrap text-xs text-center font-bold text-blue-600 border-r border-gray-300">{row.teses.toLocaleString()}</td>
-                                    <td className="px-4 py-2 whitespace-nowrap text-xs text-center font-bold text-gray-800">{(row.dissertacoes + row.teses).toLocaleString()}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
             <div className="bg-white rounded-lg shadow mb-8">
                 <div className="p-6 border-b border-gray-200 flex justify-between items-center">
                     <div className="flex items-center gap-4">
