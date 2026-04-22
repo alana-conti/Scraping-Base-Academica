@@ -3,14 +3,93 @@ import Card from './Card';
 import Spinner from './Spinner';
 import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade, getKeywordEvolution } from '../services/api';
 import html2canvas from 'html2canvas';
-import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList } from 'recharts';
-import { Table as TableIcon, BarChart3 as ChartIcon } from 'lucide-react';
+import { ComposedChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, Cell } from 'recharts';
+import { Table as TableIcon, BarChart3 as ChartIcon, Type as LabelsIcon } from 'lucide-react';
+import Checkbox from './Checkbox';
+
+const exportToCSV = (dataContent, filename) => {
+    const csvContent = dataContent.map(e => e.join(";")).join("\n");
+    const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `${filename}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+};
+
+const exportToImage = async (elementId, filename) => {
+    const element = document.getElementById(elementId);
+    if (!element) return;
+
+    try {
+        // Obter as dimensões atuais para garantir que o canvas capture exatamente o que é visto
+        const rect = element.getBoundingClientRect();
+
+        const canvas = await html2canvas(element, {
+            scale: 2, // Aumenta a resolução sem distorcer o layout
+            backgroundColor: '#ffffff',
+            useCORS: true,
+            logging: false,
+            width: rect.width,
+            height: rect.height,
+            onclone: (clonedDoc) => {
+                // Se houver necessidade de ajustes finos no clone antes da captura, fazemos aqui
+                const clonedElement = clonedDoc.getElementById(elementId);
+                if (clonedElement) {
+                    clonedElement.style.width = `${rect.width}px`;
+                    clonedElement.style.height = `${rect.height}px`;
+
+                    // FIX: Garantir alinhamento da legenda (Textos vs Icones) no momento da renderização do HTML2Canvas
+                    const legendItems = clonedElement.querySelectorAll('.recharts-legend-item');
+                    legendItems.forEach(item => {
+                        item.style.display = 'inline-flex';
+                        item.style.alignItems = 'center';
+                        const svg = item.querySelector('svg');
+                        if (svg) {
+                            svg.style.display = 'inline-block';
+                            svg.style.verticalAlign = 'baseline';
+                        }
+                    });
+                }
+            }
+        });
+
+        const dataUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.download = `${filename}.png`;
+        link.href = dataUrl;
+        link.click();
+    } catch (error) {
+        console.error('Failed to export image:', error);
+        alert('Não foi possível exportar a imagem.');
+    }
+};
+
+const ActionButtons = ({ onCsv, onImage }) => (
+    <div className="flex space-x-2">
+        <button
+            onClick={onCsv}
+            className="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-md text-sm font-medium transition-colors border border-blue-200"
+        >
+            Baixar CSV
+        </button>
+        <button
+            onClick={onImage}
+            className="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium transition-colors"
+        >
+            Baixar Imagem
+        </button>
+    </div>
+);
 
 const KeywordEvolutionSection = () => {
     const [kws, setKws] = useState([]);
     const [evoData, setEvoData] = useState([]);
     const [loadingEvo, setLoadingEvo] = useState(true);
     const [viewMode, setViewMode] = useState('comparison');
+    const [showLabels, setShowLabels] = useState(false);
     const [targetKw, setTargetKw] = useState('');
     const [inputValue, setInputValue] = useState('');
     const [availableKeywords, setAvailableKeywords] = useState([]);
@@ -22,7 +101,7 @@ const KeywordEvolutionSection = () => {
                 const stats = await getKeywordsStats(0); // 0 = sem limite para pegar todas as opções para o datalist
                 const allKws = stats.keywords.map(k => k.palavra);
                 setAvailableKeywords([...allKws].sort((a, b) => a.localeCompare(b, 'pt-BR')));
-                
+
                 const top5 = allKws.slice(0, 5);
                 setKws(top5);
                 if (top5.length > 0) setTargetKw(top5[0]);
@@ -43,7 +122,7 @@ const KeywordEvolutionSection = () => {
             // Tenta encontrar a versão formatada nas sugestões
             const match = availableKeywords.find(k => k.toLowerCase() === rawVal.toLowerCase());
             const newKw = match || rawVal;
-            
+
             if (!kws.includes(newKw)) {
                 const newKws = [...kws, newKw];
                 setKws(newKws);
@@ -76,18 +155,32 @@ const KeywordEvolutionSection = () => {
     };
 
     const colors = ['#3b82f6', '#ec4899', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4', '#84cc16', '#6366f1', '#f97316', '#14b8a6'];
-    
-    const comparisonChartData = evoData.map(item => {
+
+    // Identificar anos da amostra de dados reais e determinar mín. e máx.
+    const rawYears = evoData.length > 0 ? evoData.map(d => Number(d.year)).filter(y => !isNaN(y)) : [];
+    const minYear = rawYears.length > 0 ? Math.min(...rawYears) : 0;
+    const maxYear = rawYears.length > 0 ? Math.max(...rawYears) : 0;
+
+    // Construir um array contínuo de anos preenchendo os gaps (anos sem dados)
+    const continuousData = [];
+    if (minYear > 0 && maxYear > 0) {
+        for (let y = minYear; y <= maxYear; y++) {
+            const existing = evoData.find(d => Number(d.year) === y);
+            continuousData.push(existing || { year: y, keywords: {} });
+        }
+    }
+
+    const comparisonChartData = continuousData.map(item => {
         const obj = { year: item.year };
         kws.forEach(k => {
-            obj[k] = item.keywords[k] ? item.keywords[k].total : 0;
+            obj[k] = item.keywords && item.keywords[k] ? item.keywords[k].total : 0;
         });
         return obj;
     });
 
-    const gradeChartData = evoData.map(item => {
+    const gradeChartData = continuousData.map(item => {
         const obj = { year: item.year };
-        if (targetKw && item.keywords[targetKw]) {
+        if (targetKw && item.keywords && item.keywords[targetKw]) {
             const grades = item.keywords[targetKw].grades;
             obj['Nota 3'] = grades['3'] || 0;
             obj['Nota 4'] = grades['4'] || 0;
@@ -100,17 +193,60 @@ const KeywordEvolutionSection = () => {
         return obj;
     });
 
+    const evenYearTicks = [];
+    if (minYear > 0) {
+        const start = minYear % 2 === 0 ? minYear : minYear + 1;
+        for (let y = start; y <= maxYear; y += 2) {
+            evenYearTicks.push(y);
+        }
+    }
+
+    const totalKeywordsFrequency = kws.map(kw => {
+        const total = evoData.reduce((acc, curr) => acc + (curr.keywords[kw]?.total || 0), 0);
+        return { name: kw, total };
+    }).sort((a, b) => b.total - a.total);
+
     return (
         <div className="bg-white rounded-lg shadow mb-8">
             <div className="p-6 border-b border-gray-200">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-                    <h3 className="text-lg font-bold text-gray-900">Evolução Temporal de Palavras-Chave</h3>
+                {/* Linha Superior: Título */}
+                <div className="mb-4">
+                    <h3 className="text-xl font-bold text-gray-900">Evolução Temporal de Palavras-Chave</h3>
+                </div>
+
+                {/* Linha Inferior: Controles */}
+                <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
                     <div className="flex bg-gray-100 rounded-lg p-1 border border-gray-200">
-                        <button onClick={() => setViewMode('comparison')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${viewMode === 'comparison' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}>Comparação Geral</button>
-                        <button onClick={() => setViewMode('grade')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${viewMode === 'grade' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}>Por Nota CAPES</button>
+                        <button 
+                            onClick={() => setViewMode('comparison')} 
+                            className={`px-3 py-1.5 text-xs whitespace-nowrap font-bold rounded-md transition-all ${viewMode === 'comparison' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                        >
+                            Comparação Temporal
+                        </button>
+                        <button 
+                            onClick={() => setViewMode('total')} 
+                            className={`px-3 py-1.5 text-xs whitespace-nowrap font-bold rounded-md transition-all ${viewMode === 'total' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                        >
+                            Frequência Total
+                        </button>
+                        <button 
+                            onClick={() => setViewMode('grade')} 
+                            className={`px-3 py-1.5 text-xs whitespace-nowrap font-bold rounded-md transition-all ${viewMode === 'grade' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                        >
+                            Por Nota CAPES
+                        </button>
+                    </div>
+
+                    <div className="bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+                        <Checkbox
+                            id="show-labels-toggle"
+                            label="Exibir valores nos pontos"
+                            checked={showLabels}
+                            onChange={(e) => setShowLabels(e.target.checked)}
+                        />
                     </div>
                 </div>
-                
+
                 <div className="flex flex-col gap-4 mb-4">
                     <div className="flex flex-col">
                         <label className="text-sm font-medium text-gray-700 mb-1">Palavras-chave selecionadas</label>
@@ -122,13 +258,13 @@ const KeywordEvolutionSection = () => {
                                     <button onClick={() => handleRemoveKw(kw)} className="text-gray-400 hover:text-red-500 ml-1">&times;</button>
                                 </span>
                             ))}
-                            <input 
-                                type="text" 
+                            <input
+                                type="text"
                                 list="keywords-suggestions"
-                                value={inputValue} 
-                                onChange={(e) => setInputValue(e.target.value)} 
+                                value={inputValue}
+                                onChange={(e) => setInputValue(e.target.value)}
                                 onKeyDown={handleAddKw}
-                                placeholder="Adicionar + Enter" 
+                                placeholder="Adicionar + Enter"
                                 className="flex-1 bg-transparent border-none focus:ring-0 text-sm min-w-[150px] p-1 outline-none"
                             />
                             <datalist id="keywords-suggestions">
@@ -140,8 +276,8 @@ const KeywordEvolutionSection = () => {
                     {viewMode === 'grade' && (
                         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                             <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Detalhar palavra:</label>
-                            <select 
-                                value={targetKw} 
+                            <select
+                                value={targetKw}
                                 onChange={(e) => setTargetKw(e.target.value)}
                                 className="block w-full sm:w-64 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
                             >
@@ -151,8 +287,7 @@ const KeywordEvolutionSection = () => {
                     )}
                 </div>
             </div>
-
-            <div className="p-6">
+            <div className="p-6" id="chart-keyword-evolution">
                 {loadingEvo ? (
                     <div className="flex justify-center items-center h-[400px]">
                         <Spinner />
@@ -164,40 +299,470 @@ const KeywordEvolutionSection = () => {
                 ) : viewMode === 'comparison' ? (
                     <div style={{ height: '400px' }} className="w-full">
                         <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={comparisonChartData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
+                            <LineChart data={comparisonChartData} margin={{ top: 20, right: 30, left: 60, bottom: 35 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="year" tick={{fontSize: 12, fill: '#666'}} tickMargin={10} />
-                                <YAxis tick={{fontSize: 12, fill: '#666'}} />
+                                <XAxis
+                                    dataKey="year"
+                                    type="number"
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    tickMargin={10}
+                                    domain={['dataMin', 'dataMax']}
+                                    padding={{ left: 0, right: 0 }}
+                                    ticks={evenYearTicks}
+                                    tickFormatter={(val) => val.toString()}
+                                    interval={0}
+                                    label={{ value: 'Anos', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
+                                />
+                                <YAxis
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
+                                />
                                 <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
                                 <Legend wrapperStyle={{ paddingTop: '20px' }} />
                                 {kws.map((kw, i) => (
-                                    <Line key={kw} type="monotone" dataKey={kw} stroke={colors[i % colors.length]} strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
+                                    <Line key={kw} type="monotone" dataKey={kw} stroke={colors[i % colors.length]} strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                        {showLabels && <LabelList dataKey={kw} position="top" fontSize={10} offset={10} fill={colors[i % colors.length]} />}
+                                    </Line>
                                 ))}
                             </LineChart>
+                        </ResponsiveContainer>
+                    </div>
+                ) : viewMode === 'total' ? (
+                    <div style={{ height: '400px' }} className="w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={totalKeywordsFrequency} margin={{ top: 20, right: 30, left: 60, bottom: 45 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                <XAxis
+                                    dataKey="name"
+                                    tick={{ fontSize: 10, fill: '#4b5563', fontWeight: 500 }}
+                                    interval={0}
+                                    height={40}
+                                    label={{ value: 'Palavras-chave', position: 'insideBottom', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
+                                />
+                                <YAxis
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
+                                />
+                                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0' }} cursor={{ fill: '#f8fafc' }} />
+                                <Bar dataKey="total" name="Frequência Total" radius={[4, 4, 0, 0]}>
+                                    {totalKeywordsFrequency.map((entry, index) => (
+                                        <React.Fragment key={`cell-${index}`}>
+                                            <Cell fill={colors[kws.indexOf(entry.name) % colors.length]} />
+                                        </React.Fragment>
+                                    ))}
+                                    {showLabels && <LabelList dataKey="total" position="top" fontSize={12} fontWeight="bold" fill="#1e293b" />}
+                                </Bar>
+                            </BarChart>
                         </ResponsiveContainer>
                     </div>
                 ) : (
                     <div style={{ height: '400px' }} className="w-full">
                         <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={gradeChartData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
+                            <LineChart data={gradeChartData} margin={{ top: 20, right: 30, left: 60, bottom: 35 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="year" tick={{fontSize: 12, fill: '#666'}} tickMargin={10} />
-                                <YAxis tick={{fontSize: 12, fill: '#666'}} />
+                                <XAxis
+                                    dataKey="year"
+                                    type="number"
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    tickMargin={10}
+                                    domain={['dataMin', 'dataMax']}
+                                    padding={{ left: 0, right: 0 }}
+                                    ticks={evenYearTicks}
+                                    tickFormatter={(val) => val.toString()}
+                                    interval={0}
+                                    label={{ value: 'Anos', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
+                                />
+                                <YAxis
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
+                                />
                                 <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
                                 <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                                <Line type="monotone" dataKey="Nota 3" stroke="#ef4444" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
-                                <Line type="monotone" dataKey="Nota 4" stroke="#f97316" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
-                                <Line type="monotone" dataKey="Nota 5" stroke="#eab308" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
-                                <Line type="monotone" dataKey="Nota 6" stroke="#22c55e" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
-                                <Line type="monotone" dataKey="Nota 7" stroke="#3b82f6" strokeWidth={1.5} dot={{r: 4, strokeWidth: 1.5}} activeDot={{r: 6}} />
+                                <Line type="monotone" dataKey="Nota 3" stroke="#ef4444" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="Nota 3" position="top" fontSize={10} offset={10} fill="#ef4444" />}
+                                </Line>
+                                <Line type="monotone" dataKey="Nota 4" stroke="#f97316" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="Nota 4" position="top" fontSize={10} offset={10} fill="#f97316" />}
+                                </Line>
+                                <Line type="monotone" dataKey="Nota 5" stroke="#eab308" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="Nota 5" position="top" fontSize={10} offset={10} fill="#eab308" />}
+                                </Line>
+                                <Line type="monotone" dataKey="Nota 6" stroke="#22c55e" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="Nota 6" position="top" fontSize={10} offset={10} fill="#22c55e" />}
+                                </Line>
+                                <Line type="monotone" dataKey="Nota 7" stroke="#3b82f6" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
+                                    {showLabels && <LabelList dataKey="Nota 7" position="top" fontSize={10} offset={10} fill="#3b82f6" />}
+                                </Line>
                             </LineChart>
                         </ResponsiveContainer>
+                    </div>
+                )}
+            </div>
+
+            <div className="flex justify-end p-6 border-t border-gray-100 bg-gray-50/30">
+                <ActionButtons
+                    onCsv={() => {
+                        if (viewMode === 'comparison') {
+                            exportToCSV([
+                                ['Ano', ...kws],
+                                ...comparisonChartData.map(d => [d.year, ...kws.map(kw => d[kw] || 0)])
+                            ], 'evolucao_temporal_comparacao');
+                        } else if (viewMode === 'total') {
+                            exportToCSV([
+                                ['Palavra-chave', 'Frequência Total'],
+                                ...totalKeywordsFrequency.map(d => [d.name, d.total])
+                            ], 'frequencia_total_selecionadas');
+                        } else {
+                            exportToCSV([
+                                ['Ano', 'Nota 3', 'Nota 4', 'Nota 5', 'Nota 6', 'Nota 7'],
+                                ...gradeChartData.map(d => [d.year, d['Nota 3'], d['Nota 4'], d['Nota 5'], d['Nota 6'], d['Nota 7']])
+                            ], `evolucao_temporal_${targetKw}`);
+                        }
+                    }}
+                    onImage={() => exportToImage('chart-keyword-evolution', 'evolucao_temporal_palavras_chave')}
+                />
+            </div>
+        </div>
+    );
+};
+
+
+const KeywordParetoSection = () => {
+    const [paretoData, setParetoData] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [limit, setLimit] = useState(20);
+    const [viewMode, setViewMode] = useState('chart');
+    const [metricMode, setMetricMode] = useState('frequency'); // 'frequency' or 'presence'
+    const [showLabels, setShowLabels] = useState(false);
+
+    useEffect(() => {
+        const loadPareto = async () => {
+            try {
+                setLoading(true);
+                const stats = await getKeywordsStats(100);
+                const allKws = stats.keywords;
+                const totalSum = stats.total_occurrences || stats.keywords.reduce((acc, curr) => acc + curr.frequencia, 0);
+                const totalPubs = stats.total_publications || 1;
+
+                let runningSum = 0;
+                const processed = allKws.map(item => {
+                    const individualPercentage = (item.frequencia / totalSum) * 100;
+                    const presencaPercentage = (item.frequencia / totalPubs) * 100;
+                    runningSum += item.frequencia;
+                    const cumulativePercentage = (runningSum / totalSum) * 100;
+                    return {
+                        ...item,
+                        individualPercentage: Number(individualPercentage.toFixed(2)),
+                        presencaPercentage: Number(presencaPercentage.toFixed(2)),
+                        cumulativePercentage: Number(cumulativePercentage.toFixed(2))
+                    };
+                });
+
+                setParetoData(processed);
+            } catch (e) {
+                console.error("Failed to load pareto data", e);
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadPareto();
+    }, []);
+
+    const chartData = paretoData.slice(0, limit);
+    const vitalFewIndex = chartData.findIndex(d => d.cumulativePercentage >= 80);
+
+    const ParetoXAxisTick = ({ x, y, payload }) => {
+        const text = payload.value;
+        const maxLineChars = 10;
+
+        const words = text.split(/\s+/);
+        const lines = [];
+        let currentLine = "";
+
+        words.forEach(word => {
+            if (currentLine.length + word.length <= maxLineChars) {
+                currentLine += (currentLine ? " " : "") + word;
+            } else {
+                if (currentLine) lines.push(currentLine);
+                currentLine = word;
+            }
+        });
+        if (currentLine) lines.push(currentLine);
+
+        const isRotated = limit >= 20;
+
+        return (
+            <g transform={`translate(${x},${y})`}>
+                {isRotated ? (
+                    <text
+                        x={0} y={0} dy={10}
+                        textAnchor="end" fill="#4b5563" fontSize={9}
+                        transform="rotate(-65)"
+                    >
+                        {text}
+                    </text>
+                ) : (
+                    lines.map((line, i) => (
+                        <text
+                            key={i}
+                            x={0}
+                            y={12 + i * 11}
+                            textAnchor="middle"
+                            fill="#4b5563"
+                            fontSize={9}
+                        >
+                            {line}
+                        </text>
+                    ))
+                )}
+            </g>
+        );
+    };
+
+    return (
+        <div className="bg-white rounded-lg shadow mb-8 text-slate-800">
+            <div className="p-6 border-b border-gray-200">
+                {/* Linha Superior: Título e Subtítulo */}
+                <div className="mb-6">
+                    <h3 className="text-xl font-bold text-gray-900">Análise de Concentração: Diagrama de Pareto e Presença nos Trabalhos</h3>
+                    <p className="text-sm text-gray-500 mt-1">
+                        Análise da concentração das palavras-chave por meio do Diagrama de Pareto e demonstrativo da presença delas nas publicações do acervo.
+                    </p>
+                </div>
+
+                {/* Linha Inferior: Controles */}
+                <div className="flex flex-wrap items-center justify-between gap-6">
+                    <div className="flex flex-wrap items-center gap-4">
+                        {/* Seletor de Métrica */}
+                        <div className="flex bg-gray-100 rounded-lg p-1 border border-gray-200">
+                            <button
+                                onClick={() => setMetricMode('frequency')}
+                                className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${metricMode === 'frequency' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500'}`}
+                            >
+                                Pareto
+                            </button>
+                            <button
+                                onClick={() => setMetricMode('presence')}
+                                className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${metricMode === 'presence' ? 'bg-white shadow-sm text-emerald-600' : 'text-gray-500'}`}
+                            >
+                                Presença (Trab.)
+                            </button>
+                        </div>
+
+                        {/* Seletor de Labels e Visualização */}
+                        <div className="flex bg-gray-100 rounded-lg p-1 border border-gray-200">
+                            <button
+                                onClick={() => setShowLabels(!showLabels)}
+                                title={showLabels ? "Ocultar Valores" : "Mostrar Valores"}
+                                className={`flex items-center justify-center p-2 rounded-md transition-all ${showLabels ? 'bg-white shadow-sm text-amber-600' : 'text-gray-400 hover:text-gray-600'}`}
+                            >
+                                <LabelsIcon size={18} />
+                            </button>
+                            <div className="w-[1px] h-4 bg-gray-300 mx-1 self-center" />
+                            <button
+                                onClick={() => setViewMode('chart')}
+                                title="Visualizar Gráfico"
+                                className={`flex items-center justify-center p-2 rounded-md transition-all ${viewMode === 'chart' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                            >
+                                <ChartIcon size={18} />
+                            </button>
+                            <button
+                                onClick={() => setViewMode('table')}
+                                title="Visualizar Tabela"
+                                className={`flex items-center justify-center p-2 rounded-md transition-all ${viewMode === 'table' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                            >
+                                <TableIcon size={18} />
+                            </button>
+                        </div>
+
+                        {/* Seletor de Limite */}
+                        <div className="flex items-center gap-2 bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+                            <label htmlFor="pareto-limit" className="text-xs text-gray-600 font-bold uppercase tracking-wider">Top:</label>
+                            <select
+                                id="pareto-limit"
+                                value={limit}
+                                onChange={(e) => setLimit(Number(e.target.value))}
+                                className="bg-transparent text-sm font-bold text-gray-700 focus:outline-none cursor-pointer"
+                            >
+                                <option value={5}>5</option>
+                                <option value={10}>10</option>
+                                <option value={20}>20</option>
+                                <option value={30}>30</option>
+                                <option value={50}>50</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* Botões de Ação */}
+                    <ActionButtons
+                        onCsv={() => exportToCSV([
+                            ['Posição', 'Palavra-chave', 'Frequência', '% Individual (Frequência)', '% Acumulado (Pareto)', '% Presença (Publicações)'],
+                            ...paretoData.map((d, i) => [i + 1, d.palavra, d.frequencia, d.individualPercentage, d.cumulativePercentage, d.presencaPercentage])
+                        ], 'analise_concentracao_palavras_chave')}
+                        onImage={() => viewMode === 'chart' ? exportToImage('pareto-chart-container', 'pareto_palavras_chave') : alert('Exportação de imagem disponível apenas no modo gráfico.')}
+                    />
+                </div>
+
+                <div className="mt-6 space-y-4">
+                    {metricMode === 'frequency' && vitalFewIndex !== -1 && (
+                        <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 flex items-start gap-3">
+                            <div className="bg-blue-600 text-white rounded-full p-1 text-[10px] font-bold px-2 mt-0.5">80/20</div>
+                            <p className="text-sm text-blue-800">
+                                Regra de Pareto: <span className="font-bold">{vitalFewIndex + 1} palavras-chave</span> representam aproximadamente <span className="font-bold">{chartData[vitalFewIndex].cumulativePercentage}%</span> da frequência total acumulada.
+                            </p>
+                        </div>
+                    )}
+
+                    {metricMode === 'presence' && (
+                        <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-3 flex items-start gap-3">
+                            <div className="bg-emerald-600 text-white rounded-full p-1 text-[10px] font-bold px-2 mt-0.5">PUB</div>
+                            <p className="text-sm text-emerald-800">
+                                A palavra principal "<span className="font-bold">{chartData[0]?.palavra}</span>" está presente em <span className="font-bold">{chartData[0]?.presencaPercentage}%</span> de todos os trabalhos analisados.
+                            </p>
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            <div className="px-1 py-6">
+                {loading ? (
+                    <div className="flex justify-center items-center h-[400px]">
+                        <Spinner />
+                    </div>
+                ) : viewMode === 'chart' ? (
+                    <div id="pareto-chart-container" style={{ height: '600px' }} className="w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <ComposedChart data={chartData} margin={{ top: 20, right: 60, left: 60, bottom: (limit >= 20 ? 80 : 40) }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                <XAxis
+                                    dataKey="palavra"
+                                    interval={0}
+                                    height={limit >= 20 ? 150 : 120}
+                                    tick={<ParetoXAxisTick />}
+                                    label={{ value: 'Palavras-chave', position: 'insideBottom', offset: (limit >= 20 ? -20 : -10), fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
+                                />
+                                <YAxis
+                                    yAxisId="freq"
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
+                                />
+                                <YAxis
+                                    yAxisId="percent"
+                                    orientation="right"
+                                    domain={[0, 100]}
+                                    tick={{ fontSize: 12, fill: '#666' }}
+                                    tickFormatter={(val) => `${val}%`}
+                                    label={{ value: metricMode === 'frequency' ? '% Acumulada' : '% Presença (Trab.)', angle: 90, position: 'right', offset: 5, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
+                                />
+                                <Tooltip
+                                    contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}
+                                    formatter={(value, name) => [value, name]}
+                                />
+                                <Legend verticalAlign="bottom" height={36} wrapperStyle={{ paddingTop: '40px' }} />
+                                <Bar
+                                    yAxisId="freq"
+                                    dataKey="frequencia"
+                                    name="Frequência"
+                                    fill="#2563eb"
+                                    radius={[4, 4, 0, 0]}
+                                    barSize={30}
+                                    fillOpacity={0.8}
+                                >
+                                    {chartData.map((entry, index) => (
+                                        <Cell
+                                            key={`cell-${index}`}
+                                            fill={index <= vitalFewIndex ? '#1e40af' : '#60a5fa'}
+                                        />
+                                    ))}
+                                    {showLabels && (
+                                        <LabelList
+                                            dataKey="frequencia"
+                                            content={(props) => {
+                                                const { x, y, width, height, value } = props;
+                                                // No modo Presença, tudo fica no topo. No modo Frequência, aplicamos o limite de 155.
+                                                const isHigh = metricMode === 'presence' ? true : (value > 155);
+
+                                                // Posicionamento: se alto, fica 8px acima do topo (y). Se baixo, fica 15px acima da base.
+                                                const labelY = isHigh ? y - 8 : y + height - 10;
+                                                const labelColor = isHigh ? '#1e3a8a' : '#ffffff';
+
+                                                return (
+                                                    <text
+                                                        x={x + width / 2}
+                                                        y={labelY}
+                                                        fill={labelColor}
+                                                        textAnchor="middle"
+                                                        fontSize="10px"
+                                                        fontWeight="bold"
+                                                    >
+                                                        {value}
+                                                    </text>
+                                                );
+                                            }}
+                                        />
+                                    )}
+                                </Bar>
+                                <Line
+                                    yAxisId="percent"
+                                    type="monotone"
+                                    dataKey={metricMode === 'frequency' ? "cumulativePercentage" : "presencaPercentage"}
+                                    name={metricMode === 'frequency' ? "% Percentual Acumulado" : "% Presença nos Trabalhos"}
+                                    stroke="#ef4444"
+                                    strokeWidth={4}
+                                    dot={{ r: 6, fill: '#ef4444', strokeWidth: 2, stroke: '#fff' }}
+                                    activeDot={{ r: 8, stroke: '#fff', strokeWidth: 2 }}
+                                >
+                                    {showLabels && (
+                                        <LabelList
+                                            dataKey={metricMode === 'frequency' ? "cumulativePercentage" : "presencaPercentage"}
+                                            position="top"
+                                            formatter={(val) => `${val}%`}
+                                            style={{ fontSize: '9px', fill: '#cc1d1d', fontWeight: 'bold' }}
+                                            offset={12}
+                                        />
+                                    )}
+                                </Line>
+                            </ComposedChart>
+                        </ResponsiveContainer>
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto px-6">
+                        <table className="min-w-full divide-y divide-gray-200">
+                            <thead className="bg-gray-50">
+                                <tr>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">#</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Palavra-chave</th>
+                                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Frequência</th>
+                                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">% Trab. (Incidência)</th>
+                                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">% Indiv. (Frequência)</th>
+                                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">% Acum. (Pareto)</th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-gray-200">
+                                {chartData.map((d, i) => (
+                                    <tr key={i} className={i <= vitalFewIndex ? 'bg-blue-50/30' : ''}>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{i + 1}</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{d.palavra}</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-600 font-semibold">{d.frequencia}</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-emerald-600 font-bold">{d.presencaPercentage}%</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-600">{d.individualPercentage}%</td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-right">
+                                            <span className={`px-2 py-1 rounded-full text-[10px] font-bold ${i <= vitalFewIndex ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'}`}>
+                                                {d.cumulativePercentage}%
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
                     </div>
                 )}
             </div>
         </div>
     );
 };
+
+
 
 const PalavrasChave = ({ filters, refreshKey }) => {
 
@@ -217,8 +782,10 @@ const PalavrasChave = ({ filters, refreshKey }) => {
     const [gradeLimit, setGradeLimit] = useState(10);
     const [ppgLimit, setPpgLimit] = useState(10);
     const [keywordsByGrade, setKeywordsByGrade] = useState([]);
-    const [gradeViewMode, setGradeViewMode] = useState('table');
-    const [selectedGrade, setSelectedGrade] = useState("1");
+    const [gradeViewMode, setGradeViewMode] = useState('mosaic');
+    const [selectedGrade, setSelectedGrade] = useState("3");
+    const [selectedGradeYear, setSelectedGradeYear] = useState("Geral");
+    const [loadingGrade, setLoadingGrade] = useState(false);
 
     // Lógica de filtragem via useMemo com segurança
     const keywordsByPpg = useMemo(() => {
@@ -246,17 +813,15 @@ const PalavrasChave = ({ filters, refreshKey }) => {
         const loadData = async () => {
             setLoading(true);
             try {
-                const [general, byPpg, byYear, byGrade] = await Promise.all([
+                const [general, byPpg, byYear] = await Promise.all([
                     getKeywordsStats(limit),
                     getKeywordsByPPG(),
-                    getKeywordsByYear(),
-                    getKeywordsByGrade()
+                    getKeywordsByYear()
                 ]);
                 setKeywordsData(general.keywords);
                 setTotalKeywords(general.total);
                 setRawKeywordsByPpg(byPpg);
                 setKeywordsByYear(byYear);
-                setKeywordsByGrade(byGrade);
 
                 // Configuração inicial das seleções
                 if (byPpg.length > 0 && !selectedPpgLabel) {
@@ -274,66 +839,27 @@ const PalavrasChave = ({ filters, refreshKey }) => {
         loadData();
     }, [limit, refreshKey]);
 
+    // Efeito específico para carregar notas (independente)
+    useEffect(() => {
+        const loadGradeData = async () => {
+            setLoadingGrade(true);
+            try {
+                const data = await getKeywordsByGrade(selectedGradeYear);
+                setKeywordsByGrade(data);
+                if (data.length > 0 && !data.find(d => d.nota === selectedGrade)) {
+                    setSelectedGrade(data[0].nota);
+                }
+            } catch (err) {
+                console.error("Failed to load grade keywords", err);
+            } finally {
+                setLoadingGrade(false);
+            }
+        };
+        loadGradeData();
+    }, [selectedGradeYear, refreshKey]);
 
 
-    const exportToCSV = (dataContent, filename) => {
-        const csvContent = dataContent.map(e => e.join(";")).join("\n");
-        const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csvContent], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.setAttribute("href", url);
-        link.setAttribute("download", `${filename}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    };
 
-    const exportToImage = async (elementId, filename) => {
-        const element = document.getElementById(elementId);
-        if (!element) return;
-
-        try {
-            const originalScrollLeft = element.scrollLeft;
-            const originalOverflow = element.style.overflow;
-            element.style.overflow = 'visible';
-
-            const canvas = await html2canvas(element, {
-                scale: 2,
-                backgroundColor: '#ffffff',
-                windowWidth: element.scrollWidth,
-                width: element.scrollWidth
-            });
-
-            element.style.overflow = originalOverflow;
-            element.scrollLeft = originalScrollLeft;
-
-            const dataUrl = canvas.toDataURL('image/png');
-            const link = document.createElement('a');
-            link.download = `${filename}.png`;
-            link.href = dataUrl;
-            link.click();
-        } catch (error) {
-            console.error('Failed to export image:', error);
-            alert('Não foi possível exportar a imagem.');
-        }
-    };
-
-    const ActionButtons = ({ onCsv, onImage }) => (
-        <div className="flex space-x-2">
-            <button
-                onClick={onCsv}
-                className="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-md text-sm font-medium transition-colors border border-blue-200"
-            >
-                Baixar CSV
-            </button>
-            <button
-                onClick={onImage}
-                className="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium transition-colors"
-            >
-                Baixar Imagem
-            </button>
-        </div>
-    );
 
     if (loading) {
         return (
@@ -583,6 +1109,106 @@ const PalavrasChave = ({ filters, refreshKey }) => {
         );
     };
 
+    const renderBarLabel = (props) => {
+        const { x, y, width, value } = props;
+        if (value === 0) return null;
+        return (
+            <text
+                x={x + width + 10}
+                y={y + 12}
+                fill="#374151"
+                fontSize={10}
+                fontWeight="700"
+                textAnchor="start"
+                dominantBaseline="middle"
+            >
+                {value}
+            </text>
+        );
+    };
+
+    const KeywordsMosaicView = () => {
+        const gradeColors = {
+            '3': '#cbd5e1', // Slate 300
+            '4': '#94a3b8', // Slate 400
+            '5': '#60a5fa', // Blue 400
+            '6': '#3b82f6', // Blue 500
+            '7': '#1d4ed8'  // Blue 700
+        };
+
+        if (loadingGrade) {
+            return (
+                <div className="flex justify-center items-center h-64 w-full">
+                    <Spinner />
+                </div>
+            );
+        }
+
+        return (
+            <div id="mosaic-keywords-grade" className="p-6 bg-gray-50 border border-gray-100 rounded-lg">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {['7', '6', '5', '4', '3'].map(grade => {
+                        const gradeData = keywordsByGrade.find(g => g.nota.toString() === grade);
+                        const chartData = gradeData ? gradeData.top_keywords.slice(0, 5) : [];
+
+                        return (
+                            <div key={grade} className="bg-white p-4 rounded-lg shadow-sm border border-gray-100 flex flex-col h-[300px]">
+                                <div className="flex justify-between items-center mb-4 pb-2 border-b border-gray-50">
+                                    <h4 className="font-bold text-gray-800 text-sm">Nota {grade}</h4>
+                                    <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Top 5 Palavras-chave</span>
+                                </div>
+                                <div className="flex-1 min-h-0">
+                                    {chartData.length > 0 ? (
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart layout="vertical" data={chartData} margin={{ left: 20, right: 60, top: 0, bottom: 0 }}>
+                                                <XAxis
+                                                    type="number"
+                                                    height={0}
+                                                    axisLine={false}
+                                                    tickLine={false}
+                                                    tick={false}
+                                                    domain={[0, dataMax => Math.ceil(dataMax * 1.25)]}
+                                                />
+                                                <YAxis
+                                                    type="category"
+                                                    dataKey="palavra"
+                                                    width={140}
+                                                    fontSize={10}
+                                                    tick={{ fill: '#4b5563', fontWeight: '500' }}
+                                                    axisLine={false}
+                                                    tickLine={false}
+                                                />
+                                                <Tooltip
+                                                    contentStyle={{ fontSize: '10px', borderRadius: '4px', border: '1px solid #e5e7eb' }}
+                                                    cursor={{ fill: '#f9fafb' }}
+                                                />
+                                                <Bar
+                                                    dataKey="frequencia"
+                                                    fill={gradeColors[grade]}
+                                                    radius={[0, 4, 4, 0]}
+                                                    barSize={20}
+                                                >
+                                                    <LabelList
+                                                        dataKey="frequencia"
+                                                        content={renderBarLabel}
+                                                    />
+                                                </Bar>
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    ) : (
+                                        <div className="flex items-center justify-center h-full text-xs text-gray-400 italic">
+                                            Sem registros para {selectedGradeYear === 'Geral' ? 'este período' : selectedGradeYear}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    };
+
     const KeywordsByGradeChart = () => {
         const selectedData = keywordsByGrade.find(g => g.nota.toString() === selectedGrade);
         if (!selectedData) return null;
@@ -666,6 +1292,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
     return (
         <div className="space-y-6">
             <KeywordEvolutionSection />
+            <KeywordParetoSection />
             <div className="bg-white rounded-lg shadow mb-8">
                 <div className="p-6 border-b border-gray-200 flex justify-between items-center sm:flex-row flex-col gap-4">
                     <div className="flex items-center gap-4">
@@ -1046,83 +1673,118 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                 <button
                                     onClick={() => setGradeViewMode('chart')}
                                     className={`p-1.5 rounded-md transition-colors flex items-center justify-center ${gradeViewMode === 'chart' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-                                    title="Ver Gráfico"
+                                    title="Ver Gráfico Detalhado"
                                 >
                                     <ChartIcon size={18} />
                                 </button>
+                                <button
+                                    onClick={() => setGradeViewMode('mosaic')}
+                                    className={`p-1.5 rounded-md transition-colors flex items-center justify-center ${gradeViewMode === 'mosaic' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                    title="Ver Mosaico (Top 5 por Nota)"
+                                >
+                                    <div className="grid grid-cols-2 gap-0.5 transform scale-75">
+                                        <div className="w-2 h-2 bg-current rounded-[1px]"></div>
+                                        <div className="w-2 h-2 bg-current rounded-[1px]"></div>
+                                        <div className="w-2 h-2 bg-current rounded-[1px]"></div>
+                                        <div className="w-2 h-2 bg-current rounded-[1px]"></div>
+                                    </div>
+                                </button>
                             </div>
                         </div>
-                        {gradeViewMode === 'chart' && (
-                            <div className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-3">
+                            {/* Filtro de Ano para Mosaico e Tabela */}
+                            {gradeViewMode !== 'chart' && (
                                 <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
-                                    <label htmlFor="grade-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Selecionar Nota:</label>
+                                    <label htmlFor="grade-year-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Período:</label>
                                     <select
-                                        id="grade-select"
-                                        value={selectedGrade}
-                                        onChange={(e) => setSelectedGrade(e.target.value)}
+                                        id="grade-year-select"
+                                        value={selectedGradeYear}
+                                        onChange={(e) => setSelectedGradeYear(e.target.value)}
                                         className="block w-full sm:w-32 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
                                     >
-                                        {keywordsByGrade.map((row, idx) => (
-                                            <option key={idx} value={row.nota}>Nota {row.nota}</option>
+                                        <option value="Geral">Geral (Todos)</option>
+                                        {keywordsByYear.map(y => (
+                                            <option key={y.year} value={y.year}>{y.year}</option>
                                         ))}
                                     </select>
                                 </div>
-                                <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
-                                    <label htmlFor="grade-limit-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Exibir Top:</label>
-                                    <select
-                                        id="grade-limit-select"
-                                        value={gradeLimit}
-                                        onChange={(e) => setGradeLimit(Number(e.target.value))}
-                                        className="block w-full sm:w-24 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
-                                    >
-                                        <option value={5}>5</option>
-                                        <option value={10}>10</option>
-                                        <option value={20}>20</option>
-                                        <option value={30}>30</option>
-                                    </select>
-                                </div>
-                            </div>
-                        )}
+                            )}
+
+                            {gradeViewMode === 'chart' && (
+                                <>
+                                    <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
+                                        <label htmlFor="grade-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Selecionar Nota:</label>
+                                        <select
+                                            id="grade-select"
+                                            value={selectedGrade}
+                                            onChange={(e) => setSelectedGrade(e.target.value)}
+                                            className="block w-full sm:w-32 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                        >
+                                            {['7', '6', '5', '4', '3'].map(grade => (
+                                                <option key={grade} value={grade}>Nota {grade}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
+                                        <label htmlFor="grade-year-select-det" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Período:</label>
+                                        <select
+                                            id="grade-year-select-det"
+                                            value={selectedGradeYear}
+                                            onChange={(e) => setSelectedGradeYear(e.target.value)}
+                                            className="block w-full sm:w-32 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                        >
+                                            <option value="Geral">Geral (Todos)</option>
+                                            {keywordsByYear.map(y => (
+                                                <option key={y.year} value={y.year}>{y.year}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
+                                        <label htmlFor="grade-limit-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Exibir Top:</label>
+                                        <select
+                                            id="grade-limit-select"
+                                            value={gradeLimit}
+                                            onChange={(e) => setGradeLimit(Number(e.target.value))}
+                                            className="block w-full sm:w-24 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                        >
+                                            <option value={5}>5</option>
+                                            <option value={10}>10</option>
+                                            <option value={20}>20</option>
+                                            <option value={30}>30</option>
+                                        </select>
+                                    </div>
+                                </>
+                            )}
+                        </div>
                     </div>
                     <ActionButtons
                         onCsv={() => exportToCSV([
                             ['Nota CAPES', 'Principais Palavras-chave', 'Total Palavras-Chave', 'Total de Trabalhos'],
-                            ...keywordsByGrade.map(row => [row.nota, row.top_keywords.slice(0, gradeLimit).map(k => k.palavra).join("; "), row.total_keywords || 0, row.total_publications])
+                            ...[...keywordsByGrade].reverse().map(row => [row.nota, row.top_keywords.slice(0, gradeLimit).map(k => k.palavra).join("; "), row.total_keywords || 0, row.total_publications])
                         ], 'palavras_chave_por_nota')}
-                        onImage={() => exportToImage(gradeViewMode === 'table' ? 'table-keywords-grade-container' : 'chart-keywords-grade', 'palavras_chave_por_nota')}
+                        onImage={() => {
+                            let elementId = 'chart-keywords-grade';
+                            if (gradeViewMode === 'table') elementId = 'table-keywords-grade-container';
+                            if (gradeViewMode === 'mosaic') elementId = 'mosaic-keywords-grade';
+                            exportToImage(elementId, 'palavras_chave_por_nota');
+                        }}
                     />
                 </div>
 
                 {gradeViewMode === 'table' ? (
                     <div id="table-keywords-grade-container" className="p-6 bg-white">
-                        <div className="mb-6 flex flex-wrap gap-x-8 gap-y-4 items-center border-b border-gray-100 pb-4">
-                            <div className="flex items-center gap-3">
-                                <label htmlFor="grade-table-limit-select" className="text-sm text-gray-700 font-semibold whitespace-nowrap">Quantidade:</label>
-                                <select
-                                    id="grade-table-limit-select"
-                                    value={gradeLimit}
-                                    onChange={(e) => setGradeLimit(Number(e.target.value))}
-                                    className="block w-24 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
-                                >
-                                    <option value={5}>5</option>
-                                    <option value={10}>10</option>
-                                    <option value={20}>20</option>
-                                    <option value={30}>30</option>
-                                </select>
-                            </div>
-                        </div>
                         <div id="table-keywords-grade" className="overflow-x-auto">
                             <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
                                 <thead className="bg-gray-50">
                                     <tr>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Nota</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Palavras-Chave Mais Frequentes</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Palavras-Chave ({selectedGradeYear})</th>
                                         <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Total Palavras-Chave</th>
                                         <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Total Trabalhos</th>
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
-                                    {keywordsByGrade.map((row, idx) => (
+                                    {[...keywordsByGrade].reverse().map((row, idx) => (
                                         <tr key={idx} className="hover:bg-gray-50">
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-900 border border-gray-200">
                                                 Nota {row.nota}
@@ -1142,8 +1804,10 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                             </table>
                         </div>
                     </div>
-                ) : (
+                ) : gradeViewMode === 'chart' ? (
                     <KeywordsByGradeChart />
+                ) : (
+                    <KeywordsMosaicView />
                 )}
             </div>
         </div>

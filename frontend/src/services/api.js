@@ -87,8 +87,12 @@ export const getKeywordsByYear = async () => {
     return response.data;
 };
 
-export const getKeywordsByGrade = async () => {
-    const response = await api.get('/analytics/keywords-by-grade');
+export const getKeywordsByGrade = async (year = null) => {
+    let url = '/analytics/keywords-by-grade';
+    if (year && year !== 'Geral') {
+        url += `?year=${year}`;
+    }
+    const response = await api.get(url);
     return response.data;
 };
 

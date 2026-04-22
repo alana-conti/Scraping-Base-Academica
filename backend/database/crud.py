@@ -375,6 +375,8 @@ def get_analytics_keywords(db: Session, limit: int = 50):
 
     return {
         "total": len(keyword_counts),
+        "total_occurrences": sum(keyword_counts.values()),
+        "total_publications": len(publications),
         "keywords": [{"palavra": normalizer.format_display(k), "frequencia": v} for k, v in subset]
     }
 
@@ -516,7 +518,7 @@ def get_analytics_keywords_by_year(db: Session):
     # Sort by year descending for the table
     return sorted(result, key=lambda x: x["year"], reverse=True)
 
-def get_analytics_keywords_by_grade(db: Session):
+def get_analytics_keywords_by_grade(db: Session, year: Optional[int] = None):
     import re
     from collections import Counter
 
@@ -525,10 +527,15 @@ def get_analytics_keywords_by_grade(db: Session):
     grade_data = {str(i): {"total_pubs": 0, "keywords": Counter()} for i in range(3, 8)}
     
     # Fetch publications with their PPG grade
-    results = db.query(
+    query = db.query(
         models.PPG.nota_capes,
         models.Publication.palavras_chave
-    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id).all()
+    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)
+    
+    if year:
+        query = query.filter(models.Publication.ano == year)
+        
+    results = query.all()
     
     for nota, kw_str in results:
         # Normalize grade - some might be numbers, some strings
@@ -910,7 +917,17 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
 
     # Format result for the API
     result = []
-    for ano in sorted(evolution_data.keys()):
+    sorted_years = sorted(evolution_data.keys())
+    
+    if sorted_years:
+        min_year = sorted_years[0]
+        # Adiciona ano anterior com 0 para iniciar o gráfico na origem
+        result.append({
+            "year": min_year - 1,
+            "keywords": {display_name: {"total": 0, "grades": {str(g): 0 for g in range(3, 8)}} for display_name in req_map.values()}
+        })
+
+    for ano in sorted_years:
         # Only include years where at least one keyword appeared
         total_in_year = sum(kw_data["total"] for kw_data in evolution_data[ano].values())
         if total_in_year > 0:
@@ -1047,6 +1064,16 @@ def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
     # Local Evolution formatting
     local_evolution = []
     all_years = sorted(list(set(yr for kw in top_kws_list for yr in kw_timeline_local[kw].keys())))
+    
+    if all_years:
+        min_yr = all_years[0]
+        # Adiciona ano anterior com 0 para iniciar o gráfico na origem
+        origin_point = {"year": min_yr - 1}
+        for kw in top_kws_list:
+            display_name = normalizer.format_display(kw)
+            origin_point[display_name] = 0
+        local_evolution.append(origin_point)
+
     for yr in all_years:
         point = {"year": yr}
         for kw in top_kws_list:

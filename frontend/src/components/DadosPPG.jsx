@@ -818,8 +818,11 @@ const DadosPPG = ({ filters, refreshKey }) => {
         const ppgKeys = Array.from(new Set(yearsData.map(row => row.label || `${row.universidade}/${row.ppg}`)));
 
         // Generate full sequence of years starting from 1970 for a better timeline perspective
+        // Gerar sequência dinâmica de anos iniciando um ano antes do primeiro registro para começar na origem
+        const minYearFromData = allYears.length > 0 ? Math.min(...allYears) : 1970;
+        const startYear = minYearFromData - 1;
         const maxYear = allYears.length > 0 ? Math.max(...allYears) : new Date().getFullYear();
-        const startYear = 1970;
+        
         const chronologicalYears = [];
         for (let y = startYear; y <= maxYear; y++) {
             chronologicalYears.push(y);

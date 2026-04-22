@@ -6,15 +6,25 @@ from collections import Counter
 class KeywordNormalizer:
     def __init__(self, mapping_path=None):
         self.mapping = {}
+        self._last_mapping_timestamp = 0
+        
         # Se mapping_path for None, tenta carregar o padrão. 
-        # Se for "" (vazio), não carrega nada (útil para regeneração limpa).
         if mapping_path is None:
-            mapping_path = os.path.join(os.path.dirname(__file__), 'keyword_mapping.json')
+            self.mapping_path = os.path.join(os.path.dirname(__file__), 'keyword_mapping.json')
+        else:
+            self.mapping_path = mapping_path
             
-        if mapping_path and os.path.exists(mapping_path):
+        self.reload_mapping()
+
+    def reload_mapping(self):
+        """Carrega ou recarrega o mapeamento do disco se o arquivo tiver mudado."""
+        if self.mapping_path and os.path.exists(self.mapping_path):
             try:
-                with open(mapping_path, 'r', encoding='utf-8') as f:
-                    self.mapping = json.load(f)
+                current_timestamp = os.path.getmtime(self.mapping_path)
+                if current_timestamp > self._last_mapping_timestamp:
+                    with open(self.mapping_path, 'r', encoding='utf-8') as f:
+                        self.mapping = json.load(f)
+                    self._last_mapping_timestamp = current_timestamp
             except Exception as e:
                 print(f"Erro ao carregar mapa de palavras-chave: {e}")
 
@@ -29,13 +39,13 @@ class KeywordNormalizer:
             'cais', 'lápis', 'vírus', 'tênis', 'atlas', 'pires', 'oásis', 'cais',
             'afrodiaspóricos', 'bônus', 'ônibus', 'status', 'ifrs', 'pós', 'mês', 'país', 'atrás', 'português',
             'inglês', 'francês', 'camponês', 'burguês', 'análise', 'síntese', 'crise', 'ênfase', 'hipótese', 'tese', 'exegese',
-            'metrópole', 'cidade', 'sociedade', 'favela', 'favela-bairro', 'silveiras', 'dianópolis', 'reis',
-            'pelotas', 'tocantins', 'palmas', 'goiás', 'lauro de freitas', 'canudos', 'petrobras', 'sete quedas', 
-            'são luís', 'venâncio aires', 'campos dos goytacazes', 'políticas', 'públicas', 'estados', 'gerações', 
-            'municípios', 'agricultores', 'colonos', 'agentes', 'drogas', 'coredes', 'habitus', 'camponeses', 
-            'feiras', 'catadores', 'royalties', 'direitos', 'racionalidades', 'haitianos', 'associações', 
-            'surdos', 'leis', 'estudantes', 'microcervejarias', 'jardins', 'mananciais', 'custos', 'confecções', 
-            'campus', 'favelas', 'valores', 'fatores', 'espaços'
+            'pelotas', 'palmas', 'goiás', 'minas gerais', 'manaus', 'alagoinhas', 'imperatriz', 'lages', 'viçosa', 'vassouras',
+            'buenos aires', 'estados unidos', 'meio de estados', 'o d s', 'ods', 'cnods', 'pobreza e desigualdade',
+            'as águas', 'das águas', 'dos solos', 'angra dos reis', 'estados', 'gerações', 'municípios', 'agentes',
+            'atores locais', 'agricultores', 'colonos', 'canoas', 'campos', 'carajás', 'canoinhas', 'habitações',
+            'silveiras', 'dianópolis', 'sete quedas', 'são luís', 'venâncio aires', 'campos dos goytacazes', 'petrobras',
+            'canudos', 'lauro de freitas', 'políticas', 'coredes', 'habitus', 'royalties', 'direitos', 'haitianos', 
+            'tocantins', 'zeis', 'gestores', 'jardins', 'campus'
         }
         
         # Palavras protegidas de singularização agressiva (terminadas em 'res' mas o singular termina em 're')
@@ -59,6 +69,7 @@ class KeywordNormalizer:
             'governança das águas', 'sistemas complexos', 'atores locais', 'gestão de conflitos', 'implementação de políticas públicas',
             'diferenças regionais', 'meios de vida', 'relações de poder', 'instituições comunitárias', 'redes de cooperação',
             'sistemas agroflorestais', 'praças públicas', 'estudos culturais', 'organizações da sociedade civil', 'círculos de cooperação',
+            'ciências ambientais', 'camponeses', 'parques nacionais',
             'redes de sociabilidade', 'produção de alimentos', 'cadeias curtas', 'cidades gêmeas', 'ações conjuntas', 'redes sociais',
             'ciências sociais aplicadas', 'programas de pós-graduação', 'cidades inteligentes', 'equipamentos comunitários',
             'relações interorganizacionais', 'cursos de licenciatura', 'educação em solos', 'redes sociotécnicas', 'vazios urbanos',
@@ -85,7 +96,15 @@ class KeywordNormalizer:
             'modelagem de equações estruturais', 'condições de trabalho', 'educação de jovens e adultos', 'resolução de conflitos',
             'gestão de resíduos sólidos urbanos', 'arranjos produtivos locais (apls)', 'associação de moradores', 'gestão de resíduos',
             'programas de transferência de renda', 'circuitos curtos de comercialização', 'instrumentos coercitivos',
-            'práticas integrativas e complementares', 'habilidades sociais', 'partidos políticos', 'araguaína tocantins'
+            'práticas integrativas e complementares', 'habilidades sociais', 'partidos políticos', 'araguaína tocantins',
+            'canoas (rs)', 'configuracao urbana - bento goncalves', 'cidades - história', 'são josé dos campos',
+            'buenos aires', 'angra dos reis', 'campos dos goytacazes', 'venâncio aires', 'mato grosso do sul',
+            'rio grande do sul', 'rio grande do norte', 'minas gerais', 'água potável',
+            'áreas públicas', 'canoinhas (sc)', 'bacia de campos', 'região de carajás',
+            'rio de janeiro (rj) - planos', 'cidades e vilas - história', 'usina hidrelétrica - aspectos ambientais',
+            'habitações - rio de janeiro (rj)', 'habitações populares - brasil', 'habitações populares - rio de janeiro (rj)',
+            'cidades e vilas', 'associações de moradores - rio de janeiro (rj)', 'movimentos sociais - nova iguaçu (rj)',
+            'organizações não-governamentais'
         }
 
     def _apply_singular(self, word):
@@ -237,6 +256,7 @@ class KeywordNormalizer:
         """
         Executa o protocolo completo de normalização.
         """
+        self.reload_mapping() # Garante que os ajustes mais recentes sejam carregados
         if not text: return "" if not return_info else ("", [])
         
         logs = []
@@ -252,26 +272,27 @@ class KeywordNormalizer:
                 logs.append({"original": text, "mod": text_clean, "cat": "Limpeza", "just": "Ajuste sintático (separadores/chars)"})
         
         # 2. Etapa B: Singularização
-        # Verifica se o termo completo é uma frase protegida
-        if text_clean in self.protected_phrases:
-            text_singular = text_clean
-            has_singularization = False
-        else:
-            words = text_clean.split()
+        parts = [p.strip() for p in text_clean.split('-')]
+        normalized_parts = []
+        
+        for part in parts:
+            if part in self.protected_phrases:
+                normalized_parts.append(part)
+                continue
+                
+            words = part.split()
             normalized_words = []
-            has_singularization = False
-            
             for w in words:
-                if w in ['de', 'do', 'da', 'os', 'as', 'dos', 'das', 'e', 'em', 'para', 'com', '-']:
+                if w in ['de', 'do', 'da', 'os', 'as', 'dos', 'das', 'e', 'em', 'para', 'com']:
                     normalized_words.append(w)
                 else:
                     sing_w, cat, just = self._apply_singular(w)
                     if sing_w != w:
-                        has_singularization = True
                         logs.append({"original": w, "mod": sing_w, "cat": cat, "just": just})
                     normalized_words.append(sing_w)
+            normalized_parts.append(" ".join(normalized_words))
             
-            text_singular = " ".join(normalized_words)
+        text_singular = " - ".join(normalized_parts)
         
         final_text = text_singular.replace(' - ', ' - ') # Garantir espaço único
         

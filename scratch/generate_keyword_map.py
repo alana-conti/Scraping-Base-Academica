@@ -148,20 +148,71 @@ def run_mapping_generation():
         ("política de gestão de pessoa", "política de gestão de pessoas", "Padronização", "Ajuste de plural sugerido"),
         ("urbanização de favela", "urbanização de favelas", "Padronização", "Ajuste de plural sugerido"),
         ("modelo dos múltiplo fluxo", "modelo dos múltiplos fluxos", "Padronização", "Ajuste de plural sugerido"),
+        ("agricultores familiar", "agricultores familiares", "Padronização", "Ajuste de plural sugerido"),
+        ("não - humano", "não - humanos", "Padronização", "Ajuste de plural sugerido"),
+        ("feira", "feiras", "Padronização", "Obrigatoriedade de plural"),
+        ("consumo de alimento", "consumo de alimentos", "Padronização", "Ajuste de plural sugerido"),
+        ("venâncio air", "venâncio aires", "Padronização", "Nome próprio completo"),
+        ("compra pública", "compras públicas", "Padronização", "Ajuste de plural sugerido"),
+        ("política social", "políticas sociais", "Padronização", "Ajuste de plural sugerido"),
+        ("políticas social", "políticas sociais", "Padronização", "Ajuste de plural sugerido"),
+        ("direitos humano", "direitos humanos", "Padronização", "Ajuste de plural sugerido"),
+        ("direito humano", "direitos humanos", "Padronização", "Ajuste de plural sugerido"),
+        ("biogá", "biogás", "Ortografia", "Termo correto"),
+        ("sete queda", "sete quedas", "Nome Próprio", "Nome geográfico completo"),
+        ("lel", "leis", "Ortografia", "Termo correto"),
+        ("campos dos goytacaze", "campos dos goytacazes", "Nome Próprio", "Nome geográfico completo"),
+        ("campos dos goytacaze (rj)", "campos dos goytacazes (rj)", "Nome Próprio", "Nome geográfico completo"),
+        ("cidade - porto alegre (rs)", "cidades - porto alegre (rs)", "Padronização", "Ajuste de plural sugerido"),
+        ("planejamento urbano - cidade", "planejamento urbano - cidades", "Padronização", "Ajuste de plural sugerido"),
+        ("diretrize", "diretrizes", "Ortografia", "Termo correto"),
+        ("ator político - territorial", "atores político - territoriais", "Padronização", "Ajuste de plural sugerido"),
+        ("cidade - rio grande do sul", "cidades - rio grande do sul", "Padronização", "Ajuste de plural sugerido"),
+        ("modelo espacial - centralidade urbana", "modelos espaciais - centralidade urbana", "Padronização", "Ajuste de plural sugerido"),
+        ("mina geral", "minas gerais", "Nome Próprio", "Nome geográfico completo"),
+        ("bueno air", "buenos aires", "Nome Próprio", "Nome geográfico completo"),
+        ("buenos aire", "buenos aires", "Nome Próprio", "Nome geográfico completo"),
+        ("agua potavel", "água potável", "Ortografia", "Termo correto"),
+        ("abastecimento - agua potavel - bueno air", "abastecimento - água potável - buenos aires", "Padronização", "Ajuste completo"),
+        ("abastecimento - agua potavel - buenos aires", "abastecimento - água potável - buenos aires", "Padronização", "Ajuste completo"),
+        ("politica urbana - bueno air", "política urbana - buenos aires", "Padronização", "Ajuste completo"),
+        ("politica urbana - buenos aires", "política urbana - buenos aires", "Padronização", "Ajuste completo"),
+        ("angra dos rei (rj)", "angra dos reis (rj)", "Nome Próprio", "Nome geográfico completo"),
     ]
     # 5. Adicionar Correções Manuais Críticas e Atualizar Registro Mestre
     mapping_dict = {orig: dest for orig, dest, cat, just in manual_fixes}
     
+    # Aplicar correções manuais ao mapeamento JSON (incluindo redirecionamento de grupos)
     for orig, dest, cat, just in manual_fixes:
         final_mapping[orig] = dest
-        audit_data.append([orig, dest, cat, just])
-
+        # Se algum termo do grupo apontava para 'orig', agora deve apontar para 'dest'
+        for k in list(final_mapping.keys()):
+            if final_mapping[k] == orig:
+                final_mapping[k] = dest
+    
     # Aplicar correções manuais retroativamente ao Registro Mestre
     for row in master_record:
         curr_norm = row["Termo Normalizado"].lower()
         if curr_norm in mapping_dict:
             row["Termo Normalizado"] = mapping_dict[curr_norm]
-            row["Justificativa"] += "; Mapeamento manual superior"
+            
+            # Limpeza de logs automáticos quando há sobreposição manual
+            # 1. Ajustes Aplicados: Remove "Singularização"
+            cats = [c.strip() for c in row["Ajustes Aplicados"].split(",") if c.strip()]
+            if "Singularização" in cats:
+                cats.remove("Singularização")
+            if "Padronização" not in cats:
+                cats.append("Padronização")
+            row["Ajustes Aplicados"] = ", ".join(cats)
+            
+            # 2. Justificativa: Remove "Flexão de número" e prioriza o mapeamento manual
+            justs = [j.strip() for j in row["Justificativa"].split(";") if j.strip()]
+            justs = [j for j in justs if "Flexão de número" not in j and j != "Manutenção do termo original"]
+            
+            manual_note = "Mapeamento manual superior"
+            if manual_note not in justs:
+                justs.append(manual_note)
+            row["Justificativa"] = "; ".join(justs)
 
     # 5. Salvar Arquivo de Mapeamento (JSON)
     os.makedirs(os.path.dirname(MAPPING_FILE), exist_ok=True)

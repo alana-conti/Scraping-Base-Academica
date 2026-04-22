@@ -428,8 +428,8 @@ def analytics_keywords_by_year(db: Session = Depends(get_db)):
     return crud.get_analytics_keywords_by_year(db)
 
 @app.get("/analytics/keywords-by-grade")
-def analytics_keywords_by_grade(db: Session = Depends(get_db)):
-    return crud.get_analytics_keywords_by_grade(db)
+def analytics_keywords_by_grade(year: Optional[int] = None, db: Session = Depends(get_db)):
+    return crud.get_analytics_keywords_by_grade(db, year)
 
 @app.get("/analytics/stats-by-grade")
 def analytics_stats_by_grade(db: Session = Depends(get_db)):

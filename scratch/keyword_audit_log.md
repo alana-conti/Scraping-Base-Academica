@@ -4,7 +4,7 @@
 
 ## 📊 Resumo
 - **Keywords Brutas Analisadas (DB):** 11006
-- **Ajustes de Singularização/Unificação:** 1484
+- **Ajustes de Singularização/Unificação:** 1468
 - **Registro Completo:** [Ver CSV Mestre](keyword_master_record.csv)
 
 ## 📝 Amostra de Ajustes
@@ -525,4 +525,4 @@ Itajaí` | ➡️ | `médio vale do itajaí` | **Limpeza** | Ajuste sintático (
 | `Pandemia da covid-19` | ➡️ | `pandemia da covid - 19` | **Limpeza** | Ajuste sintático (separadores/chars) |
 | `Pandemia de COVID-19` | ➡️ | `pandemia de covid - 19` | **Limpeza** | Ajuste sintático (separadores/chars) |
 
-*... e outros 984 ajustes detalhados no arquivo CSV.*
+*... e outros 968 ajustes detalhados no arquivo CSV.*
