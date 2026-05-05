@@ -112,6 +112,7 @@ const EditUserModal = ({ isOpen, onClose, userToEdit, onSave }) => {
                         <label className="block text-sm font-medium text-gray-700 mb-1">Nível de Escolaridade *</label>
                         <select name="nivel_escolaridade" required value={formData.nivel_escolaridade} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
                             <option value="" disabled>Selecione...</option>
+                            <option value="Ensino Fundamental">Ensino Fundamental</option>
                             <option value="Ensino Médio">Ensino Médio</option>
                             <option value="Graduação">Graduação</option>
                             <option value="Especialização">Especialização</option>
@@ -290,23 +291,18 @@ const Acessos = () => {
                                 <Card title="Distribuição por Ocupação">
                                     <div className="h-64">
                                         <ResponsiveContainer width="100%" height="100%">
-                                            <PieChart>
-                                                <Pie
-                                                    data={stats.ocupacaoData}
-                                                    cx="50%"
-                                                    cy="50%"
-                                                    labelLine={false}
-                                                    outerRadius={80}
-                                                    fill="#8884d8"
-                                                    dataKey="value"
-                                                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                                                >
+                                            <BarChart data={stats.ocupacaoData} layout="vertical" margin={{ top: 20, right: 60, left: 20, bottom: 20 }}>
+                                                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f0f0f0" />
+                                                <XAxis type="number" hide />
+                                                <YAxis dataKey="name" type="category" width={140} tick={{fontSize: 11}} axisLine={false} tickLine={false} />
+                                                <RechartsTooltip cursor={{fill: '#f8fafc'}} />
+                                                <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={24}>
                                                     {stats.ocupacaoData.map((entry, index) => (
                                                         <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                                                     ))}
-                                                </Pie>
-                                                <RechartsTooltip />
-                                            </PieChart>
+                                                    <LabelList dataKey="value" position="right" style={{ fontSize: '12px', fontWeight: 'bold', fill: '#4b5563' }} offset={12} />
+                                                </Bar>
+                                            </BarChart>
                                         </ResponsiveContainer>
                                     </div>
                                 </Card>
@@ -314,12 +310,14 @@ const Acessos = () => {
                                 <Card title="Distribuição por Escolaridade">
                                     <div className="h-64">
                                         <ResponsiveContainer width="100%" height="100%">
-                                            <BarChart data={stats.escolaridadeData} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                                                <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                                                <XAxis type="number" />
-                                                <YAxis dataKey="name" type="category" width={120} tick={{fontSize: 12}} />
-                                                <RechartsTooltip cursor={{fill: 'transparent'}} />
-                                                <Bar dataKey="value" fill="#4f46e5" radius={[0, 4, 4, 0]} />
+                                            <BarChart data={stats.escolaridadeData} layout="vertical" margin={{ top: 20, right: 60, left: 20, bottom: 20 }}>
+                                                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f0f0f0" />
+                                                <XAxis type="number" hide />
+                                                <YAxis dataKey="name" type="category" width={140} tick={{fontSize: 11}} axisLine={false} tickLine={false} />
+                                                <RechartsTooltip cursor={{fill: '#f8fafc'}} />
+                                                <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]} barSize={24}>
+                                                    <LabelList dataKey="value" position="right" style={{ fontSize: '12px', fontWeight: 'bold', fill: '#4b5563' }} offset={12} />
+                                                </Bar>
                                             </BarChart>
                                         </ResponsiveContainer>
                                     </div>
@@ -337,16 +335,24 @@ const Acessos = () => {
                                 {popularSearches.length > 0 ? (
                                     <div className="h-80">
                                         <ResponsiveContainer width="100%" height="100%">
-                                            <BarChart data={popularSearches} layout="vertical" margin={{ top: 5, right: 40, left: 20, bottom: 5 }}>
+                                            <BarChart data={popularSearches} layout="vertical" margin={{ top: 5, right: 60, left: 10, bottom: 5 }}>
                                                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f0f0f0" />
                                                 <XAxis type="number" hide />
-                                                <YAxis dataKey="term" type="category" width={100} tick={{fontSize: 11, fontWeight: 500}} />
+                                                <YAxis 
+                                                    dataKey="term" 
+                                                    type="category" 
+                                                    width={180} 
+                                                    tick={{fontSize: 10, fontWeight: 500}} 
+                                                    axisLine={false} 
+                                                    tickLine={false}
+                                                    tickFormatter={(val) => val.length > 30 ? val.substring(0, 27) + '...' : val}
+                                                />
                                                 <RechartsTooltip 
                                                     cursor={{fill: '#f9fafb'}}
                                                     contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}}
                                                 />
-                                                <Bar dataKey="count" fill="#6366f1" radius={[0, 4, 4, 0]} barSize={20}>
-                                                    <LabelList dataKey="count" position="right" style={{fontSize: '11px', fill: '#6366f1', fontWeight: 'bold'}} />
+                                                <Bar dataKey="count" fill="#4f46e5" radius={[0, 4, 4, 0]} barSize={20}>
+                                                    <LabelList dataKey="count" position="right" style={{fontSize: '11px', fill: '#4f46e5', fontWeight: 'bold'}} offset={12} />
                                                 </Bar>
                                             </BarChart>
                                         </ResponsiveContainer>

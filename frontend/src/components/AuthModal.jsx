@@ -265,6 +265,7 @@ const AuthModal = ({ isOpen, onClose }) => {
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white"
                                 >
                                     <option value="" disabled>Selecione...</option>
+                                    <option value="Ensino Fundamental">Ensino Fundamental</option>
                                     <option value="Ensino Médio">Ensino Médio</option>
                                     <option value="Graduação">Graduação</option>
                                     <option value="Especialização">Especialização</option>
