@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import NavBar from '../components/NavBar';
 import DadosPPG from '../components/DadosPPG';
 import PalavrasChave from '../components/PalavrasChave';
@@ -10,7 +11,11 @@ import { getAnalysisTrackingStats, getUniversities, getPpgTypesStats } from '../
 import { Tag, Database, ClipboardList, LayoutDashboard, Target } from 'lucide-react';
 
 const Analises = () => {
-    const [selectedAspect, setSelectedAspect] = useState('amostra');
+    const location = useLocation();
+    
+    // Check if we came from "Biblioteca Pessoal" with an analysis to load
+    const initialAspect = location.state?.loadAnalysis ? 'topico_especifico' : 'amostra';
+    const [selectedAspect, setSelectedAspect] = useState(initialAspect);
     const [filters, setFilters] = useState({ university: '', ppg: '' });
     const [stats, setStats] = useState(null);
     const [universities, setUniversities] = useState([]);
@@ -74,7 +79,7 @@ const Analises = () => {
             case 'palavras_chave':
                 return <PalavrasChave filters={filters} refreshKey={refreshKey} />;
             case 'topico_especifico':
-                return <TopicoEspecifico filters={filters} refreshKey={refreshKey} />;
+                return <TopicoEspecifico filters={filters} refreshKey={refreshKey} initialBasketIds={location.state?.loadAnalysis || null} />;
 
             default:
                 return (

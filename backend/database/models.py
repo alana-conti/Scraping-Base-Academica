@@ -64,3 +64,81 @@ class Publication(Base):
     scraped_at = Column(DateTime, default=datetime.utcnow)
 
     ppg = relationship("PPG", back_populates="publications")
+
+class User(Base):
+    __tablename__ = 'users'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String, unique=True, nullable=False)
+    email = Column(String, unique=True, nullable=True) # Added for separate email
+    hashed_password = Column(String, nullable=False)
+    role = Column(String, nullable=False, default="leitor") # "admin" or "leitor"
+    
+    # Perfil Expandido
+    faixa_etaria = Column(String, nullable=True)
+    ocupacao = Column(String, nullable=False) # estudante, pesquisador, bolsista, etc.
+    nivel_escolaridade = Column(String, nullable=False)
+    universidade = Column(String, nullable=True)
+    programa_pos_graduacao = Column(String, nullable=True)
+    
+    # Metricas de Acesso
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_login = Column(DateTime, nullable=True)
+    
+    # Password Recovery
+    reset_code = Column(String, nullable=True)
+    reset_code_expires = Column(DateTime, nullable=True)
+
+class SavedPublication(Base):
+    __tablename__ = 'saved_publications'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
+    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False)
+    saved_at = Column(DateTime, default=datetime.utcnow)
+    
+    user = relationship("User")
+    publication = relationship("Publication")
+
+class SavedAnalysis(Base):
+    __tablename__ = 'saved_analyses'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
+    title = Column(String, nullable=False)
+    basket_ids = Column(Text, nullable=False) # JSON list of publication IDs
+    saved_at = Column(DateTime, default=datetime.utcnow)
+    
+    user = relationship("User")
+
+class SearchLog(Base):
+    __tablename__ = 'search_logs'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
+    query = Column(String, nullable=False)
+    timestamp = Column(DateTime, default=datetime.utcnow)
+    
+    user = relationship("User")
+
+class AccessLog(Base):
+    __tablename__ = 'access_logs'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
+    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False)
+    timestamp = Column(DateTime, default=datetime.utcnow)
+    
+    user = relationship("User")
+    publication = relationship("Publication")
+
+class AnalysisLog(Base):
+    __tablename__ = 'analysis_logs'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
+    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False)
+    timestamp = Column(DateTime, default=datetime.utcnow)
+    
+    user = relationship("User")
+    publication = relationship("Publication")

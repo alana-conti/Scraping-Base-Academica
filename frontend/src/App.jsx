@@ -1,19 +1,26 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { AuthProvider } from './contexts/AuthContext'
 import Dashboard from './pages/Dashboard'
 import Analises from './pages/Analises'
+import Acessos from './pages/Acessos'
+import Biblioteca from './pages/Biblioteca'
 
 function App() {
     return (
-        <Router>
-            <div className="min-h-screen bg-gray-50 text-gray-900 font-sans">
-                <Routes>
-                    <Route path="/" element={<Dashboard />} />
-                    <Route path="/analises" element={<Analises />} />
-                </Routes>
-            </div>
-        </Router>
+        <AuthProvider>
+            <Router>
+                <div className="min-h-screen bg-gray-50 text-gray-900 font-sans">
+                    <Routes>
+                        <Route path="/" element={<Dashboard />} />
+                        <Route path="/analises" element={<Analises />} />
+                        <Route path="/acessos" element={<Acessos />} />
+                        <Route path="/biblioteca" element={<Biblioteca />} />
+                    </Routes>
+                </div>
+            </Router>
+        </AuthProvider>
     )
 }
 

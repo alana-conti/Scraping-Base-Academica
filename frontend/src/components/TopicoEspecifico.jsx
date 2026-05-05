@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
     Search, CheckSquare, Square, ListPlus, Trash2, BarChart2, Loader2, X, CheckCheck, Download, 
-    Image as ImageIcon, ChevronDown, ChevronUp, ExternalLink, ArrowUpRight, Info, Plus, FolderDown, Target, FileText
+    Image as ImageIcon, ChevronDown, ChevronUp, ExternalLink, ArrowUpRight, Info, Plus, FolderDown, Target, FileText, BookmarkPlus
 } from 'lucide-react';
-import { api, getCustomTopicAnalytics, downloadCSV, downloadExcel } from '../services/api';
+import { api, getCustomTopicAnalytics, downloadCSV, downloadExcel, saveAnalysis } from '../services/api';
+import { AuthContext } from '../contexts/AuthContext';
+import { useContext } from 'react';
 import html2canvas from 'html2canvas';
 import JSZip from 'jszip';
 import { 
@@ -14,7 +16,9 @@ import Button from './Button';
 import CompletenessIndicator from './CompletenessIndicator';
 import PdfCell from './PdfCell';
 
-const TopicoEspecifico = () => {
+const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
+    const { user } = useContext(AuthContext);
+    const [savingAnalysis, setSavingAnalysis] = useState(false);
     // Busca State
     const [publications, setPublications] = useState([]);
     const [totalCount, setTotalCount] = useState(0);
@@ -45,6 +49,7 @@ const TopicoEspecifico = () => {
     const [selectedKeywords, setSelectedKeywords] = useState([]);
     const [evolutionView, setEvolutionView] = useState('local'); // 'local' ou 'compare'
     const [kwSearch, setKwSearch] = useState('');
+    const [showKwLabels, setShowKwLabels] = useState(false);
 
     // Cores para os gráficos
     const COLORS = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316'];
@@ -145,6 +150,30 @@ const TopicoEspecifico = () => {
             setLoading(false);
         }
     };
+
+    // Load initial basket if provided
+    useEffect(() => {
+        if (initialBasketIds && initialBasketIds.length > 0) {
+            setLoadingAll(true);
+            api.get('/publications/', { params: { ids: JSON.stringify(initialBasketIds), limit: initialBasketIds.length } })
+                .then(res => {
+                    if (res.data && res.data.data) {
+                        setBasket(res.data.data);
+                    }
+                })
+                .catch(console.error)
+                .finally(() => setLoadingAll(false));
+        }
+    }, [initialBasketIds]);
+    
+    // Auto-generate analytics once basket is loaded from state
+    const initialGeneratedRef = useRef(false);
+    useEffect(() => {
+        if (initialBasketIds && basket.length > 0 && !initialGeneratedRef.current) {
+            initialGeneratedRef.current = true;
+            generateAnalytics();
+        }
+    }, [basket, initialBasketIds]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -250,6 +279,26 @@ const TopicoEspecifico = () => {
         }
     };
 
+    const handleSaveAnalysis = async () => {
+        if (!user) {
+            alert("Faça login para salvar análises.");
+            return;
+        }
+        const title = prompt("Digite um nome para salvar esta análise na sua Biblioteca Pessoal:");
+        if (!title || title.trim() === "") return;
+        
+        setSavingAnalysis(true);
+        try {
+            await saveAnalysis(title, basket.map(p => p.id));
+            alert("Análise salva com sucesso!");
+        } catch (error) {
+            console.error("Erro ao salvar análise", error);
+            alert("Erro ao salvar análise.");
+        } finally {
+            setSavingAnalysis(false);
+        }
+    };
+
     const handleToggleKeyword = (kw) => {
         setSelectedKeywords(prev => {
             if (prev.includes(kw)) {
@@ -276,9 +325,25 @@ const TopicoEspecifico = () => {
 
     const totalPages = Math.ceil(totalCount / PAGE_SIZE);
 
+    // Identificar anos pares para o eixo X do gráfico de evolução
+    const rawYearsLocal = analytics?.evolution_local?.map(d => Number(d.year)).filter(y => !isNaN(y)) || [];
+    const rawYearsGlobal = analytics?.evolution_global?.map(d => Number(d.year)).filter(y => !isNaN(y)) || [];
+    const allYears = [...rawYearsLocal, ...rawYearsGlobal];
+    const minYear = allYears.length > 0 ? Math.min(...allYears) : 0;
+    const maxYear = allYears.length > 0 ? Math.max(...allYears) : 0;
+    const evenYearTicks = [];
+    if (minYear > 0) {
+        const start = minYear % 2 === 0 ? minYear : minYear + 1;
+        for (let y = start; y <= maxYear; y += 2) {
+            evenYearTicks.push(y);
+        }
+    }
+
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
-            {/* Header de Contexto */}
+            {!readOnly ? (
+                <>
+                    {/* Header de Contexto */}
             <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border border-indigo-100 rounded-2xl p-6 shadow-sm">
                 <h2 className="text-xl font-bold text-indigo-900 mb-2">Análise de Tópico Específico</h2>
                 <p className="text-gray-600">
@@ -414,9 +479,9 @@ const TopicoEspecifico = () => {
                                                                         </div>
                                                                         <div>
                                                                             <p className="font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-1">Acesso Externo</p>
-                                                                            <div className="mt-2 text-left">
+                                                                            <div className="mt-2 text-left flex items-center gap-2">
                                                                                 <PdfCell link_pdf={pub.link_pdf} caminho_local={pub.caminho_local} pub_id={pub.id} />
-                                                                                {pub.fonte_url && <a href={pub.fonte_url} target="_blank" rel="noopener noreferrer" className="w-fit text-[11px] bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded flex items-center gap-1 font-medium mt-2 transition-colors"><ExternalLink size={12}/> Abrir no Repositório Fonte</a>}
+                                                                                {pub.fonte_url && <a href={pub.fonte_url} target="_blank" rel="noopener noreferrer" className="w-fit text-[11px] bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded flex items-center gap-1 font-medium transition-colors"><ExternalLink size={12}/> Abrir no Repositório Fonte</a>}
                                                                             </div>
                                                                         </div>
                                                                     </div>
@@ -509,18 +574,122 @@ const TopicoEspecifico = () => {
                                     </button>
                                 </div>
                             )}
-                            <Button 
-                                onClick={generateAnalytics} 
-                                disabled={basket.length === 0 || loadingAnalytics}
-                                className="w-full flex justify-center py-2"
-                            >
-                                {loadingAnalytics ? <Loader2 className="animate-spin mr-2" size={18} /> : <BarChart2 className="mr-2" size={18} />}
-                                Gerar Análise do Tópico
-                            </Button>
+                            <div className="flex gap-2">
+                                <Button 
+                                    onClick={generateAnalytics} 
+                                    disabled={basket.length === 0 || loadingAnalytics}
+                                    className="flex-1 flex justify-center py-2 text-xs"
+                                >
+                                    {loadingAnalytics ? <Loader2 className="animate-spin mr-1" size={16} /> : <BarChart2 className="mr-1" size={16} />}
+                                    Gerar Análise
+                                </Button>
+                                {analytics && (
+                                    <Button 
+                                        onClick={handleSaveAnalysis} 
+                                        disabled={savingAnalysis}
+                                        className="flex-1 flex justify-center py-2 bg-emerald-600 hover:bg-emerald-700 text-xs"
+                                    >
+                                        {savingAnalysis ? <Loader2 className="animate-spin mr-1" size={16} /> : <BookmarkPlus className="mr-1" size={16} />}
+                                        Salvar Análise
+                                    </Button>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
+            </>
+            ) : (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div className="p-4 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
+                        <h3 className="font-bold text-gray-700">Trabalhos na Análise ({basket.length})</h3>
+                        <div className="flex gap-2">
+                            <button onClick={() => downloadCSV('all', null, 'id', 'asc', basket.map(p=>p.id))} className="text-[11px] bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 px-3 py-1.5 rounded flex items-center gap-1 font-medium transition-colors shadow-sm">
+                                <Download size={12}/> CSV
+                            </button>
+                            <button onClick={() => downloadExcel('all', null, 'id', 'asc', basket.map(p=>p.id))} className="text-[11px] bg-white border border-gray-200 text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 px-3 py-1.5 rounded flex items-center gap-1 font-medium transition-colors shadow-sm">
+                                <Download size={12}/> Excel
+                            </button>
+                        </div>
+                    </div>
+                    <div className="overflow-x-auto max-h-96">
+                        <table className="w-full text-left">
+                            <thead className="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-600 uppercase sticky top-0">
+                                <tr>
+                                    <th className="px-4 py-3">Título</th>
+                                    <th className="px-4 py-3 w-40">Universidade / PPG</th>
+                                    <th className="px-4 py-3 w-32">Ano</th>
+                                    <th className="px-4 py-3 w-16 text-center">PDF</th>
+                                    <th className="px-4 py-3 w-10"></th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-sm">
+                                {basket.map(pub => (
+                                    <React.Fragment key={pub.id}>
+                                    <tr className="hover:bg-indigo-50/50 transition-colors cursor-pointer" onClick={() => setExpandedRow(expandedRow === pub.id ? null : pub.id)}>
+                                        <td className="px-4 py-3">
+                                            <div className="font-medium text-gray-900 mb-1">{pub.titulo}</div>
+                                            <div className="text-xs text-gray-500">Autor: {pub.autor}</div>
+                                        </td>
+                                        <td className="px-4 py-3 text-gray-500 text-xs">
+                                            {pub.universidade}<br/>
+                                            {pub.sigla !== 'N/A' && <span className="font-semibold">{pub.sigla}</span>}
+                                        </td>
+                                        <td className="px-4 py-3 text-gray-500">{pub.ano || '-'}</td>
+                                        <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
+                                            <PdfCell link_pdf={pub.link_pdf} caminho_local={pub.caminho_local} pub_id={pub.id} />
+                                        </td>
+                                        <td className="px-4 py-3 text-center text-gray-400">
+                                            {expandedRow === pub.id ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
+                                        </td>
+                                    </tr>
+                                    {expandedRow === pub.id && (
+                                        <tr className="bg-indigo-50/10 shadow-inner">
+                                            <td colSpan="5" className="px-10 py-5 border-b border-gray-100">
+                                                <div className="flex flex-col gap-4 text-xs text-gray-700">
+                                                    <div className="w-full">
+                                                        <div className="flex items-center justify-between mb-2 border-b border-gray-200 pb-1">
+                                                            <p className="font-semibold text-gray-900">Resumo</p>
+                                                            {pub.tipo_documento && (
+                                                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase tracking-widest border ${
+                                                                    pub.tipo_documento.toLowerCase() === 'tese' ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                                                                }`}>
+                                                                    {pub.tipo_documento}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className="text-justify leading-relaxed max-h-40 overflow-y-auto pr-2 bg-white p-3 rounded border border-gray-100 shadow-sm mt-2">{pub.resumo || 'Resumo não disponibilizado na fonte.'}</p>
+                                                    </div>
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-1">
+                                                        <div>
+                                                            <p className="font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-1">Autoria</p>
+                                                            <div className="space-y-1 mt-2">
+                                                                <p><span className="font-medium text-gray-500">Autor(a):</span> {pub.autor || 'N/A'}</p>
+                                                                <p><span className="font-medium text-gray-500">Orientador(a):</span> {pub.orientador || 'N/A'}</p>
+                                                                <p><span className="font-medium text-gray-500">Coorientador(a):</span> {pub.coorientador || 'N/A'}</p>
+                                                            </div>
+                                                            <p className="font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-1 mt-4">Palavras-chave</p>
+                                                            <p className="italic text-indigo-700 mt-2">{pub.palavras_chave || 'N/A'}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-1">Acesso Externo</p>
+                                                            <div className="mt-2 text-left flex items-center gap-2">
+                                                                <PdfCell link_pdf={pub.link_pdf} caminho_local={pub.caminho_local} pub_id={pub.id} />
+                                                                {pub.fonte_url && <a href={pub.fonte_url} target="_blank" rel="noopener noreferrer" className="w-fit text-[11px] bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded flex items-center gap-1 font-medium transition-colors"><ExternalLink size={12}/> Abrir no Repositório Fonte</a>}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )}
+                                    </React.Fragment>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
 
             {/* Área de Resultados do Tópico Específico */}
             {analytics && (
@@ -670,10 +839,17 @@ const TopicoEspecifico = () => {
                             <h3 className="text-xs font-bold text-gray-400 mb-6 uppercase tracking-widest">Ranking de Programas (Top 15 PPGs)</h3>
                             <div className="h-96">
                                 <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={analytics.ppgs || []} layout="vertical" margin={{ left: 40, right: 50 }}>
+                                    <BarChart 
+                                        data={(analytics?.ppgs || []).map(p => ({
+                                            ...p,
+                                            sigla_formatada: p.universidade && p.universidade !== "N/A" ? `${p.sigla}/${p.universidade}` : p.sigla
+                                        }))} 
+                                        layout="vertical" 
+                                        margin={{ left: 40, right: 50 }}
+                                    >
                                         <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#f0f0f0" />
                                         <XAxis type="number" hide />
-                                        <YAxis dataKey="sigla" type="category" axisLine={false} tickLine={false} tick={{fill: '#4b5563', fontSize: 12, fontWeight: 'medium'}} width={100} />
+                                        <YAxis dataKey="sigla_formatada" type="category" axisLine={false} tickLine={false} tick={{fill: '#4b5563', fontSize: 12, fontWeight: 'medium'}} width={160} />
                                         <Tooltip 
                                             cursor={{fill: '#f8fafc'}} 
                                             content={({ active, payload }) => {
@@ -745,19 +921,33 @@ const TopicoEspecifico = () => {
                                         </div>
                                     </div>
                                 </div>
-                                <div className="flex bg-gray-100 p-1.5 rounded-xl">
-                                    <button 
-                                        onClick={() => setEvolutionView('local')}
-                                        className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${evolutionView === 'local' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-                                    >
-                                        DENSIDADE RECORTE
-                                    </button>
-                                    <button 
-                                        onClick={() => setEvolutionView('compare')}
-                                        className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${evolutionView === 'compare' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-                                    >
-                                        BENCHMARK GLOBAL
-                                    </button>
+                                <div className="flex bg-gray-100 p-1.5 rounded-xl gap-2 items-center flex-wrap">
+                                    <div className="flex items-center gap-2 px-3 py-1.5 border-r border-gray-200">
+                                        <input 
+                                            type="checkbox" 
+                                            id="showKwLabels" 
+                                            checked={showKwLabels} 
+                                            onChange={(e) => setShowKwLabels(e.target.checked)} 
+                                            className="rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                        />
+                                        <label htmlFor="showKwLabels" className="text-xs font-medium text-gray-700 cursor-pointer whitespace-nowrap">
+                                            Exibir valores
+                                        </label>
+                                    </div>
+                                    <div className="flex gap-1">
+                                        <button 
+                                            onClick={() => setEvolutionView('local')}
+                                            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${evolutionView === 'local' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            DENSIDADE RECORTE
+                                        </button>
+                                        <button 
+                                            onClick={() => setEvolutionView('compare')}
+                                            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${evolutionView === 'compare' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            BENCHMARK GLOBAL
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -765,35 +955,27 @@ const TopicoEspecifico = () => {
                             <div className="h-[520px]">
                                 <ResponsiveContainer width="100%" height="100%">
                                     {evolutionView === 'local' ? (
-                                        <AreaChart data={analytics?.evolution_local || []} margin={{ top: 10, right: 30, left: 10, bottom: 20 }}>
-                                            <defs>
-                                                {selectedKeywords.map((kw, i) => (
-                                                    <linearGradient key={`grad-${i}`} id={`color-${i}`} x1="0" y1="0" x2="0" y2="1">
-                                                        <stop offset="5%" stopColor={COLORS[i % COLORS.length]} stopOpacity={0.2}/>
-                                                        <stop offset="95%" stopColor={COLORS[i % COLORS.length]} stopOpacity={0}/>
-                                                    </linearGradient>
-                                                ))}
-                                            </defs>
+                                        <LineChart data={analytics?.evolution_local || []} margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
                                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
-                                            <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} dy={10} />
+                                            <XAxis dataKey="year" type="number" domain={['dataMin', 'dataMax']} ticks={evenYearTicks} tickFormatter={(val) => val.toString()} interval={0} axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} dy={10} />
                                             <YAxis axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
-                                            <Tooltip />
-                                            <Legend verticalAlign="bottom" height={36} iconType="plainline" />
+                                            <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
+                                            <Legend verticalAlign="bottom" height={36} iconType="plainline" wrapperStyle={{ paddingTop: '20px' }} />
                                             {selectedKeywords.map((kw, i) => (
-                                                <Area 
+                                                <Line 
                                                     key={kw}
                                                     type="monotone" 
                                                     dataKey={kw} 
                                                     stroke={COLORS[i % COLORS.length]} 
-                                                    strokeWidth={2} 
-                                                    fillOpacity={1} 
-                                                    fill={`url(#color-${i})`} 
+                                                    strokeWidth={1.5} 
                                                     name={kw} 
-                                                    dot={{ r: 3, fill: COLORS[i % COLORS.length] }}
-                                                    activeDot={{ r: 5 }}
-                                                />
+                                                    dot={{ r: 2.5, fill: COLORS[i % COLORS.length], strokeWidth: 1 }}
+                                                    activeDot={{ r: 4 }}
+                                                >
+                                                    {showKwLabels && <LabelList dataKey={kw} position="top" fontSize={10} offset={10} fill={COLORS[i % COLORS.length]} />}
+                                                </Line>
                                             ))}
-                                        </AreaChart>
+                                        </LineChart>
                                     ) : (
                                         <LineChart 
                                             data={(analytics?.evolution_global || []).map(item => {
@@ -804,13 +986,13 @@ const TopicoEspecifico = () => {
                                                 });
                                                 return point;
                                             })} 
-                                            margin={{ top: 10, right: 30, left: 10, bottom: 20 }}
+                                            margin={{ top: 20, right: 30, left: 10, bottom: 20 }}
                                         >
                                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
-                                            <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} dy={10} />
+                                            <XAxis dataKey="year" type="number" domain={['dataMin', 'dataMax']} ticks={evenYearTicks} tickFormatter={(val) => val.toString()} interval={0} axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} dy={10} />
                                             <YAxis axisLine={false} tickLine={false} tick={{fill: '#6b7280', fontSize: 12}} />
-                                            <Tooltip />
-                                            <Legend verticalAlign="bottom" height={40} iconType="plainline" />
+                                            <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
+                                            <Legend verticalAlign="bottom" height={40} iconType="plainline" wrapperStyle={{ paddingTop: '20px' }} />
                                             {selectedKeywords.map((kw, i) => (
                                                 <React.Fragment key={kw}>
                                                     <Line 
@@ -830,7 +1012,9 @@ const TopicoEspecifico = () => {
                                                         dot={{ r: 2.5, fill: COLORS[i % COLORS.length], strokeWidth: 1 }} 
                                                         activeDot={{ r: 4 }} 
                                                         name={`${kw} (Recorte)`} 
-                                                    />
+                                                    >
+                                                        {showKwLabels && <LabelList dataKey={`${kw}_local`} position="top" fontSize={10} offset={10} fill={COLORS[i % COLORS.length]} />}
+                                                    </Line>
                                                 </React.Fragment>
                                             ))}
                                         </LineChart>

@@ -100,6 +100,10 @@ def get_publications(db: Session, skip: int = 0, limit: Optional[int] = 100, typ
                 query = query.filter(models.Publication.id == int(filters['id']))
             except ValueError:
                 pass # Ignore if not a valid integer
+                
+        # List of IDs filter
+        if filters.get('ids') and isinstance(filters.get('ids'), list):
+            query = query.filter(models.Publication.id.in_(filters['ids']))
         
         # Universidade filter - requires join with PPG and University
         if filters.get('universidade'):
@@ -1124,23 +1128,23 @@ def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
     unis_data = [{"nome": k, "quantidade": v} for k, v in unis_counter.most_common(10)]
 
     # 3. PPGs (Top 15) com Universidade no tooltip solicitado
-    ppgs_counter = {} # { (nome, sigla, universidade): count }
+    ppgs_counter = {} # { (nome, sigla, universidade, sigla_uni): count }
     for chunk in chunks(publication_ids, 900):
         ppgs_chunk = db.query(
-            models.PPG.nome_programa, models.PPG.sigla, models.University.name,
+            models.PPG.nome_programa, models.PPG.sigla, models.University.name, models.University.acronym,
             func.count(models.Publication.id)
         ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
          .join(models.University, models.PPG.university_id == models.University.id)\
          .filter(models.Publication.id.in_(chunk))\
-         .group_by(models.PPG.nome_programa, models.PPG.sigla, models.University.name).all()
+         .group_by(models.PPG.nome_programa, models.PPG.sigla, models.University.name, models.University.acronym).all()
         
-        for nome, sigla, uni, count in ppgs_chunk:
-            key = (nome, sigla or "N/A", uni)
+        for nome, sigla, uni, sigla_uni, count in ppgs_chunk:
+            key = (nome, sigla or "N/A", uni, sigla_uni or "N/A")
             ppgs_counter[key] = ppgs_counter.get(key, 0) + count
 
     # Converter para lista e pegar top 15
     sorted_ppgs = sorted(ppgs_counter.items(), key=lambda x: x[1], reverse=True)[:15]
-    ppgs_data = [{"nome": k[0], "sigla": k[1], "universidade": k[2], "quantidade": v} for k, v in sorted_ppgs]
+    ppgs_data = [{"nome": k[0], "sigla": k[1], "universidade": k[2], "sigla_ies": k[3], "quantidade": v} for k, v in sorted_ppgs]
 
     # 4. Keywords Extraction + Timeline per Keyword (Local)
     kw_counter = Counter()

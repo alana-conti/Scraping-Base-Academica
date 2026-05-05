@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Search } from 'lucide-react';
+import React, { useState, useEffect, useContext } from 'react';
+import { Search, Bookmark, BookmarkCheck } from 'lucide-react';
 import axios from 'axios';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
@@ -11,17 +11,19 @@ import Pagination from '../components/Pagination';
 import ScrapeModal from '../components/ScrapeModal';
 import CompletenessIndicator from '../components/CompletenessIndicator';
 import PdfCell from '../components/PdfCell';
-import { getPublications, startScrape, downloadCSV, downloadExcel, getStats, getUniversities, api } from '../services/api';
+import { getPublications, startScrape, downloadCSV, downloadExcel, getStats, getUniversities, api, getSavedPublications, savePublication, removeSavedPublication, logSearch } from '../services/api';
+import { AuthContext } from '../contexts/AuthContext';
 
 const Dashboard = () => {
+    const { user } = useContext(AuthContext);
     const [publications, setPublications] = useState([]);
     const [stats, setStats] = useState({ total: 0, teses: 0, dissertacoes: 0 });
     const [loading, setLoading] = useState(false);
     const [scraping, setScraping] = useState(false);
     const [isScrapeModalOpen, setIsScrapeModalOpen] = useState(false);
     const [activeTab, setActiveTab] = useState('all');
-    const [selectedIds, setSelectedIds] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
+    const [savedPublicationIds, setSavedPublicationIds] = useState([]);
 
     // Pagination State
     const [currentPage, setCurrentPage] = useState(1);
@@ -86,7 +88,17 @@ const Dashboard = () => {
 
     useEffect(() => {
         fetchData();
-    }, [currentPage, activeTab, sortConfig, filters, searchTerm]);
+    }, [currentPage, activeTab, sortConfig, filters]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            fetchData();
+            if (searchTerm.trim().length >= 3) {
+                logSearch(searchTerm);
+            }
+        }, 600);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
 
     useEffect(() => {
         const fetchUniversities = async () => {
@@ -100,16 +112,47 @@ const Dashboard = () => {
         fetchUniversities();
     }, []);
 
+    useEffect(() => {
+        if (user) {
+            getSavedPublications().then(data => {
+                setSavedPublicationIds(data.map(item => item.publication_id));
+            }).catch(console.error);
+        } else {
+            setSavedPublicationIds([]);
+        }
+    }, [user]);
+
+    const handleToggleSave = async (pubId) => {
+        if (!user) {
+            alert("Faça login para salvar publicações em sua Biblioteca Pessoal.");
+            return;
+        }
+        
+        if (savedPublicationIds.includes(pubId)) {
+            try {
+                await removeSavedPublication(pubId);
+                setSavedPublicationIds(prev => prev.filter(id => id !== pubId));
+            } catch (e) {
+                console.error("Erro ao remover", e);
+            }
+        } else {
+            try {
+                await savePublication(pubId);
+                setSavedPublicationIds(prev => [...prev, pubId]);
+            } catch (e) {
+                console.error("Erro ao salvar", e);
+            }
+        }
+    };
+
     const handleTabChange = (tabId) => {
         setActiveTab(tabId);
         setCurrentPage(1);
-        setSelectedIds([]);
     };
 
     const handleFilterChange = (key, value) => {
         setFilters(prev => ({ ...prev, [key]: value }));
         setCurrentPage(1);
-        setSelectedIds([]);
     };
 
     const clearFilters = () => {
@@ -128,13 +171,7 @@ const Dashboard = () => {
         });
         setSearchTerm('');
         setCurrentPage(1);
-        setSelectedIds([]);
     };
-    
-    // Clear selection when page changes
-    useEffect(() => {
-        setSelectedIds([]);
-    }, [currentPage]);
 
     const clearSort = () => {
         setSortConfig({ key: 'id', direction: 'asc' });
@@ -168,6 +205,22 @@ const Dashboard = () => {
     };
 
     const columns = [
+        {
+            header: 'Salvar',
+            render: (row) => {
+                const isSaved = savedPublicationIds.includes(row.id);
+                return (
+                    <button 
+                        onClick={(e) => { e.stopPropagation(); handleToggleSave(row.id); }}
+                        className={`p-1.5 rounded-full transition-colors ${isSaved ? 'text-indigo-600 bg-indigo-50' : 'text-gray-400 hover:text-indigo-600 hover:bg-gray-100'}`}
+                        title={isSaved ? "Remover da Biblioteca Pessoal" : "Adicionar à Biblioteca Pessoal"}
+                    >
+                        {isSaved ? <BookmarkCheck size={20} /> : <Bookmark size={20} />}
+                    </button>
+                );
+            },
+            className: 'w-16 text-center'
+        },
         { 
             header: 'ID', 
             accessor: 'id', 
@@ -274,16 +327,18 @@ const Dashboard = () => {
                 <div className="px-4 py-6 sm:px-0">
 
                     <div className="grid grid-cols-1 gap-6 mb-6 lg:grid-cols-3">
-                        <Card title="Controles">
-                            <div className="flex flex-col space-y-4">
-                                <Button onClick={() => setIsScrapeModalOpen(true)} loading={scraping}>
-                                    Iniciar Scraping
-                                </Button>
-                                <div className="text-sm text-gray-500">
-                                    Inicia a coleta de novos dados.
+                        {user && user.role === 'admin' && (
+                            <Card title="Controles">
+                                <div className="flex flex-col space-y-4">
+                                    <Button onClick={() => setIsScrapeModalOpen(true)} loading={scraping}>
+                                        Iniciar Scraping
+                                    </Button>
+                                    <div className="text-sm text-gray-500">
+                                        Inicia a coleta de novos dados.
+                                    </div>
                                 </div>
-                            </div>
-                        </Card>
+                            </Card>
+                        )}
 
                         <Card title="Exportar">
                             <div className="flex flex-col space-y-4">
@@ -296,7 +351,7 @@ const Dashboard = () => {
                                         Object.keys(activeFilters).length > 0 ? activeFilters : null,
                                         sortConfig.key,
                                         sortConfig.direction,
-                                        selectedIds.length > 0 ? selectedIds : null,
+                                        null,
                                         searchTerm
                                     );
                                 }}>Download CSV</Button>
@@ -309,15 +364,10 @@ const Dashboard = () => {
                                         Object.keys(activeFilters).length > 0 ? activeFilters : null,
                                         sortConfig.key,
                                         sortConfig.direction,
-                                        selectedIds.length > 0 ? selectedIds : null,
+                                        null,
                                         searchTerm
                                     );
                                 }}>Download Excel</Button>
-                                {selectedIds.length > 0 && (
-                                    <div className="text-xs text-indigo-600 font-bold animate-pulse text-center">
-                                        {selectedIds.length} selecionado(s) para baixar
-                                    </div>
-                                )}
                             </div>
                         </Card>
 
@@ -354,7 +404,6 @@ const Dashboard = () => {
                                     onChange={(e) => {
                                         setSearchTerm(e.target.value);
                                         setCurrentPage(1);
-                                        setSelectedIds([]);
                                     }}
                                 />
                             </div>
@@ -390,8 +439,6 @@ const Dashboard = () => {
                                     universities={universities}
                                     sortConfig={sortConfig}
                                     onSortChange={requestSort}
-                                    selectedIds={selectedIds}
-                                    onSelectionChange={setSelectedIds}
                                 />
                                 <Pagination
                                     currentPage={currentPage}

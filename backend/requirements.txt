@@ -12,3 +12,6 @@ uvicorn
 openpyxl
 python-dotenv
 playwright
+python-jose[cryptography]
+bcrypt
+python-multipart

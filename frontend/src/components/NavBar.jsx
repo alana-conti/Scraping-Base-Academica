@@ -1,11 +1,30 @@
-import React from 'react'
+import React, { useState, useContext, useRef, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { AuthContext } from '../contexts/AuthContext'
+import AuthModal from './AuthModal'
+import { ChevronDown, LogOut, Settings, Library } from 'lucide-react'
 
 const NavBar = () => {
     const location = useLocation();
+    const { user, logout } = useContext(AuthContext);
+    const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+    const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+    const dropdownRef = useRef(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+                setIsDropdownOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+        };
+    }, [dropdownRef]);
 
     return (
-        <nav className="bg-white shadow-sm border-b border-gray-200">
+        <nav className="bg-white shadow-sm border-b border-gray-200 relative z-20">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex justify-between h-16">
                     <div className="flex">
@@ -28,13 +47,62 @@ const NavBar = () => {
                             </Link>
                         </div>
                     </div>
-                    <div className="flex items-center">
-                        <div className="h-8 w-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold">
-                            A
-                        </div>
+                    <div className="flex items-center space-x-4">
+                        {user ? (
+                            <div className="relative" ref={dropdownRef}>
+                                <button 
+                                    onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                                    className="flex items-center space-x-2 text-gray-700 hover:text-indigo-600 transition-colors focus:outline-none"
+                                >
+                                    <div className="h-8 w-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold uppercase">
+                                        {user.username.charAt(0)}
+                                    </div>
+                                    <span className="text-sm font-medium">Olá, {user.username}</span>
+                                    <ChevronDown size={16} className={`transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} />
+                                </button>
+
+                                {isDropdownOpen && (
+                                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 border border-gray-100 animate-in fade-in slide-in-from-top-2">
+                                        <Link
+                                            to="/biblioteca"
+                                            onClick={() => setIsDropdownOpen(false)}
+                                            className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                                        >
+                                            <Library size={16} />
+                                            Minha Biblioteca
+                                        </Link>
+                                        {user.role === 'admin' && (
+                                            <Link
+                                                to="/acessos"
+                                                onClick={() => setIsDropdownOpen(false)}
+                                                className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                                            >
+                                                <Settings size={16} />
+                                                Gestão de Acessos
+                                            </Link>
+                                        )}
+                                        <button
+                                            onClick={() => {
+                                                setIsDropdownOpen(false);
+                                                logout();
+                                            }}
+                                            className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                                        >
+                                            <LogOut size={16} />
+                                            Sair
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <button onClick={() => setIsAuthModalOpen(true)} className="text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-lg transition-colors">
+                                Entrar / Cadastrar
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>
+            <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
         </nav>
     )
 }

@@ -1,10 +1,16 @@
-from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException, Query
-from typing import List, Optional
+from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException, Query, status
+from typing import List, Optional, Dict, Any
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import or_, func
 from sqlalchemy.orm import Session, joinedload
+from fastapi.security import OAuth2PasswordRequestForm
 from .database import models, connection, crud, dtos
 import json
+from .auth import authenticate_user, create_access_token, get_current_user, require_admin, get_password_hash, ACCESS_TOKEN_EXPIRE_MINUTES, get_current_user_optional
+from datetime import timedelta, datetime
+import random
+import string
 from .scrapers.base import BaseScraper
 from .scrapers.furb import FurbScraper
 from .scrapers.unisc import UniscScraper
@@ -92,6 +98,22 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
 # Initialize DB
 models.Base.metadata.create_all(bind=connection.engine)
 
+db_init = connection.SessionLocal()
+try:
+    admin = db_init.query(models.User).filter(models.User.username == "admin").first()
+    if not admin:
+        new_admin = models.User(
+            username="admin",
+            hashed_password=get_password_hash("admin123"),
+            role="admin",
+            ocupacao="Administrador",
+            nivel_escolaridade="Pós-Doutorado"
+        )
+        db_init.add(new_admin)
+        db_init.commit()
+finally:
+    db_init.close()
+
 def get_db():
     db = connection.SessionLocal()
     try:
@@ -102,6 +124,305 @@ def get_db():
 @app.get("/")
 def read_root():
     return {"message": "Academic Scraper API is running"}
+
+@app.post("/token")
+def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    user = authenticate_user(db, form_data.username, form_data.password)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    user.last_login = datetime.utcnow()
+    db.commit()
+    
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": user.username, "role": user.role}, expires_delta=access_token_expires
+    )
+    return {"access_token": access_token, "token_type": "bearer", "user": {"id": user.id, "username": user.username, "email": user.email, "role": user.role}}
+
+class UserCreate(BaseModel):
+    username: str
+    email: str
+    password: str
+    password_confirm: Optional[str] = None
+    faixa_etaria: Optional[str] = None
+    ocupacao: str
+    nivel_escolaridade: str
+    universidade: Optional[str] = None
+    programa_pos_graduacao: Optional[str] = None
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+class ResetPasswordRequest(BaseModel):
+    email: str
+    code: str
+    new_password: str
+
+class UserUpdate(BaseModel):
+    username: Optional[str] = None
+    email: Optional[str] = None
+    role: Optional[str] = None
+    faixa_etaria: Optional[str] = None
+    ocupacao: Optional[str] = None
+    nivel_escolaridade: Optional[str] = None
+    universidade: Optional[str] = None
+    programa_pos_graduacao: Optional[str] = None
+
+class SavedPublicationCreate(BaseModel):
+    publication_id: int
+
+class SavedAnalysisCreate(BaseModel):
+    title: str
+    basket_ids: List[int]
+
+@app.post("/register")
+def register_user(user: UserCreate, db: Session = Depends(get_db)):
+    # 1. Email validation
+    if "@" not in user.email or "." not in user.email:
+        raise HTTPException(status_code=400, detail="O e-mail fornecido é inválido.")
+        
+    # 2. Password confirmation check
+    if user.password_confirm and user.password != user.password_confirm:
+        raise HTTPException(status_code=400, detail="As senhas não coincidem.")
+
+    # 3. Check if username or email already exists
+    db_user = db.query(models.User).filter(
+        or_(
+            models.User.username == user.username,
+            models.User.email == user.email
+        )
+    ).first()
+    
+    if db_user:
+        if db_user.username == user.username:
+            raise HTTPException(status_code=400, detail="Este nome de usuário já está em uso.")
+        else:
+            raise HTTPException(status_code=400, detail="Este e-mail já está cadastrado.")
+    
+    new_user = models.User(
+        username=user.username,
+        email=user.email,
+        hashed_password=get_password_hash(user.password),
+        role="leitor",
+        faixa_etaria=user.faixa_etaria,
+        ocupacao=user.ocupacao,
+        nivel_escolaridade=user.nivel_escolaridade,
+        universidade=user.universidade,
+        programa_pos_graduacao=user.programa_pos_graduacao
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+    return {"message": "Usuário criado com sucesso"}
+
+@app.post("/auth/forgot-password")
+def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    # Busca especificamente pelo campo de e-mail agora
+    user = db.query(models.User).filter(models.User.email == req.email).first()
+    if not user:
+        return {"message": "Se o e-mail existir, um código de recuperação foi enviado."}
+    
+    # Generate 6-digit code
+    code = ''.join(random.choices(string.digits, k=6))
+    user.reset_code = code
+    user.reset_code_expires = datetime.utcnow() + timedelta(minutes=15)
+    db.commit()
+    
+    # Simulate email sending
+    print("\n" + "="*50)
+    print(f"EMAIL DE RECUPERAÇÃO PARA: {req.email}")
+    print(f"CÓDIGO: {code}")
+    print("="*50 + "\n")
+    
+    return {"message": "Código de recuperação enviado para o seu e-mail."}
+
+@app.post("/auth/reset-password")
+def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(
+        models.User.email == req.email,
+        models.User.reset_code == req.code
+    ).first()
+    
+    if not user:
+        raise HTTPException(status_code=400, detail="Código de recuperação inválido ou e-mail incorreto.")
+    
+    if datetime.utcnow() > user.reset_code_expires:
+        raise HTTPException(status_code=400, detail="Este código expirou. Solicite um novo.")
+    
+    # Reset password
+    user.hashed_password = get_password_hash(req.new_password)
+    user.reset_code = None
+    user.reset_code_expires = None
+    db.commit()
+    
+    return {"message": "Senha alterada com sucesso!"}
+
+@app.get("/users")
+def get_users(db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
+    users = db.query(models.User).all()
+    return [{
+        "id": u.id, 
+        "username": u.username, 
+        "email": u.email,
+        "role": u.role, 
+        "ocupacao": u.ocupacao, 
+        "nivel_escolaridade": u.nivel_escolaridade, 
+        "universidade": u.universidade, 
+        "faixa_etaria": u.faixa_etaria, 
+        "programa_pos_graduacao": u.programa_pos_graduacao,
+        "created_at": u.created_at.isoformat() if u.created_at else None,
+        "last_login": u.last_login.isoformat() if u.last_login else None
+    } for u in users]
+
+@app.delete("/users/{user_id}")
+def delete_user(user_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.role == "admin":
+        raise HTTPException(status_code=400, detail="Cannot delete admin user")
+    db.delete(user)
+    db.commit()
+    return {"message": "User deleted"}
+
+@app.put("/users/{user_id}")
+def update_user(user_id: int, user_update: UserUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    if user_update.username is not None:
+        user.username = user_update.username
+    if user_update.email is not None:
+        user.email = user_update.email
+    if user_update.role is not None:
+        user.role = user_update.role
+    if user_update.faixa_etaria is not None:
+        user.faixa_etaria = user_update.faixa_etaria
+    if user_update.ocupacao is not None:
+        user.ocupacao = user_update.ocupacao
+    if user_update.nivel_escolaridade is not None:
+        user.nivel_escolaridade = user_update.nivel_escolaridade
+    if user_update.universidade is not None:
+        user.universidade = user_update.universidade
+    if user_update.programa_pos_graduacao is not None:
+        user.programa_pos_graduacao = user_update.programa_pos_graduacao
+        
+    db.commit()
+    db.refresh(user)
+    return {"message": "User updated successfully"}
+
+@app.get("/users/me/saved-publications")
+def get_saved_publications(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    saved = db.query(models.SavedPublication).options(
+        joinedload(models.SavedPublication.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+    ).filter(models.SavedPublication.user_id == current_user.id).order_by(models.SavedPublication.saved_at.desc()).all()
+    
+    result = []
+    for s in saved:
+        pub = s.publication
+        if not pub:
+            continue
+        result.append({
+            "saved_id": s.id,
+            "saved_at": s.saved_at.isoformat(),
+            "publication_id": pub.id,
+            "id": pub.id,
+            "tipo_documento": pub.tipo_documento,
+            "autor": pub.autor,
+            "titulo": pub.titulo,
+            "orientador": pub.orientador,
+            "coorientador": pub.coorientador,
+            "referencia": pub.referencia,
+            "assuntos": pub.assuntos,
+            "autores_secundarios": pub.autores_secundarios,
+            "link_pdf": pub.link_pdf,
+            "palavras_chave": pub.palavras_chave,
+            "fonte_url": pub.fonte_url,
+            "ano": pub.ano,
+            "caminho_local": pub.caminho_local,
+            "resumo": pub.resumo,
+            "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
+            "sigla": pub.ppg.sigla if pub.ppg else "N/A",
+            "universidade": pub.ppg.university.name if pub.ppg and pub.ppg.university else "N/A"
+        })
+    return result
+
+@app.post("/users/me/saved-publications")
+def save_publication(req: SavedPublicationCreate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    existing = db.query(models.SavedPublication).filter(
+        models.SavedPublication.user_id == current_user.id,
+        models.SavedPublication.publication_id == req.publication_id
+    ).first()
+    if existing:
+        return {"message": "Already saved", "id": existing.id}
+        
+    new_saved = models.SavedPublication(user_id=current_user.id, publication_id=req.publication_id)
+    db.add(new_saved)
+    db.commit()
+    db.refresh(new_saved)
+    return {"message": "Publication saved successfully", "id": new_saved.id}
+
+@app.delete("/users/me/saved-publications/{pub_id}")
+def delete_saved_publication(pub_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    saved = db.query(models.SavedPublication).filter(
+        models.SavedPublication.user_id == current_user.id,
+        models.SavedPublication.publication_id == pub_id
+    ).first()
+    if not saved:
+        raise HTTPException(status_code=404, detail="Saved publication not found")
+        
+    db.delete(saved)
+    db.commit()
+    return {"message": "Saved publication removed"}
+
+@app.get("/users/me/saved-analyses")
+def get_saved_analyses(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    analyses = db.query(models.SavedAnalysis).filter(models.SavedAnalysis.user_id == current_user.id).order_by(models.SavedAnalysis.saved_at.desc()).all()
+    result = []
+    for a in analyses:
+        basket = []
+        try:
+            basket = json.loads(a.basket_ids)
+        except:
+            pass
+        result.append({
+            "id": a.id,
+            "title": a.title,
+            "basket_ids": basket,
+            "saved_at": a.saved_at.isoformat()
+        })
+    return result
+
+@app.post("/users/me/saved-analyses")
+def save_analysis(req: SavedAnalysisCreate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    new_analysis = models.SavedAnalysis(
+        user_id=current_user.id,
+        title=req.title,
+        basket_ids=json.dumps(req.basket_ids)
+    )
+    db.add(new_analysis)
+    db.commit()
+    db.refresh(new_analysis)
+    return {"message": "Analysis saved successfully", "id": new_analysis.id}
+
+@app.delete("/users/me/saved-analyses/{analysis_id}")
+def delete_saved_analysis(analysis_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    analysis = db.query(models.SavedAnalysis).filter(
+        models.SavedAnalysis.id == analysis_id,
+        models.SavedAnalysis.user_id == current_user.id
+    ).first()
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Saved analysis not found")
+        
+    db.delete(analysis)
+    db.commit()
+    return {"message": "Saved analysis removed"}
 
 def run_scraper_task(scraper: BaseScraper):
     university_name = scraper.university_name
@@ -159,7 +480,7 @@ def get_scrapers():
     return result
 
 @app.post("/scrape")
-def trigger_scrape_multiple(request: ScrapeRequest = None):
+def trigger_scrape_multiple(request: ScrapeRequest = None, current_user: models.User = Depends(require_admin)):
     results = {}
     
     # Se a lista de universidades for fornecida e não for vazia, usamos ela. Caso contrário, usamos todas.
@@ -181,7 +502,7 @@ def trigger_scrape_multiple(request: ScrapeRequest = None):
     return {"message": "Scraping finished", "results": results}
 
 @app.post("/scrape/{university}")
-def trigger_scrape(university: str):
+def trigger_scrape(university: str, current_user: models.User = Depends(require_admin)):
     scraper_class = SCRAPERS.get(university.lower())
     if not scraper_class:
         raise HTTPException(
@@ -204,12 +525,22 @@ def read_publications(
     order: str = 'asc',
     filters: str = None,
     search: str = None,
-    db: Session = Depends(get_db)
+    ids: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional)
 ):
-    filters_dict = None
+    filters_dict = {}
     if filters:
         try:
             filters_dict = json.loads(filters)
+        except json.JSONDecodeError:
+            pass
+            
+    if ids:
+        try:
+            ids_list = json.loads(ids)
+            if isinstance(ids_list, list):
+                filters_dict['ids'] = ids_list
         except json.JSONDecodeError:
             pass
     
@@ -467,8 +798,86 @@ class CustomTopicRequest(BaseModel):
     publication_ids: List[int]
 
 @app.post("/analytics/custom-topic")
-def analytics_custom_topic(request: CustomTopicRequest, db: Session = Depends(get_db)):
+def analytics_custom_topic(request: CustomTopicRequest, db: Session = Depends(get_db), current_user: Optional[models.User] = Depends(get_current_user_optional)):
     try:
+        # Log analysis for each publication
+        for pub_id in request.publication_ids:
+            new_log = models.AnalysisLog(
+                publication_id=pub_id,
+                user_id=current_user.id if current_user else None
+            )
+            db.add(new_log)
+        db.commit()
         return crud.get_custom_topic_analytics(db, request.publication_ids)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/analytics/log-search")
+def log_search(query: str, db: Session = Depends(get_db), current_user: Optional[models.User] = Depends(get_current_user_optional)):
+    if not query or len(query.strip()) < 3:
+        return {"message": "Query too short"}
+    
+    new_search = models.SearchLog(
+        query=query.strip(),
+        user_id=current_user.id if current_user else None
+    )
+    db.add(new_search)
+    db.commit()
+    return {"message": "Search logged"}
+
+@app.post("/publications/{pub_id}/view")
+def track_publication_view(pub_id: int, db: Session = Depends(get_db), current_user: Optional[models.User] = Depends(get_current_user_optional)):
+    new_access = models.AccessLog(
+        publication_id=pub_id,
+        user_id=current_user.id if current_user else None
+    )
+    db.add(new_access)
+    db.commit()
+    return {"message": "Access tracked"}
+
+@app.get("/analytics/popular-searches")
+def get_popular_searches(db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
+    results = db.query(
+        models.SearchLog.query,
+        func.count(models.SearchLog.id).label('count')
+    ).group_by(models.SearchLog.query).order_by(func.count(models.SearchLog.id).desc()).limit(10).all()
+    
+    return [{"term": r[0], "count": r[1]} for r in results]
+
+@app.get("/analytics/popular-publications")
+def get_popular_publications(db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
+    # Combine AccessLogs, SavedPublications and AnalysisLogs counts
+    accesses = db.query(
+        models.AccessLog.publication_id,
+        func.count(models.AccessLog.id).label('access_count')
+    ).group_by(models.AccessLog.publication_id).subquery()
+
+    saves = db.query(
+        models.SavedPublication.publication_id,
+        func.count(models.SavedPublication.id).label('save_count')
+    ).group_by(models.SavedPublication.publication_id).subquery()
+
+    analyses = db.query(
+        models.AnalysisLog.publication_id,
+        func.count(models.AnalysisLog.id).label('analysis_count')
+    ).group_by(models.AnalysisLog.publication_id).subquery()
+
+    results = db.query(
+        models.Publication,
+        func.coalesce(accesses.c.access_count, 0).label('access_count'),
+        func.coalesce(saves.c.save_count, 0).label('save_count'),
+        func.coalesce(analyses.c.analysis_count, 0).label('analysis_count')
+    ).outerjoin(accesses, models.Publication.id == accesses.c.publication_id)\
+     .outerjoin(saves, models.Publication.id == saves.c.publication_id)\
+     .outerjoin(analyses, models.Publication.id == analyses.c.publication_id)\
+     .order_by((func.coalesce(accesses.c.access_count, 0) + func.coalesce(saves.c.save_count, 0) + func.coalesce(analyses.c.analysis_count, 0)).desc())\
+     .limit(10).all()
+
+    return [{
+        "id": r[0].id,
+        "titulo": r[0].titulo,
+        "access_count": r[1],
+        "save_count": r[2],
+        "analysis_count": r[3],
+        "total_score": r[1] + r[2] + r[3]
+    } for r in results]

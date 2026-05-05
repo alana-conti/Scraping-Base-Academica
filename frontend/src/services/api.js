@@ -6,6 +6,16 @@ export const api = axios.create({
     baseURL: API_URL,
 });
 
+api.interceptors.request.use((config) => {
+    const token = localStorage.getItem('token');
+    if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+}, (error) => {
+    return Promise.reject(error);
+});
+
 export const getPublications = async (page = 1, limit = 100, type = 'all', sortBy = 'id', order = 'asc', filters = null, search = null) => {
     let url = `/publications/?skip=${(page - 1) * limit}&limit=${limit}&type=${type}&sort_by=${sortBy}&order=${order}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
@@ -18,6 +28,11 @@ export const getPublications = async (page = 1, limit = 100, type = 'all', sortB
 
 export const getUniversities = async () => {
     const response = await api.get('/universities/');
+    return response.data;
+};
+
+export const updateUser = async (id, userData) => {
+    const response = await api.put(`/users/${id}`, userData);
     return response.data;
 };
 
@@ -151,4 +166,74 @@ export const getCustomTopicAnalytics = async (publicationIds) => {
 
 export const getLocalPdfUrl = (pubId, part = 1) => {
     return `${API_URL}/publications/${pubId}/pdf?part=${part}`;
+};
+
+export const getSavedPublications = async () => {
+    const response = await api.get('/users/me/saved-publications');
+    return response.data;
+};
+
+export const savePublication = async (pubId) => {
+    const response = await api.post('/users/me/saved-publications', { publication_id: pubId });
+    return response.data;
+};
+
+export const removeSavedPublication = async (pubId) => {
+    const response = await api.delete(`/users/me/saved-publications/${pubId}`);
+    return response.data;
+};
+
+export const getSavedAnalyses = async () => {
+    const response = await api.get('/users/me/saved-analyses');
+    return response.data;
+};
+
+export const saveAnalysis = async (title, basketIds) => {
+    const response = await api.post('/users/me/saved-analyses', { title: title, basket_ids: basketIds });
+    return response.data;
+};
+
+export const removeSavedAnalysis = async (analysisId) => {
+    const response = await api.delete(`/users/me/saved-analyses/${analysisId}`);
+    return response.data;
+};
+
+export const forgotPassword = async (email) => {
+    const response = await api.post('/auth/forgot-password', { email });
+    return response.data;
+};
+
+export const resetPassword = async (email, code, newPassword) => {
+    const response = await api.post('/auth/reset-password', { 
+        email, 
+        code, 
+        new_password: newPassword 
+    });
+    return response.data;
+};
+
+export const trackPublicationView = async (pubId) => {
+    try {
+        await api.post(`/publications/${pubId}/view`);
+    } catch (error) {
+        console.error('Failed to track publication view', error);
+    }
+};
+
+export const getPopularSearches = async () => {
+    const response = await api.get('/analytics/popular-searches');
+    return response.data;
+};
+
+export const getPopularPublications = async () => {
+    const response = await api.get('/analytics/popular-publications');
+    return response.data;
+};
+
+export const logSearch = async (query) => {
+    try {
+        await api.post(`/analytics/log-search?query=${encodeURIComponent(query)}`);
+    } catch (error) {
+        console.error('Failed to log search', error);
+    }
 };

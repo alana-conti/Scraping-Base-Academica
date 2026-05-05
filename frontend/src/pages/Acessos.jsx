@@ -1,0 +1,474 @@
+import React, { useState, useEffect, useContext, useMemo } from 'react';
+import { AuthContext } from '../contexts/AuthContext';
+import NavBar from '../components/NavBar';
+import Card from '../components/Card';
+import Button from '../components/Button';
+import Spinner from '../components/Spinner';
+import { api, updateUser, getPopularSearches, getPopularPublications } from '../services/api';
+import { Trash2, Edit2, X, Users, UserCheck, Activity, Shield, Search, Star, ExternalLink, BookmarkCheck } from 'lucide-react';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
+
+const COLORS = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4'];
+
+const EditUserModal = ({ isOpen, onClose, userToEdit, onSave }) => {
+    const [formData, setFormData] = useState({
+        username: '',
+        email: '',
+        role: '',
+        faixa_etaria: '',
+        ocupacao: '',
+        nivel_escolaridade: '',
+        universidade: '',
+        programa_pos_graduacao: ''
+    });
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+        if (userToEdit) {
+            setFormData({
+                username: userToEdit.username || '',
+                email: userToEdit.email || '',
+                role: userToEdit.role || 'leitor',
+                faixa_etaria: userToEdit.faixa_etaria || '',
+                ocupacao: userToEdit.ocupacao || '',
+                nivel_escolaridade: userToEdit.nivel_escolaridade || '',
+                universidade: userToEdit.universidade || '',
+                programa_pos_graduacao: userToEdit.programa_pos_graduacao || ''
+            });
+        }
+    }, [userToEdit]);
+
+    if (!isOpen) return null;
+
+    const handleChange = (e) => {
+        setFormData({ ...formData, [e.target.name]: e.target.value });
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setError('');
+        setLoading(true);
+        try {
+            await updateUser(userToEdit.id, formData);
+            onSave();
+            onClose();
+        } catch (err) {
+            setError(err.response?.data?.detail || 'Erro ao atualizar usuário.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
+                <div className="flex justify-between items-center p-6 border-b border-gray-100">
+                    <h2 className="text-xl font-semibold text-gray-800">Editar Usuário</h2>
+                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
+                        <X size={20} />
+                    </button>
+                </div>
+                
+                <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                    {error && (
+                        <div className="p-3 text-sm text-red-600 bg-red-50 rounded-lg">
+                            {error}
+                        </div>
+                    )}
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Nome de Usuário *</label>
+                        <input type="text" name="username" required value={formData.username} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">E-mail *</label>
+                        <input type="email" name="email" required value={formData.email} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Perfil *</label>
+                        <select name="role" required value={formData.role} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                            <option value="leitor">Leitor</option>
+                            <option value="admin">Administrador</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Ocupação *</label>
+                        <select name="ocupacao" required value={formData.ocupacao} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                            <option value="" disabled>Selecione...</option>
+                            <option value="Estudante">Estudante</option>
+                            <option value="Pesquisador">Pesquisador</option>
+                            <option value="Bolsista">Bolsista</option>
+                            <option value="Professor">Professor</option>
+                            <option value="Profissional do Mercado">Profissional do Mercado</option>
+                            <option value="Outros">Outros</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Nível de Escolaridade *</label>
+                        <select name="nivel_escolaridade" required value={formData.nivel_escolaridade} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                            <option value="" disabled>Selecione...</option>
+                            <option value="Ensino Médio">Ensino Médio</option>
+                            <option value="Graduação">Graduação</option>
+                            <option value="Especialização">Especialização</option>
+                            <option value="Mestrado">Mestrado</option>
+                            <option value="Doutorado">Doutorado</option>
+                            <option value="Pós-Doutorado">Pós-Doutorado</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Universidade (Opcional)</label>
+                        <input type="text" name="universidade" value={formData.universidade} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Programa de Pós-Graduação (Opcional)</label>
+                        <input type="text" name="programa_pos_graduacao" value={formData.programa_pos_graduacao} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Faixa Etária (Opcional)</label>
+                        <select name="faixa_etaria" value={formData.faixa_etaria} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                            <option value="">Prefiro não informar</option>
+                            <option value="18-24">18 a 24 anos</option>
+                            <option value="25-34">25 a 34 anos</option>
+                            <option value="35-44">35 a 44 anos</option>
+                            <option value="45-54">45 a 54 anos</option>
+                            <option value="55+">55 anos ou mais</option>
+                        </select>
+                    </div>
+
+                    <div className="pt-4">
+                        <Button type="submit" className="w-full justify-center" loading={loading}>
+                            Salvar Alterações
+                        </Button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+};
+
+const StatCard = ({ title, value, icon: Icon, colorClass }) => (
+    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex items-center justify-between">
+        <div>
+            <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
+            <p className="text-2xl font-bold text-gray-900">{value}</p>
+        </div>
+        <div className={`p-3 rounded-lg ${colorClass}`}>
+            <Icon size={24} />
+        </div>
+    </div>
+);
+
+const Acessos = () => {
+    const { user } = useContext(AuthContext);
+    const [users, setUsers] = useState([]);
+    const [loading, setLoading] = useState(true);
+    
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [userToEdit, setUserToEdit] = useState(null);
+    
+    const [popularSearches, setPopularSearches] = useState([]);
+    const [popularPublications, setPopularPublications] = useState([]);
+
+    const fetchUsers = async () => {
+        try {
+            const response = await api.get('/users');
+            setUsers(response.data);
+        } catch (error) {
+            console.error('Failed to fetch users', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const fetchAnalytics = async () => {
+        try {
+            const [searches, pubs] = await Promise.all([
+                getPopularSearches(),
+                getPopularPublications()
+            ]);
+            setPopularSearches(searches);
+            setPopularPublications(pubs);
+        } catch (error) {
+            console.error('Failed to fetch analytics', error);
+        }
+    };
+
+    useEffect(() => {
+        if (user && user.role === 'admin') {
+            fetchUsers();
+            fetchAnalytics();
+        }
+    }, [user]);
+
+    const handleDelete = async (id) => {
+        if (!window.confirm("Tem certeza que deseja excluir este usuário?")) return;
+        
+        try {
+            await api.delete(`/users/${id}`);
+            alert("Usuário excluído com sucesso.");
+            fetchUsers();
+        } catch (error) {
+            console.error('Failed to delete user', error);
+            alert(error.response?.data?.detail || "Erro ao excluir usuário.");
+        }
+    };
+
+    const handleEdit = (u) => {
+        setUserToEdit(u);
+        setIsEditModalOpen(true);
+    };
+
+    const stats = useMemo(() => {
+        if (!users.length) return null;
+
+        const total = users.length;
+        const admins = users.filter(u => u.role === 'admin').length;
+        const leitores = users.filter(u => u.role === 'leitor').length;
+        
+        const sevenDaysAgo = new Date();
+        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+        const recentLogins = users.filter(u => u.last_login && new Date(u.last_login) > sevenDaysAgo).length;
+
+        const ocupacaoCount = users.reduce((acc, u) => {
+            const o = u.ocupacao || 'Não informado';
+            acc[o] = (acc[o] || 0) + 1;
+            return acc;
+        }, {});
+        const ocupacaoData = Object.entries(ocupacaoCount).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value);
+
+        const escolaridadeCount = users.reduce((acc, u) => {
+            const e = u.nivel_escolaridade || 'Não informado';
+            acc[e] = (acc[e] || 0) + 1;
+            return acc;
+        }, {});
+        const escolaridadeData = Object.entries(escolaridadeCount).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value);
+
+        return { total, admins, leitores, recentLogins, ocupacaoData, escolaridadeData };
+    }, [users]);
+
+    if (!user || user.role !== 'admin') {
+        return (
+            <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+                <h1 className="text-2xl font-bold text-gray-800 mb-2">Acesso Negado</h1>
+                <p className="text-gray-600">Você não tem permissão para visualizar esta página.</p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="min-h-screen bg-gray-50 flex flex-col">
+            <NavBar />
+            <div className="flex-1 w-full max-w-7xl mx-auto py-8 sm:px-6 lg:px-8 space-y-6">
+                
+                <div className="flex justify-between items-center px-4 sm:px-0">
+                    <h1 className="text-2xl font-bold text-gray-900">Visão Geral de Acessos</h1>
+                </div>
+
+                {loading ? (
+                    <Spinner className="py-10" />
+                ) : (
+                    <>
+                        {stats && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 px-4 sm:px-0">
+                                <StatCard title="Total de Cadastros" value={stats.total} icon={Users} colorClass="bg-blue-50 text-blue-600" />
+                                <StatCard title="Acessos Recentes (7d)" value={stats.recentLogins} icon={Activity} colorClass="bg-green-50 text-green-600" />
+                                <StatCard title="Administradores" value={stats.admins} icon={Shield} colorClass="bg-purple-50 text-purple-600" />
+                                <StatCard title="Leitores Comuns" value={stats.leitores} icon={UserCheck} colorClass="bg-orange-50 text-orange-600" />
+                            </div>
+                        )}
+
+                        {stats && (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 px-4 sm:px-0">
+                                <Card title="Distribuição por Ocupação">
+                                    <div className="h-64">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <PieChart>
+                                                <Pie
+                                                    data={stats.ocupacaoData}
+                                                    cx="50%"
+                                                    cy="50%"
+                                                    labelLine={false}
+                                                    outerRadius={80}
+                                                    fill="#8884d8"
+                                                    dataKey="value"
+                                                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                                                >
+                                                    {stats.ocupacaoData.map((entry, index) => (
+                                                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                                    ))}
+                                                </Pie>
+                                                <RechartsTooltip />
+                                            </PieChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </Card>
+
+                                <Card title="Distribuição por Escolaridade">
+                                    <div className="h-64">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={stats.escolaridadeData} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+                                                <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                                                <XAxis type="number" />
+                                                <YAxis dataKey="name" type="category" width={120} tick={{fontSize: 12}} />
+                                                <RechartsTooltip cursor={{fill: 'transparent'}} />
+                                                <Bar dataKey="value" fill="#4f46e5" radius={[0, 4, 4, 0]} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </Card>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 px-4 sm:px-0">
+                            <Card title={
+                                <div className="flex items-center gap-2">
+                                    <Search size={18} className="text-indigo-600" />
+                                    <span>Top 10 Termos de Busca</span>
+                                </div>
+                            }>
+                                {popularSearches.length > 0 ? (
+                                    <div className="h-80">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={popularSearches} layout="vertical" margin={{ top: 5, right: 40, left: 20, bottom: 5 }}>
+                                                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f0f0f0" />
+                                                <XAxis type="number" hide />
+                                                <YAxis dataKey="term" type="category" width={100} tick={{fontSize: 11, fontWeight: 500}} />
+                                                <RechartsTooltip 
+                                                    cursor={{fill: '#f9fafb'}}
+                                                    contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}}
+                                                />
+                                                <Bar dataKey="count" fill="#6366f1" radius={[0, 4, 4, 0]} barSize={20}>
+                                                    <LabelList dataKey="count" position="right" style={{fontSize: '11px', fill: '#6366f1', fontWeight: 'bold'}} />
+                                                </Bar>
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                ) : (
+                                    <div className="h-40 flex items-center justify-center text-gray-400 text-sm italic">
+                                        Nenhuma busca registrada ainda.
+                                    </div>
+                                )}
+                            </Card>
+
+                            <Card title={
+                                <div className="flex items-center gap-2">
+                                    <Star size={18} className="text-yellow-500" />
+                                    <span>Publicações mais Populares</span>
+                                </div>
+                            }>
+                                {popularPublications.length > 0 ? (
+                                    <div className="space-y-3 max-h-80 overflow-y-auto pr-2 custom-scrollbar">
+                                        {popularPublications.map((p, idx) => (
+                                            <div key={p.id} className="p-3 rounded-lg border border-gray-100 hover:border-indigo-200 hover:bg-indigo-50/30 transition-all group">
+                                                <div className="flex justify-between items-start gap-3">
+                                                    <div className="flex-1">
+                                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">#{idx + 1} • ID: {p.id}</p>
+                                                        <h3 className="text-xs font-semibold text-gray-800 line-clamp-2 leading-relaxed group-hover:text-indigo-700 transition-colors" title={p.titulo}>
+                                                            {p.titulo}
+                                                        </h3>
+                                                    </div>
+                                                    <div className="flex flex-col items-end gap-1">
+                                                        <span className="flex items-center gap-1 text-[10px] font-bold text-green-600 bg-green-50 px-1.5 py-0.5 rounded" title="Visualizações">
+                                                            <Activity size={10} /> {p.access_count}
+                                                        </span>
+                                                        <span className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded" title="Salvamentos">
+                                                            <BookmarkCheck size={10} /> {p.save_count}
+                                                        </span>
+                                                        <span className="flex items-center gap-1 text-[10px] font-bold text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded" title="Uso em Análises">
+                                                            <Shield size={10} /> {p.analysis_count}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="h-40 flex items-center justify-center text-gray-400 text-sm italic">
+                                        Nenhuma interação registrada ainda.
+                                    </div>
+                                )}
+                            </Card>
+                        </div>
+
+                        <div className="px-4 sm:px-0">
+                            <Card title="Lista de Usuários">
+                                <div className="overflow-x-auto">
+                                    <table className="min-w-full divide-y divide-gray-200">
+                                        <thead className="bg-gray-50">
+                                            <tr>
+                                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Usuário</th>
+                                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Perfil</th>
+                                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ocupação</th>
+                                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Escolaridade</th>
+                                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Último Acesso</th>
+                                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="bg-white divide-y divide-gray-200">
+                                            {users.map((u) => (
+                                                <tr key={u.id} className="hover:bg-gray-50 transition-colors">
+                                                    <td className="px-6 py-4 whitespace-nowrap">
+                                                        <div className="flex items-center">
+                                                            <div className="flex-shrink-0 h-8 w-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold uppercase text-xs">
+                                                                {u.username.charAt(0)}
+                                                            </div>
+                                                            <div className="ml-3">
+                                                                <div className="text-sm font-medium text-gray-900">{u.username}</div>
+                                                                <div className="text-xs text-gray-500">Criado em: {u.created_at ? new Date(u.created_at).toLocaleDateString() : '-'}</div>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-6 py-4 whitespace-nowrap">
+                                                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                                                            u.role === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-orange-100 text-orange-800'
+                                                        }`}>
+                                                            {u.role}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{u.ocupacao || '-'}</td>
+                                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{u.nivel_escolaridade || '-'}</td>
+                                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                        {u.last_login ? new Date(u.last_login).toLocaleString() : 'Nunca acessou'}
+                                                    </td>
+                                                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                                        <div className="flex items-center gap-3">
+                                                            <button onClick={() => handleEdit(u)} className="text-blue-600 hover:text-blue-900 transition-colors" title="Editar Usuário">
+                                                                <Edit2 size={18} />
+                                                            </button>
+                                                            {u.role !== 'admin' && (
+                                                                <button onClick={() => handleDelete(u.id)} className="text-red-600 hover:text-red-900 transition-colors" title="Excluir Usuário">
+                                                                    <Trash2 size={18} />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </Card>
+                        </div>
+                    </>
+                )}
+            </div>
+            
+            <EditUserModal 
+                isOpen={isEditModalOpen} 
+                onClose={() => setIsEditModalOpen(false)} 
+                userToEdit={userToEdit} 
+                onSave={fetchUsers} 
+            />
+        </div>
+    );
+};
+
+export default Acessos;
