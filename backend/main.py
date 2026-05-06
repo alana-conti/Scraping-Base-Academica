@@ -902,6 +902,8 @@ def get_thematic_data(db: Session = Depends(get_db)):
                     "universidade": r.publication.ppg.university.name if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
                     "programa": r.publication.ppg.nome_programa if r.publication and r.publication.ppg else "N/A",
                     "sigla": r.publication.ppg.sigla if r.publication and r.publication.ppg else "N/A",
+                    "regiao": r.publication.ppg.university.region if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
+                    "nota_capes": r.publication.ppg.nota_capes if r.publication and r.publication.ppg else "N/A",
                     "tipo": r.publication.tipo_documento if r.publication else "N/A",
                     "similaridade": r.similaridade_cos_tf_idf,
                     "x": coords[0],

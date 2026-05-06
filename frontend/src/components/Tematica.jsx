@@ -4,7 +4,7 @@ import Plotly from 'plotly.js-dist-min';
 import { getThematicData, getClusters } from '../services/api';
 import Card from './Card';
 import Spinner from './Spinner';
-import { Share2, Info, Maximize2, Move3d, ChevronDown, ChevronUp, HelpCircle, Layers } from 'lucide-react';
+import { Share2, Info, Maximize2, Move3d, ChevronDown, ChevronUp, HelpCircle, Layers, Globe, Star, Users, Filter } from 'lucide-react';
 
 const Plot = createPlotlyComponent(Plotly);
 
@@ -13,9 +13,12 @@ const Tematica = ({ filters }) => {
     const [clusterMapping, setClusterMapping] = useState({});
     const [loading, setLoading] = useState(true);
     const [clusteringLoading, setClusteringLoading] = useState(false);
-    const [viewMode, setViewMode] = useState('institucional'); // 'institucional' ou 'clusters'
+    const [viewMode, setViewMode] = useState('ppg'); // 'ppg', 'regiao', 'nota', 'clusters'
     const [clusterK, setClusterK] = useState(5);
     const [showExplanation, setShowExplanation] = useState(false);
+
+    // Filtros Locais (Específicos para o componente de Temática)
+    const [localFilters, setLocalFilters] = useState({ nota: '', regiao: '' });
 
     useEffect(() => {
         const fetchData = async () => {
@@ -38,7 +41,7 @@ const Tematica = ({ filters }) => {
             const fetchClusters = async () => {
                 setClusteringLoading(true);
                 try {
-                    // Se houver filtros de universidade/ppg, faz o clustering local
+                    // Integramos filtros globais e locais na chamada de clusterização
                     const mapping = await getClusters(clusterK, filters.university, filters.ppg);
                     setClusterMapping(mapping);
                 } catch (error) {
@@ -51,103 +54,107 @@ const Tematica = ({ filters }) => {
         }
     }, [viewMode, clusterK, filters.university, filters.ppg]);
 
-    // Mapeamento de Cores por PPG (Universidade/Sigla)
+    // Mapeamentos de Cores
     const ppgColors = useMemo(() => {
         const uniquePPGs = [...new Set(rawData.map(d => `${d.universidade}/${d.sigla}`))];
-        const colorPalette = [
-            '#636EFA', '#EF553B', '#00CC96', '#AB63FA', '#FFA15A', '#19D3F3', '#FF6692', '#B6E880', '#FF97FF', '#FECB52',
-            '#0d0887', '#46039f', '#7201a8', '#9c179e', '#bd3786', '#d8576b', '#ed7953', '#fb9f3a', '#fdca26', '#f0f921'
-        ];
+        const colorPalette = ['#636EFA', '#EF553B', '#00CC96', '#AB63FA', '#FFA15A', '#19D3F3', '#FF6692', '#B6E880', '#FF97FF', '#FECB52', '#0d0887', '#46039f', '#7201a8', '#9c179e', '#bd3786', '#d8576b', '#ed7953', '#fb9f3a', '#fdca26', '#f0f921'];
         const mapping = {};
-        uniquePPGs.forEach((ppgKey, i) => {
-            mapping[ppgKey] = colorPalette[i % colorPalette.length];
-        });
+        uniquePPGs.forEach((ppgKey, i) => mapping[ppgKey] = colorPalette[i % colorPalette.length]);
         return mapping;
     }, [rawData]);
 
-    // Mapeamento de Cores por Cluster
-    const clusterColors = useMemo(() => {
-        const colorPalette = [
-            '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8', '#FDCB6E', '#6C5CE7', '#A8E6CF', '#FF8B94', '#D4A5A5'
-        ];
-        return colorPalette;
-    }, []);
+    const regionColors = {
+        'NORTE': '#0055d4',
+        'NORDESTE': '#ff8c00',
+        'CENTRO-OESTE': '#00a86b',
+        'SUDESTE': '#d11141',
+        'SUL': '#6a0dad',
+        'N/A': '#d1d5db'
+    };
 
-    // Aplicar filtros globais
+    const notaColors = {
+        '3': '#0055d4',
+        '4': '#ff8c00',
+        '5': '#00a86b',
+        '6': '#d11141',
+        '7': '#6a0dad',
+        'N/A': '#d1d5db'
+    };
+
+    const clusterColors = ['#0055d4', '#ff8c00', '#00a86b', '#d11141', '#6a0dad', '#bc5090', '#2f4f4f'];
+
+    // Opções únicas para filtros locais
+    const availableRegions = useMemo(() => [...new Set(rawData.map(d => d.regiao).filter(Boolean))].sort(), [rawData]);
+    const availableNotas = useMemo(() => [...new Set(rawData.map(d => d.nota_capes).filter(Boolean))].sort(), [rawData]);
+
+    // Aplicar filtros globais E locais
     const filteredData = useMemo(() => {
         return rawData.filter(item => {
             const matchesUniv = !filters.university || item.universidade === filters.university;
             const matchesPpg = !filters.ppg || item.programa === filters.ppg;
-            return matchesUniv && matchesPpg;
+            const matchesLocalReg = !localFilters.regiao || item.regiao === localFilters.regiao;
+            const matchesLocalNota = !localFilters.nota || String(item.nota_capes) === String(localFilters.nota);
+            return matchesUniv && matchesPpg && matchesLocalReg && matchesLocalNota;
         });
-    }, [rawData, filters]);
+    }, [rawData, filters, localFilters]);
 
     // Preparar dados para o Plotly
     const plotData = useMemo(() => {
         if (filteredData.length === 0) return [];
 
-        if (viewMode === 'institucional') {
-            const groups = {};
-            filteredData.forEach(d => {
-                const key = `${d.universidade}/${d.sigla}`;
-                if (!groups[key]) groups[key] = [];
-                groups[key].push(d);
-            });
+        const groups = {};
+        let getGroupKey, getGroupName, getColors;
 
-            return Object.entries(groups).map(([ppgKey, points]) => ({
-                name: ppgKey,
-                x: points.map(d => d.x),
-                y: points.map(d => d.y),
-                z: points.map(d => d.z),
-                mode: 'markers',
-                type: 'scatter3d',
-                marker: {
-                    size: 3.5,
-                    color: ppgColors[ppgKey],
-                    opacity: 0.8
-                },
-                text: points.map(d => `<span style="font-size: 10px;"><b>${d.titulo}</b><br>Universidade: ${d.universidade}<br>Programa: ${d.programa}<br>Simil: ${parseFloat(d.similaridade).toFixed(4)}</span>`),
-                hoverinfo: 'text',
-                hoverlabel: { font: { size: 10 }, bgcolor: 'white', bordercolor: ppgColors[ppgKey] }
-            }));
-        } else {
-            // Agrupamento por Cluster (K-means)
-            const groups = {};
-            filteredData.forEach(d => {
-                const cId = clusterMapping[d.id];
-                if (cId === undefined) return;
-                if (!groups[cId]) groups[cId] = [];
-                groups[cId].push(d);
-            });
-
-            return Object.entries(groups).map(([cId, points]) => ({
-                name: `Cluster ${parseInt(cId) + 1}`,
-                x: points.map(d => d.x),
-                y: points.map(d => d.y),
-                z: points.map(d => d.z),
-                mode: 'markers',
-                type: 'scatter3d',
-                marker: {
-                    size: 4,
-                    color: clusterColors[cId % clusterColors.length],
-                    opacity: 0.8,
-                    symbol: 'circle'
-                },
-                text: points.map(d => `<span style="font-size: 10px;"><b>${d.titulo}</b><br>Universidade: ${d.universidade}<br>Cluster: ${parseInt(cId) + 1}</span>`),
-                hoverinfo: 'text',
-                hoverlabel: { font: { size: 10 }, bgcolor: 'white', bordercolor: clusterColors[cId % clusterColors.length] }
-            }));
+        if (viewMode === 'ppg') {
+            getGroupKey = (d) => `${d.universidade}/${d.sigla}`;
+            getGroupName = (key) => key;
+            getColors = ppgColors;
+        } else if (viewMode === 'regiao') {
+            getGroupKey = (d) => d.regiao || 'N/A';
+            getGroupName = (key) => `Região ${key}`;
+            getColors = regionColors;
+        } else if (viewMode === 'nota') {
+            getGroupKey = (d) => d.nota_capes || 'N/A';
+            getGroupName = (key) => `Nota ${key}`;
+            getColors = notaColors;
+        } else if (viewMode === 'clusters') {
+            getGroupKey = (d) => clusterMapping[d.id] ?? 'unclustered';
+            getGroupName = (key) => key === 'unclustered' ? 'Não Agrupado' : `Cluster ${parseInt(key) + 1}`;
+            getColors = clusterColors;
         }
-    }, [filteredData, ppgColors, viewMode, clusterMapping, clusterColors]);
+
+        filteredData.forEach(d => {
+            const key = getGroupKey(d);
+            if (!groups[key]) groups[key] = [];
+            groups[key].push(d);
+        });
+
+        return Object.entries(groups).map(([key, points]) => ({
+            name: getGroupName(key),
+            x: points.map(d => d.x),
+            y: points.map(d => d.y),
+            z: points.map(d => d.z),
+            mode: 'markers',
+            type: 'scatter3d',
+            marker: {
+                size: 3.5,
+                color: Array.isArray(getColors) ? getColors[key % getColors.length] : getColors[key],
+                opacity: 0.8
+            },
+            text: points.map(d => `<span style="font-size: 10px;"><b>${d.titulo}</b><br>Universidade: ${d.universidade}<br>Programa: ${d.programa}<br>Nota: ${d.nota_capes} | Região: ${d.regiao}<br>Simil: ${parseFloat(d.similaridade).toFixed(4)}</span>`),
+            hoverinfo: 'text',
+            hoverlabel: { font: { size: 10 }, bgcolor: 'white', bordercolor: Array.isArray(getColors) ? getColors[key % getColors.length] : getColors[key] }
+        }));
+    }, [filteredData, ppgColors, regionColors, notaColors, viewMode, clusterMapping, clusterColors]);
 
     const layout = {
         autosize: true,
         height: 600,
         margin: { l: 0, r: 0, b: 80, t: 0 },
         scene: {
-            xaxis: { title: 'Eixo X', showgrid: true, zeroline: false, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
-            yaxis: { title: 'Eixo Y', showgrid: true, zeroline: false, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
-            zaxis: { title: 'Eixo Z', showgrid: true, zeroline: false, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
+            xaxis: { title: 'X', showgrid: true, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
+            yaxis: { title: 'Y', showgrid: true, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
+            zaxis: { title: 'Z', showgrid: true, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
             camera: { eye: { x: 1.25, y: 1.25, z: 1.25 } }
         },
         legend: {
@@ -163,29 +170,33 @@ const Tematica = ({ filters }) => {
         plot_bgcolor: 'rgba(0,0,0,0)',
     };
 
+    const ViewButton = ({ mode, label, icon: Icon, activeColor }) => (
+        <button
+            onClick={() => setViewMode(mode)}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${viewMode === mode ? `${activeColor} text-white shadow-md` : 'bg-gray-100 text-gray-400 hover:bg-gray-200'}`}
+        >
+            <Icon size={14} />
+            <span>{label}</span>
+        </button>
+    );
+
     if (loading) return <Spinner className="py-20" />;
 
     return (
         <div className="space-y-6">
             <Card title={
-                <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-3">
-                        <Share2 size={20} className="text-indigo-600" />
-                        <span className="font-bold text-gray-900">Análise de Clusters Temáticos 3D</span>
-                    </div>
-                    <div className="flex gap-2">
-                        <button
-                            onClick={() => setViewMode('institucional')}
-                            className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${viewMode === 'institucional' ? 'bg-indigo-600 text-white shadow-md' : 'bg-gray-100 text-gray-400 hover:bg-gray-200'}`}
-                        >
-                            Institucional
-                        </button>
-                        <button
-                            onClick={() => setViewMode('clusters')}
-                            className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${viewMode === 'clusters' ? 'bg-emerald-600 text-white shadow-md' : 'bg-gray-100 text-gray-400 hover:bg-gray-200'}`}
-                        >
-                            Agrupamento Temático
-                        </button>
+                <div className="flex flex-col gap-4 w-full">
+                    <div className="flex items-center justify-between w-full">
+                        <div className="flex items-center gap-3">
+                            <Share2 size={20} className="text-indigo-600" />
+                            <span className="font-bold text-gray-900">Mapeamento Espacial Temático</span>
+                        </div>
+                        <div className="flex flex-wrap gap-2 justify-end">
+                            <ViewButton mode="ppg" label="Institucional" icon={Users} activeColor="bg-indigo-600" />
+                            <ViewButton mode="regiao" label="Por Região" icon={Globe} activeColor="bg-blue-600" />
+                            <ViewButton mode="nota" label="Por Nota" icon={Star} activeColor="bg-amber-500" />
+                            <ViewButton mode="clusters" label="Clusters" icon={Layers} activeColor="bg-emerald-600" />
+                        </div>
                     </div>
                 </div>
             }>
@@ -202,36 +213,72 @@ const Tematica = ({ filters }) => {
                     {showExplanation && (
                         <div className="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/50 animate-in fade-in slide-in-from-top-1 duration-300">
                             <p className="text-[11px] text-indigo-700 leading-relaxed">
-                                {viewMode === 'institucional' ? (
-                                    "Esta visualização espacial representa a 'proximidade semântica' entre as publicações. A escala de cores reflete a Universidade/Programa, permitindo identificar como os temas de pesquisa se distribuem institucionalmente."
-                                ) : (
-                                    filters.university || filters.ppg ? 
-                                    `Agrupamento Local: Analisando padrões temáticos específicos dentro de ${filters.ppg || filters.university}. O algoritmo identifica sub-áreas de pesquisa internas a esta seleção.` :
-                                    "O Agrupamento Temático Global utiliza o algoritmo K-Means para identificar padrões ocultos na base completa. Publicações no mesmo cluster compartilham conceitos similares, independente da universidade."
-                                )}
+                                Esta visualização 3D mapeia a similaridade semântica entre publicações.
+                                {viewMode === 'ppg' && " As cores representam cada Programa de Pós-Graduação, mostrando a dispersão temática por curso."}
+                                {viewMode === 'regiao' && " As cores dividem a base por regiões geográficas, revelando polos de concentração temática."}
+                                {viewMode === 'nota' && " As cores seguem a escala CAPES, correlacionando o desempenho do programa com suas temáticas."}
+                                {viewMode === 'clusters' && " O algoritmo K-Means identifica grupos temáticos puros, independente da origem institucional."}
                             </p>
                         </div>
                     )}
 
                     {viewMode === 'clusters' && (
-                        <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100 flex flex-col md:flex-row md:items-center justify-between gap-4 animate-in fade-in zoom-in-95 duration-300">
-                            <div className="flex items-center gap-3">
-                                <Layers size={20} className="text-emerald-600" />
-                                <div>
-                                    <h4 className="text-sm font-bold text-emerald-900">Configuração de Agrupamento</h4>
-                                    <p className="text-[10px] text-emerald-700">Ajuste o número de clusters para refinar a análise temática</p>
+                        <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100 flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-300">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div className="flex items-center gap-3">
+                                    <Layers size={20} className="text-emerald-600" />
+                                    <div>
+                                        <h4 className="text-sm font-bold text-emerald-900">Configuração de Agrupamento</h4>
+                                        <p className="text-[10px] text-emerald-700 flex items-center gap-1">
+                                            <Info size={10} /> Utilize os filtros da página para analisar grupos temáticos de Universidades ou PPGs específicos
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-4 bg-white px-4 py-2 rounded-lg shadow-sm border border-emerald-100 min-w-[300px]">
+                                    <span className="text-xs font-bold text-gray-500 whitespace-nowrap">Clusters: {clusterK}</span>
+                                    <input
+                                        type="range" min="2" max="7" value={clusterK}
+                                        onChange={(e) => setClusterK(parseInt(e.target.value))}
+                                        className="w-full h-2 bg-emerald-100 rounded-lg appearance-none cursor-pointer accent-emerald-600"
+                                    />
                                 </div>
                             </div>
-                            <div className="flex items-center gap-4 bg-white px-4 py-2 rounded-lg shadow-sm border border-emerald-100 min-w-[300px]">
-                                <span className="text-xs font-bold text-gray-500 whitespace-nowrap">Clusters: {clusterK}</span>
-                                <input
-                                    type="range"
-                                    min="2"
-                                    max="7"
-                                    value={clusterK}
-                                    onChange={(e) => setClusterK(parseInt(e.target.value))}
-                                    className="w-full h-2 bg-emerald-100 rounded-lg appearance-none cursor-pointer accent-emerald-600"
-                                />
+
+                            {/* Filtros Internos de Agrupamento */}
+                            <div className="flex flex-wrap items-center gap-4 border-t border-emerald-100 pt-4 mt-2">
+                                <div className="flex items-center gap-2">
+                                    <Filter size={14} className="text-emerald-500" />
+                                    <span className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">Refinar Amostra:</span>
+                                </div>
+
+                                <div className="flex items-center gap-4">
+                                    <select
+                                        value={localFilters.regiao}
+                                        onChange={(e) => setLocalFilters(prev => ({ ...prev, regiao: e.target.value }))}
+                                        className="bg-white border border-emerald-100 text-emerald-800 text-[10px] font-bold rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block p-1.5 outline-none"
+                                    >
+                                        <option value="">Todas as Regiões</option>
+                                        {availableRegions.map(reg => <option key={reg} value={reg}>{reg}</option>)}
+                                    </select>
+
+                                    <select
+                                        value={localFilters.nota}
+                                        onChange={(e) => setLocalFilters(prev => ({ ...prev, nota: e.target.value }))}
+                                        className="bg-white border border-emerald-100 text-emerald-800 text-[10px] font-bold rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block p-1.5 outline-none"
+                                    >
+                                        <option value="">Todas as Notas</option>
+                                        {availableNotas.map(nota => <option key={nota} value={nota}>Nota {nota}</option>)}
+                                    </select>
+
+                                    {(localFilters.regiao || localFilters.nota) && (
+                                        <button
+                                            onClick={() => setLocalFilters({ nota: '', regiao: '' })}
+                                            className="text-[10px] font-bold text-red-500 hover:underline"
+                                        >
+                                            Limpar Refinamento
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     )}
@@ -244,8 +291,7 @@ const Tematica = ({ filters }) => {
                         )}
                         {filteredData.length > 0 ? (
                             <Plot
-                                data={plotData}
-                                layout={layout}
+                                data={plotData} layout={layout}
                                 config={{ responsive: true, displayModeBar: true }}
                                 style={{ width: '100%', height: '100%' }}
                                 useResizeHandler={true}
@@ -256,29 +302,28 @@ const Tematica = ({ filters }) => {
                                 <p>Nenhum dado encontrado para os filtros selecionados.</p>
                             </div>
                         )}
-
                         <div className="absolute top-4 left-4 flex flex-col gap-2 pointer-events-none">
                             <div className="bg-white/90 backdrop-blur-sm p-2 rounded-lg border border-gray-200 shadow-sm text-[10px] font-bold text-gray-500 flex items-center gap-2">
-                                <Maximize2 size={12} /> Explore os clusters usando as ferramentas de navegação
+                                <Maximize2 size={12} /> Explore o mapa 3D usando as ferramentas de navegação
                             </div>
                         </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
-                            <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Amostra Visível</span>
+                            <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Amostra</span>
                             <div className="text-2xl font-bold text-gray-900">{filteredData.length}</div>
-                            <p className="text-[10px] text-gray-500">Trabalhos acadêmicos processados</p>
+                            <p className="text-[10px] text-gray-500">Publicações renderizadas</p>
                         </div>
                         <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
-                            <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Método</span>
-                            <div className="text-2xl font-bold text-gray-900">{viewMode === 'institucional' ? 'Filiação' : `K-Means (${clusterK})`}</div>
-                            <p className="text-[10px] text-gray-500">Critério de colorização espacial</p>
+                            <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Segmentação</span>
+                            <div className="text-2xl font-bold text-gray-900">{viewMode.toUpperCase()}</div>
+                            <p className="text-[10px] text-gray-500">Critério atual de cores</p>
                         </div>
                         <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
-                            <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Eixo Principal</span>
-                            <div className="text-2xl font-bold text-gray-900">TF-IDF + LSA</div>
-                            <p className="text-[10px] text-gray-500">Base vetorial de similaridade</p>
+                            <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Base Lógica</span>
+                            <div className="text-2xl font-bold text-gray-900">TF-IDF/PCA</div>
+                            <p className="text-[10px] text-gray-500">Posicionamento semântico</p>
                         </div>
                     </div>
                 </div>
