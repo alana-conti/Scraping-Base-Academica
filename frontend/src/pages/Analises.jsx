@@ -4,11 +4,12 @@ import NavBar from '../components/NavBar';
 import DadosPPG from '../components/DadosPPG';
 import PalavrasChave from '../components/PalavrasChave';
 import Amostra from '../components/Amostra';
+import Tematica from '../components/Tematica';
 import TopicoEspecifico from '../components/TopicoEspecifico';
 import DashboardHeader from '../components/DashboardHeader';
 import GlobalFilters from '../components/GlobalFilters';
 import { getAnalysisTrackingStats, getUniversities, getPpgTypesStats } from '../services/api';
-import { Tag, Database, ClipboardList, LayoutDashboard, Target } from 'lucide-react';
+import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2 } from 'lucide-react';
 
 const Analises = () => {
     const location = useLocation();
@@ -35,10 +36,9 @@ const Analises = () => {
             setStats(trackingStats);
             setUniversities(Array.isArray(uniList) ? uniList : []);
 
-            // Extrair nomes únicos de PPGs com segurança
+            // Armazenar objetos completos de PPGs para filtragem cruzada
             if (Array.isArray(ppgStats)) {
-                const ppgNames = [...new Set(ppgStats.map(item => item.ppg))].sort();
-                setAllPpgs(ppgNames);
+                setAllPpgs(ppgStats);
             } else {
                 setAllPpgs([]);
             }
@@ -63,7 +63,28 @@ const Analises = () => {
 
 
     const handleFilterChange = (key, value) => {
-        setFilters(prev => ({ ...prev, [key]: value }));
+        setFilters(prev => {
+            const newFilters = { ...prev, [key]: value };
+            
+            // Lógica de Sincronização Cruzada
+            if (key === 'ppg' && value !== '') {
+                // Se selecionou um PPG, encontra a universidade dele
+                const ppgObj = allPpgs.find(p => p.ppg === value);
+                if (ppgObj) {
+                    newFilters.university = ppgObj.universidade;
+                }
+            } else if (key === 'university' && value !== '') {
+                // Se mudou a universidade, e o PPG atual não pertence a ela, limpa o PPG
+                if (prev.ppg) {
+                    const currentPpgObj = allPpgs.find(p => p.ppg === prev.ppg);
+                    if (currentPpgObj && currentPpgObj.universidade !== value) {
+                        newFilters.ppg = '';
+                    }
+                }
+            }
+            
+            return newFilters;
+        });
     };
 
     const clearFilters = () => {
@@ -78,6 +99,8 @@ const Analises = () => {
                 return <DadosPPG filters={filters} refreshKey={refreshKey} />;
             case 'palavras_chave':
                 return <PalavrasChave filters={filters} refreshKey={refreshKey} />;
+            case 'tematica':
+                return <Tematica filters={filters} refreshKey={refreshKey} />;
             case 'topico_especifico':
                 return <TopicoEspecifico filters={filters} refreshKey={refreshKey} initialBasketIds={location.state?.loadAnalysis || null} />;
 
@@ -104,7 +127,11 @@ const Analises = () => {
                     filters={filters} 
                     onFilterChange={handleFilterChange}
                     universities={universities}
-                    ppgs={allPpgs}
+                    ppgs={
+                        filters.university 
+                            ? allPpgs.filter(p => p.universidade === filters.university).map(p => p.ppg)
+                            : [...new Set(allPpgs.map(p => p.ppg))].sort()
+                    }
                     onClear={clearFilters}
                     onRefresh={handleRefresh}
                     refreshing={loading}
@@ -149,6 +176,16 @@ const Analises = () => {
                                 >
                                     <Tag size={18} />
                                     <span>Palavras-chave</span>
+                                </button>
+                                <button
+                                    onClick={() => setSelectedAspect('tematica')}
+                                    className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'tematica'
+                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
+                                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                                        }`}
+                                >
+                                    <Share2 size={18} />
+                                    <span>Temática</span>
                                 </button>
                                 <button
                                     onClick={() => setSelectedAspect('topico_especifico')}

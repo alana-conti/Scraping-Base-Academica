@@ -881,3 +881,105 @@ def get_popular_publications(db: Session = Depends(get_db), current_user: models
         "analysis_count": r[3],
         "total_score": r[1] + r[2] + r[3]
     } for r in results]
+
+@app.get("/analytics/thematic-data")
+def get_thematic_data(db: Session = Depends(get_db)):
+    """
+    Retorna todos os dados de coordenadas para a visualização 3D temática.
+    """
+    results = db.query(models.PublicationEmbedding).options(
+        joinedload(models.PublicationEmbedding.publication)
+    ).all()
+    
+    data = []
+    for r in results:
+        if r.coordenadas_tf_idf:
+            try:
+                coords = json.loads(r.coordenadas_tf_idf)
+                data.append({
+                    "id": r.publication_id,
+                    "titulo": r.publication.titulo if r.publication else "N/A",
+                    "universidade": r.publication.ppg.university.name if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
+                    "programa": r.publication.ppg.nome_programa if r.publication and r.publication.ppg else "N/A",
+                    "sigla": r.publication.ppg.sigla if r.publication and r.publication.ppg else "N/A",
+                    "tipo": r.publication.tipo_documento if r.publication else "N/A",
+                    "similaridade": r.similaridade_cos_tf_idf,
+                    "x": coords[0],
+                    "y": coords[1],
+                    "z": coords[2]
+                })
+            except:
+                continue
+                
+    return data
+
+@app.get("/analytics/clusters")
+def get_clusters(k: int = 5, university: str = None, ppg: str = None, db: Session = Depends(get_db)):
+    """
+    Realiza o agrupamento (clustering) das publicações usando K-Means.
+    Permite filtrar por universidade ou programa para análise local.
+    """
+    if k < 2 or k > 7:
+        raise HTTPException(status_code=400, detail="O número de clusters deve estar entre 2 e 7.")
+        
+    query = db.query(models.PublicationEmbedding).join(models.Publication)
+    
+    if university:
+        query = query.join(models.PPG).join(models.University).filter(models.University.name == university)
+    if ppg:
+        # Se ppg for fornecido, garantir que estamos no join do PPG
+        if not university:
+            query = query.join(models.PPG)
+        query = query.filter(models.PPG.nome_programa == ppg)
+
+    results = query.all()
+    
+    # Extrair vetores (LSA 300-dim)
+    vectors = []
+    pub_ids = []
+    for r in results:
+        if r.vetorizacao_tf_idf:
+            try:
+                v = json.loads(r.vetorizacao_tf_idf)
+                vectors.append(v)
+                pub_ids.append(r.publication_id)
+            except:
+                continue
+                
+    if not vectors:
+        return {}
+
+    # Executar K-Means
+    from sklearn.cluster import KMeans
+    import numpy as np
+    
+    X = np.array(vectors)
+    kmeans = KMeans(n_clusters=k, random_state=42, n_init='auto')
+    labels = kmeans.fit_predict(X)
+    
+    # Mapear IDs para labels
+    cluster_mapping = {int(pub_ids[i]): int(labels[i]) for i in range(len(pub_ids))}
+    
+    return cluster_mapping
+
+@app.get("/analytics/vectorization")
+def get_vectorization_summary(skip: int = 0, limit: int = 50, db: Session = Depends(get_db)):
+    total_embeddings = db.query(models.PublicationEmbedding).count()
+    sample = db.query(models.PublicationEmbedding).options(
+        joinedload(models.PublicationEmbedding.publication)
+    ).offset(skip).limit(limit).all()
+    
+    return {
+        "total": total_embeddings,
+        "sample": [{
+            "id": s.id,
+            "publication_id": s.publication_id,
+            "titulo": s.publication.titulo if s.publication else "N/A",
+            "tipo_documento": s.publication.tipo_documento if s.publication else "N/A",
+            "texto_concatenado": s.texto_concatenado[:200] + "...",
+            "tokenizacao": s.tokenizacao[:200] + "...",
+            "lematizacao": s.lematizacao,
+            "similaridade": s.similaridade_cos_tf_idf,
+            "coordenadas": s.coordenadas_tf_idf
+        } for s in sample]
+    }

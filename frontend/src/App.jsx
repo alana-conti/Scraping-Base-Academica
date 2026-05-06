@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard'
 import Analises from './pages/Analises'
 import Acessos from './pages/Acessos'
 import Biblioteca from './pages/Biblioteca'
+import Vetorizacao from './pages/Vetorizacao'
 
 function App() {
     return (
@@ -17,6 +18,7 @@ function App() {
                         <Route path="/analises" element={<Analises />} />
                         <Route path="/acessos" element={<Acessos />} />
                         <Route path="/biblioteca" element={<Biblioteca />} />
+                        <Route path="/vetorizacao" element={<Vetorizacao />} />
                     </Routes>
                 </div>
             </Router>

@@ -5,3 +5,15 @@
 body {
   @apply bg-gray-50;
 }
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  @apply bg-gray-100 rounded-full;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  @apply bg-indigo-300 rounded-full hover:bg-indigo-400 transition-colors;
+}

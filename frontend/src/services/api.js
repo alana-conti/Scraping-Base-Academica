@@ -237,3 +237,22 @@ export const logSearch = async (query) => {
         console.error('Failed to log search', error);
     }
 };
+
+export const getVectorizationSummary = async (page = 1, limit = 50) => {
+    const skip = (page - 1) * limit;
+    const response = await api.get(`/analytics/vectorization?skip=${skip}&limit=${limit}`);
+    return response.data;
+};
+
+export const getThematicData = async () => {
+    const response = await api.get('/analytics/thematic-data');
+    return response.data;
+};
+
+export const getClusters = async (k = 5, university = null, ppg = null) => {
+    let url = `/analytics/clusters?k=${k}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
+    const response = await api.get(url);
+    return response.data;
+};

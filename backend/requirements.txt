@@ -15,3 +15,7 @@ playwright
 python-jose[cryptography]
 bcrypt
 python-multipart
+spacy
+scikit-learn
+nltk
+openai
