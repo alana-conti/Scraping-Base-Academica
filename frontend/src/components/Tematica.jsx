@@ -4,7 +4,9 @@ import Plotly from 'plotly.js-dist-min';
 import { getThematicData, getClusters } from '../services/api';
 import Card from './Card';
 import Spinner from './Spinner';
+import MetricasLSA from './MetricasLSA';
 import { Share2, Info, Maximize2, Move3d, ChevronDown, ChevronUp, HelpCircle, Layers, Globe, Star, Users, Filter } from 'lucide-react';
+
 
 const Plot = createPlotlyComponent(Plotly);
 
@@ -206,7 +208,7 @@ const Tematica = ({ filters }) => {
                         className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-500 hover:text-indigo-700 transition-colors w-fit group"
                     >
                         <HelpCircle size={12} className="group-hover:rotate-12 transition-transform" />
-                        <span>O que estamos analisando nesta sessão?</span>
+                        <span>O que estamos analisando?</span>
                         {showExplanation ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                     </button>
 
@@ -328,6 +330,9 @@ const Tematica = ({ filters }) => {
                     </div>
                 </div>
             </Card>
+
+            {/* Adicionando as Métricas LSA logo abaixo do painel 3D */}
+            <MetricasLSA filters={filters} />
         </div>
     );
 };

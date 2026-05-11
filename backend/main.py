@@ -43,6 +43,7 @@ from fastapi.responses import FileResponse
 import os
 from datetime import datetime
 from dotenv import load_dotenv
+from .utils import admin_tasks
 
 load_dotenv()
 
@@ -91,8 +92,8 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     #"ucam": UcamScraper,
     #"unifesspa": UnifesspaScraper,
     #"uemg": UemgScraper,
-    "unitau": UnitauScraper,
-    "ufrj_pos": UFRJPantheonScraper,
+    #"unitau": UnitauScraper,
+    #"ufrj_pos": UFRJPantheonScraper,
 }
 
 # Initialize DB
@@ -964,6 +965,150 @@ def get_clusters(k: int = 5, university: str = None, ppg: str = None, db: Sessio
     
     return cluster_mapping
 
+@app.get("/analytics/metrics/intra-cluster")
+def get_intra_cluster_metrics(university: str = None, ppg: str = None, db: Session = Depends(get_db)):
+    """
+    Calcula a Coesão Temática (Similaridade Intra-Cluster) para cada PPG.
+    Média da distância de cosseno pairwise entre todos os vetores dentro do PPG.
+    """
+    query = db.query(models.PublicationEmbedding).options(
+        joinedload(models.PublicationEmbedding.publication).joinedload(models.Publication.ppg)
+    ).join(models.Publication).join(models.PPG)
+    
+    if university:
+        query = query.join(models.University).filter(models.University.name == university)
+    if ppg:
+        query = query.filter(models.PPG.nome_programa == ppg)
+    
+    results = query.all()
+    
+    ppg_vectors = {}
+    for r in results:
+        if r.vetorizacao_tf_idf and r.publication and r.publication.ppg:
+            try:
+                v = json.loads(r.vetorizacao_tf_idf)
+                uni_name = r.publication.ppg.university.acronym if r.publication.ppg.university and r.publication.ppg.university.acronym else (r.publication.ppg.university.name if r.publication.ppg.university else "N/A")
+                ppg_sigla = r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
+                ppg_name = f"{ppg_sigla}/{uni_name}"
+                if ppg_name not in ppg_vectors:
+                    ppg_vectors[ppg_name] = []
+                ppg_vectors[ppg_name].append(v)
+            except:
+                continue
+                
+    from sklearn.metrics.pairwise import cosine_similarity
+    import numpy as np
+    
+    metrics = []
+    for ppg, vectors in ppg_vectors.items():
+        size = len(vectors)
+        if size > 1:
+            X = np.array(vectors)
+            sim_matrix = cosine_similarity(X)
+            sum_upper = np.triu(sim_matrix, 1).sum()
+            num_pairs = size * (size - 1) / 2
+            cohesion = float(sum_upper / num_pairs)
+        elif size == 1:
+            cohesion = 1.0 # Perfeita coesão para 1 doc
+        else:
+            continue
+            
+        metrics.append({
+            "ppg": ppg,
+            "cohesion": cohesion,
+            "size": size
+        })
+        
+    metrics.sort(key=lambda x: x["cohesion"], reverse=True)
+    return metrics
+
+@app.get("/analytics/metrics/inter-cluster")
+def get_inter_cluster_metrics(university: str = None, ppg: str = None, db: Session = Depends(get_db)):
+    """
+    Calcula a Proximidade Semântica (Similaridade Inter-Cluster) entre PPGs.
+    Calcula o centróide por PPG e a similaridade de cosseno cruzada entre eles.
+    """
+    query = db.query(models.PublicationEmbedding).options(
+        joinedload(models.PublicationEmbedding.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+    ).join(models.Publication).join(models.PPG)
+    
+    if university:
+        query = query.join(models.University, models.PPG.university_id == models.University.id).filter(models.University.name == university)
+    if ppg:
+        query = query.filter(models.PPG.nome_programa == ppg)
+    
+    results = query.all()
+    
+    ppg_vectors = {}
+    ppg_info = {}
+    for r in results:
+        if r.vetorizacao_tf_idf and r.publication and r.publication.ppg:
+            try:
+                v = json.loads(r.vetorizacao_tf_idf)
+                uni_name = r.publication.ppg.university.acronym if r.publication.ppg.university and r.publication.ppg.university.acronym else (r.publication.ppg.university.name if r.publication.ppg.university else "N/A")
+                ppg_sigla = r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
+                ppg_name = f"{ppg_sigla}/{uni_name}"
+                if ppg_name not in ppg_vectors:
+                    ppg_vectors[ppg_name] = []
+                    ppg_info[ppg_name] = {
+                        "name": ppg_name,
+                        "full_name": r.publication.ppg.nome_programa,
+                        "universidade": uni_name
+                    }
+                ppg_vectors[ppg_name].append(v)
+            except:
+                continue
+                
+    import numpy as np
+    from sklearn.metrics.pairwise import cosine_similarity
+    
+    centroids = []
+    ppg_names = []
+    ppg_sizes = []
+    
+    for ppg, vectors in ppg_vectors.items():
+        X = np.array(vectors)
+        centroid = np.mean(X, axis=0)
+        centroids.append(centroid)
+        ppg_names.append(ppg)
+        ppg_sizes.append(len(vectors))
+        
+    if not centroids:
+        return {"nodes": [], "links": [], "matrix": [], "labels": []}
+        
+    centroids_matrix = np.array(centroids)
+    sim_matrix = cosine_similarity(centroids_matrix)
+    
+    nodes = []
+    for i, name in enumerate(ppg_names):
+        nodes.append({
+            "id": name,
+            "name": name,
+            "full_name": ppg_info[name]["full_name"],
+            "group": ppg_info[name]["universidade"],
+            "count": ppg_sizes[i],
+            "val": max(2, np.log(ppg_sizes[i] + 1) * 3) # Fator visual pro Node
+        })
+        
+    links = []
+    threshold = 0.5 # Arestas formadas apenas para similaridade > 0.5
+    for i in range(len(ppg_names)):
+        for j in range(i + 1, len(ppg_names)):
+            sim = float(sim_matrix[i][j])
+            if sim > threshold:
+                links.append({
+                    "source": ppg_names[i],
+                    "target": ppg_names[j],
+                    "weight": sim
+                })
+                
+    return {
+        "nodes": nodes,
+        "links": links,
+        "matrix": sim_matrix.tolist(),
+        "labels": ppg_names
+    }
+
 @app.get("/analytics/vectorization")
 def get_vectorization_summary(skip: int = 0, limit: int = 50, db: Session = Depends(get_db)):
     total_embeddings = db.query(models.PublicationEmbedding).count()
@@ -985,3 +1130,27 @@ def get_vectorization_summary(skip: int = 0, limit: int = 50, db: Session = Depe
             "coordenadas": s.coordenadas_tf_idf
         } for s in sample]
     }
+
+# --- ADMIN ENDPOINTS ---
+
+@app.post("/admin/scraping/run", dependencies=[Depends(require_admin)])
+async def run_scraping(background_tasks: BackgroundTasks, db: Session = Depends(connection.get_db)):
+    # Em um cenário real, dispararíamos os scrapers aqui
+    # admin_tasks.run_scraping_task(db)
+    return {"message": "Tarefa de scraping adicionada à fila (simulado)."}
+
+@app.post("/admin/embeddings/batch/start", dependencies=[Depends(require_admin)])
+def start_embeddings_batch(
+    university: Optional[str] = None, 
+    limit: Optional[int] = None, 
+    db: Session = Depends(connection.get_db)
+):
+    return admin_tasks.start_openai_batch(db, university_name=university, limit=limit)
+
+@app.post("/admin/embeddings/batch/collect", dependencies=[Depends(require_admin)])
+def collect_embeddings_batch(db: Session = Depends(connection.get_db), batch_id: str = None):
+    return admin_tasks.collect_openai_batch(db, batch_id)
+
+@app.get("/admin/embeddings/batch/status", dependencies=[Depends(require_admin)])
+def check_embeddings_batch_status(batch_id: str = None):
+    return admin_tasks.get_batch_status(batch_id)

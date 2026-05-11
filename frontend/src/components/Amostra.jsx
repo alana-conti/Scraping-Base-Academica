@@ -106,7 +106,7 @@ const Amostra = ({ onSelectAspect, filters, refreshKey }) => {
                 className="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium transition-colors flex items-center gap-2"
             >
                 <FileImage size={16} />
-                Baixar Imagem
+                Baixar Gráfico
             </button>
         </div>
     );

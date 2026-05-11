@@ -169,7 +169,7 @@ const DadosPPG = ({ filters, refreshKey }) => {
                 onClick={onImage}
                 className="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium transition-colors"
             >
-                Baixar Imagem
+                Baixar Gráfico
             </button>
         </div>
     );

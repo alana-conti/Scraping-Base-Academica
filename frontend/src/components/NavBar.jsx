@@ -2,7 +2,7 @@ import React, { useState, useContext, useRef, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AuthContext } from '../contexts/AuthContext'
 import AuthModal from './AuthModal'
-import { ChevronDown, LogOut, Settings, Library } from 'lucide-react'
+import { ChevronDown, LogOut, Settings, Library, Cpu } from 'lucide-react'
 
 const NavBar = () => {
     const location = useLocation();
@@ -78,14 +78,24 @@ const NavBar = () => {
                                             Minha Biblioteca
                                         </Link>
                                         {user.role === 'admin' && (
-                                            <Link
-                                                to="/acessos"
-                                                onClick={() => setIsDropdownOpen(false)}
-                                                className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-                                            >
-                                                <Settings size={16} />
-                                                Gestão de Acessos
-                                            </Link>
+                                            <>
+                                                <Link
+                                                    to="/acessos"
+                                                    onClick={() => setIsDropdownOpen(false)}
+                                                    className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                                                >
+                                                    <Settings size={16} />
+                                                    Gestão de Acessos
+                                                </Link>
+                                                <Link
+                                                    to="/admin"
+                                                    onClick={() => setIsDropdownOpen(false)}
+                                                    className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                                                >
+                                                    <Cpu size={16} />
+                                                    Painel de Controle
+                                                </Link>
+                                            </>
                                         )}
                                         <button
                                             onClick={() => {

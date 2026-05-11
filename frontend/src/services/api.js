@@ -256,3 +256,54 @@ export const getClusters = async (k = 5, university = null, ppg = null) => {
     const response = await api.get(url);
     return response.data;
 };
+
+export const getIntraClusterMetrics = async (university = null, ppg = null) => {
+    let url = '/analytics/metrics/intra-cluster?';
+    if (university) url += `university=${encodeURIComponent(university)}&`;
+    if (ppg) url += `ppg=${encodeURIComponent(ppg)}`;
+    const response = await api.get(url);
+    return response.data;
+};
+
+export const getInterClusterMetrics = async (university = null, ppg = null) => {
+    let url = '/analytics/metrics/inter-cluster?';
+    if (university) url += `university=${encodeURIComponent(university)}&`;
+    if (ppg) url += `ppg=${encodeURIComponent(ppg)}`;
+    const response = await api.get(url);
+    return response.data;
+};
+
+// --- ADMIN CONTROLS ---
+
+export const runAdminScraping = async () => {
+    const response = await api.post('/admin/scraping/run');
+    return response.data;
+};
+
+export const startEmbeddingsBatch = async (university = null, limit = null) => {
+    let url = '/admin/embeddings/batch/start';
+    const params = [];
+    if (university) params.push(`university=${encodeURIComponent(university)}`);
+    if (limit) params.push(`limit=${limit}`);
+    
+    if (params.length > 0) {
+        url += `?${params.join('&')}`;
+    }
+    
+    const response = await api.post(url);
+    return response.data;
+};
+
+export const collectEmbeddingsBatch = async (batchId = null) => {
+    let url = '/admin/embeddings/batch/collect';
+    if (batchId) url += `?batch_id=${batchId}`;
+    const response = await api.post(url);
+    return response.data;
+};
+
+export const getEmbeddingsBatchStatus = async (batchId = null) => {
+    let url = '/admin/embeddings/batch/status';
+    if (batchId) url += `?batch_id=${batchId}`;
+    const response = await api.get(url);
+    return response.data;
+};

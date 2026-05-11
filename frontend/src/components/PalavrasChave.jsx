@@ -79,10 +79,25 @@ const ActionButtons = ({ onCsv, onImage }) => (
             onClick={onImage}
             className="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium transition-colors"
         >
-            Baixar Imagem
+            Baixar Gráfico
         </button>
     </div>
 );
+
+const normalizeKw = (kw) => kw === 'Políticas Pública' ? 'Políticas Públicas' : kw;
+const denormalizeKw = (kw) => kw === 'Políticas Públicas' ? 'Políticas Pública' : kw;
+
+const normalizeEvoData = (data) => {
+    return data.map(item => {
+        const newKeywords = {};
+        if (item.keywords) {
+            Object.keys(item.keywords).forEach(key => {
+                newKeywords[normalizeKw(key)] = item.keywords[key];
+            });
+        }
+        return { ...item, keywords: newKeywords };
+    });
+};
 
 const KeywordEvolutionSection = () => {
     const [kws, setKws] = useState([]);
@@ -99,14 +114,16 @@ const KeywordEvolutionSection = () => {
             try {
                 setLoadingEvo(true);
                 const stats = await getKeywordsStats(0); // 0 = sem limite para pegar todas as opções para o datalist
-                const allKws = stats.keywords.map(k => k.palavra);
+                const allKwsSet = new Set();
+                stats.keywords.forEach(k => allKwsSet.add(normalizeKw(k.palavra)));
+                const allKws = Array.from(allKwsSet);
                 setAvailableKeywords([...allKws].sort((a, b) => a.localeCompare(b, 'pt-BR')));
 
                 const top5 = allKws.slice(0, 5);
                 setKws(top5);
                 if (top5.length > 0) setTargetKw(top5[0]);
-                const data = await getKeywordEvolution(top5);
-                setEvoData(data);
+                const data = await getKeywordEvolution(top5.map(denormalizeKw));
+                setEvoData(normalizeEvoData(data));
             } catch (e) {
                 console.error("Failed to load keyword evolution", e);
             } finally {
@@ -129,8 +146,8 @@ const KeywordEvolutionSection = () => {
                 setInputValue('');
                 setLoadingEvo(true);
                 try {
-                    const data = await getKeywordEvolution(newKws);
-                    setEvoData(data);
+                    const data = await getKeywordEvolution(newKws.map(denormalizeKw));
+                    setEvoData(normalizeEvoData(data));
                     if (!targetKw || targetKw === '') setTargetKw(newKw);
                 } catch (err) { }
                 finally { setLoadingEvo(false); }
@@ -148,8 +165,8 @@ const KeywordEvolutionSection = () => {
         }
         setLoadingEvo(true);
         try {
-            const data = await getKeywordEvolution(newKws);
-            setEvoData(data);
+            const data = await getKeywordEvolution(newKws.map(denormalizeKw));
+            setEvoData(normalizeEvoData(data));
         } catch (err) { }
         finally { setLoadingEvo(false); }
     };
@@ -535,8 +552,20 @@ const KeywordParetoSection = () => {
             try {
                 setLoading(true);
                 const stats = await getKeywordsStats(100);
-                const allKws = stats.keywords;
-                const totalSum = stats.total_occurrences || stats.keywords.reduce((acc, curr) => acc + curr.frequencia, 0);
+                
+                const mergedKwsMap = new Map();
+                stats.keywords.forEach(k => {
+                    const norm = normalizeKw(k.palavra);
+                    if (mergedKwsMap.has(norm)) {
+                        const existing = mergedKwsMap.get(norm);
+                        existing.frequencia += k.frequencia;
+                    } else {
+                        mergedKwsMap.set(norm, { ...k, palavra: norm });
+                    }
+                });
+                const allKws = Array.from(mergedKwsMap.values()).sort((a, b) => b.frequencia - a.frequencia);
+                
+                const totalSum = stats.total_occurrences || allKws.reduce((acc, curr) => acc + curr.frequencia, 0);
                 const totalPubs = stats.total_publications || 1;
 
                 let runningSum = 0;

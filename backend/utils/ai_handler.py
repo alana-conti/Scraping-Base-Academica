@@ -58,3 +58,63 @@ class AIHandler:
         except Exception as e:
             print(f"Erro ao gerar batch de embeddings na OpenAI: {e}")
             raise e
+
+    def create_batch_file(self, data_list, filename="batch_input.jsonl"):
+        """
+        Cria um arquivo .jsonl no formato exigido pela OpenAI Batch API.
+        data_list: lista de dicionários com {"id": db_id, "text": "..."}
+        """
+        import json
+        with open(filename, 'w', encoding='utf-8') as f:
+            for item in data_list:
+                # Esquema oficial: https://platform.openai.com/docs/guides/batch
+                request = {
+                    "custom_id": f"pub_{item['id']}",
+                    "method": "POST",
+                    "url": "/v1/embeddings",
+                    "body": {
+                        "model": self.model,
+                        "input": item['text'].replace("\n", " ").strip()
+                    }
+                }
+                f.write(json.dumps(request) + '\n')
+        return filename
+
+    def start_batch_job(self, file_path):
+        """
+        Faz upload do arquivo e inicia o job de processamento em lote.
+        """
+        if not self.client:
+            raise Exception("Cliente OpenAI não configurado.")
+            
+        # 1. Upload do arquivo
+        with open(file_path, "rb") as f:
+            openai_file = self.client.files.create(file=f, purpose="batch")
+            
+        # 2. Criação do Batch
+        batch_job = self.client.batches.create(
+            input_file_id=openai_file.id,
+            endpoint="/v1/embeddings",
+            completion_window="24h"
+        )
+        
+        return batch_job
+
+    def check_batch_status(self, batch_id):
+        """
+        Consulta o status de um job de lote.
+        """
+        if not self.client:
+            raise Exception("Cliente OpenAI não configurado.")
+        return self.client.batches.retrieve(batch_id)
+
+    def get_batch_results(self, output_file_id):
+        """
+        Baixa e decodifica o conteúdo do arquivo de resultados.
+        """
+        if not self.client:
+            raise Exception("Cliente OpenAI não configurado.")
+        
+        content = self.client.files.content(output_file_id)
+        # O conteúdo é uma sequência de bytes representando várias linhas JSONL
+        return content.text.strip().split('\n')

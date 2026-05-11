@@ -19,8 +19,6 @@ const Dashboard = () => {
     const [publications, setPublications] = useState([]);
     const [stats, setStats] = useState({ total: 0, teses: 0, dissertacoes: 0 });
     const [loading, setLoading] = useState(false);
-    const [scraping, setScraping] = useState(false);
-    const [isScrapeModalOpen, setIsScrapeModalOpen] = useState(false);
     const [activeTab, setActiveTab] = useState('all');
     const [searchTerm, setSearchTerm] = useState('');
     const [savedPublicationIds, setSavedPublicationIds] = useState([]);
@@ -178,20 +176,6 @@ const Dashboard = () => {
         setCurrentPage(1);
     };
 
-    const handleScrape = async (universitiesToScrape) => {
-        setIsScrapeModalOpen(false);
-        setScraping(true);
-        try {
-            await startScrape(universitiesToScrape);
-            alert("Scraping finalizado com sucesso!");
-            fetchData();
-        } catch (error) {
-            console.error("Failed to start scrape", error);
-            alert("Erro ao realizar scraping");
-        } finally {
-            setScraping(false);
-        }
-    };
 
     const requestSort = (key, direction) => {
         if (direction === null) {
@@ -326,19 +310,7 @@ const Dashboard = () => {
             <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
                 <div className="px-4 py-6 sm:px-0">
 
-                    <div className="grid grid-cols-1 gap-6 mb-6 lg:grid-cols-3">
-                        {user && user.role === 'admin' && (
-                            <Card title="Controles">
-                                <div className="flex flex-col space-y-4">
-                                    <Button onClick={() => setIsScrapeModalOpen(true)} loading={scraping}>
-                                        Iniciar Scraping
-                                    </Button>
-                                    <div className="text-sm text-gray-500">
-                                        Inicia a coleta de novos dados.
-                                    </div>
-                                </div>
-                            </Card>
-                        )}
+                    <div className="grid grid-cols-1 gap-6 mb-6 lg:grid-cols-2">
 
                         <Card title="Exportar">
                             <div className="flex flex-col space-y-4">
@@ -452,11 +424,6 @@ const Dashboard = () => {
 
                 </div>
             </div>
-            <ScrapeModal 
-                isOpen={isScrapeModalOpen} 
-                onClose={() => setIsScrapeModalOpen(false)}
-                onStart={handleScrape}
-            />
         </>
     );
 };
