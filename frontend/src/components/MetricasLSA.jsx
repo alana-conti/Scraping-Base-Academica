@@ -10,7 +10,7 @@ import html2canvas from 'html2canvas';
 
 const Plot = createPlotlyComponent(Plotly);
 
-const MetricasLSA = ({ filters = {} }) => {
+const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
     const [intraData, setIntraData] = useState([]);
     const [interData, setInterData] = useState({ nodes: [], links: [], matrix: [], labels: [] });
     const [loadingIntra, setLoadingIntra] = useState(true);
@@ -51,7 +51,7 @@ const MetricasLSA = ({ filters = {} }) => {
             setLoadingIntra(true);
             setLoadingInter(true);
             try {
-                const intra = await getIntraClusterMetrics(filters.university, filters.ppg);
+                const intra = await getIntraClusterMetrics(filters.university, filters.ppg, engine);
                 setIntraData(intra);
             } catch (error) {
                 console.error("Erro ao buscar métricas intra-cluster", error);
@@ -60,7 +60,7 @@ const MetricasLSA = ({ filters = {} }) => {
             }
 
             try {
-                const inter = await getInterClusterMetrics(filters.university, filters.ppg);
+                const inter = await getInterClusterMetrics(filters.university, filters.ppg, engine);
                 setInterData(inter);
             } catch (error) {
                 console.error("Erro ao buscar métricas inter-cluster", error);
@@ -70,7 +70,7 @@ const MetricasLSA = ({ filters = {} }) => {
         };
 
         fetchMetrics();
-    }, [filters.university, filters.ppg]);
+    }, [filters.university, filters.ppg, engine]);
 
     // Atualiza a largura do grafo com base no container e ajusta a física
     useEffect(() => {

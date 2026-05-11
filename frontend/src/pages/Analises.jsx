@@ -9,7 +9,7 @@ import TopicoEspecifico from '../components/TopicoEspecifico';
 import DashboardHeader from '../components/DashboardHeader';
 import GlobalFilters from '../components/GlobalFilters';
 import { getAnalysisTrackingStats, getUniversities, getPpgTypesStats } from '../services/api';
-import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2 } from 'lucide-react';
+import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2, Sparkles } from 'lucide-react';
 
 const Analises = () => {
     const location = useLocation();
@@ -23,6 +23,7 @@ const Analises = () => {
     const [allPpgs, setAllPpgs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshKey, setRefreshKey] = useState(0);
+    const [engine, setEngine] = useState('ai'); // 'ai' ou 'tfidf'
 
     const fetchInitialData = async () => {
         setLoading(true);
@@ -98,9 +99,9 @@ const Analises = () => {
             case 'dados_ppgs':
                 return <DadosPPG filters={filters} refreshKey={refreshKey} />;
             case 'palavras_chave':
-                return <PalavrasChave filters={filters} refreshKey={refreshKey} />;
+                return <PalavrasChave filters={filters} refreshKey={refreshKey} engine={engine} />;
             case 'tematica':
-                return <Tematica filters={filters} refreshKey={refreshKey} />;
+                return <Tematica filters={filters} refreshKey={refreshKey} engine={engine} />;
             case 'topico_especifico':
                 return <TopicoEspecifico filters={filters} refreshKey={refreshKey} initialBasketIds={location.state?.loadAnalysis || null} />;
 
@@ -203,6 +204,36 @@ const Analises = () => {
 
                     {/* Main Content Area */}
                     <main className="flex-1 min-w-0">
+                        {/* Engine Selector - Only for Tematica */}
+                        {selectedAspect === 'tematica' && (
+                            <div className="mb-6 flex flex-col sm:flex-row items-center justify-between bg-white p-4 rounded-xl shadow-sm border border-gray-100 animate-in fade-in slide-in-from-top-2 duration-500">
+                                <div className="flex items-center gap-3 mb-4 sm:mb-0">
+                                    <div className="p-2 bg-amber-50 rounded-lg">
+                                        <Sparkles size={20} className="text-amber-600" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-sm font-bold text-gray-900">Motor de Inteligência Artificial</h3>
+                                        <p className="text-[10px] text-gray-500">Alterne entre a semântica de LLM ou estatística de termos.</p>
+                                    </div>
+                                </div>
+                                <div className="flex bg-gray-100 p-1 rounded-xl gap-1 w-full sm:w-fit">
+                                    <button
+                                        onClick={() => setEngine('ai')}
+                                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all border ${engine === 'ai' ? 'bg-amber-500 text-white border-transparent shadow-md' : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'}`}
+                                    >
+                                        <Sparkles size={14} />
+                                        <span>OpenAI IA</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setEngine('tfidf')}
+                                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all border ${engine === 'tfidf' ? 'bg-indigo-600 text-white border-transparent shadow-md' : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'}`}
+                                    >
+                                        <Database size={14} />
+                                        <span>TF-IDF</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                         {renderContent()}
                     </main>
                 </div>
@@ -212,4 +243,3 @@ const Analises = () => {
 };
 
 export default Analises;
-

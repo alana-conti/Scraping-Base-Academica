@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { Settings, Cpu, RefreshCw, CheckCircle, AlertCircle, Clock, Filter, List } from 'lucide-react';
+import { Settings, Cpu, RefreshCw, CheckCircle, AlertCircle, Clock, Filter, List, BarChart3 } from 'lucide-react';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -10,20 +10,23 @@ import {
     startEmbeddingsBatch, 
     collectEmbeddingsBatch, 
     getEmbeddingsBatchStatus,
-    getUniversities
+    getUniversities,
+    processAIAnalytics
 } from '../services/api';
 
-const StatCard = ({ title, value, icon: Icon, colorClass, loading = false }) => (
+const StatCard = ({ title, value, icon: Icon, colorClass, loading = false, isId = false }) => (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex items-center justify-between">
-        <div className="flex-1">
-            <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
+        <div className="flex-1 min-w-0">
+            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">{title}</p>
             {loading ? (
                 <div className="h-8 w-24 bg-gray-100 animate-pulse rounded"></div>
             ) : (
-                <p className="text-2xl font-bold text-gray-900 truncate" title={value}>{value}</p>
+                <p className={`${isId ? 'text-[11px] break-all font-mono leading-relaxed' : 'text-lg font-bold'} text-gray-900`} title={value}>
+                    {value}
+                </p>
             )}
         </div>
-        <div className={`p-3 rounded-lg ${colorClass} ml-4`}>
+        <div className={`p-3 rounded-lg ${colorClass} ml-4 shrink-0`}>
             <Icon size={24} />
         </div>
     </div>
@@ -36,6 +39,7 @@ const AdminControl = () => {
     
     const [batchLoading, setBatchLoading] = useState(false);
     const [collectLoading, setCollectLoading] = useState(false);
+    const [processLoading, setProcessLoading] = useState(false);
     const [statusLoading, setStatusLoading] = useState(false);
     const [batchStatus, setBatchStatus] = useState(null);
     const [message, setMessage] = useState(null);
@@ -124,6 +128,22 @@ const AdminControl = () => {
         }
     };
 
+    const handleProcessAnalytics = async () => {
+        setProcessLoading(true);
+        try {
+            const res = await processAIAnalytics();
+            if (res.status === 'success') {
+                setMessage({ type: 'success', text: `${res.message} Variância explicada: ${res.variance_explained}` });
+            } else {
+                setMessage({ type: 'info', text: res.message });
+            }
+        } catch (error) {
+            setMessage({ type: 'error', text: 'Falha no processamento analítico.' });
+        } finally {
+            setProcessLoading(false);
+        }
+    };
+
     if (!user || user.role !== 'admin') {
         return (
             <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
@@ -170,6 +190,7 @@ const AdminControl = () => {
                         icon={Clock} 
                         colorClass="bg-indigo-50 text-indigo-600" 
                         loading={statusLoading}
+                        isId={true}
                     />
                     <StatCard 
                         title="Progresso" 
@@ -229,28 +250,35 @@ const AdminControl = () => {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                 <Button 
                                     onClick={handleStartBatch} 
                                     loading={batchLoading}
                                     variant="primary"
+                                    className="text-xs"
                                 >
-                                    Enviar Novo Lote
+                                    1. Enviar Lote
                                 </Button>
                                 <Button 
                                     onClick={handleCollectBatch} 
                                     loading={collectLoading}
                                     variant={batchStatus?.status === 'completed' ? 'primary' : 'secondary'}
                                     disabled={batchStatus?.status !== 'completed'}
+                                    className="text-xs"
                                 >
-                                    Coletar Resultados
+                                    2. Coletar
+                                </Button>
+                                <Button 
+                                    onClick={handleProcessAnalytics} 
+                                    loading={processLoading}
+                                    variant="secondary"
+                                    className="text-xs"
+                                >
+                                    3. Analisar IA
                                 </Button>
                             </div>
                             <div className="text-sm text-gray-500">
-                                <p>O processamento via Batch API oferece 50% de desconto e leva até 24h.</p>
-                                {batchStatus?.created_at && (
-                                    <p className="mt-2 text-[10px] text-gray-400">Último envio: {batchStatus.created_at}</p>
-                                )}
+                                <p>O processamento via Batch API oferece 50% de desconto. Após coletar, execute a Análise de IA para gerar similaridades e visualização 3D.</p>
                             </div>
                         </div>
                     </Card>

@@ -119,3 +119,53 @@ def get_batch_status(batch_id: str = None):
         }
     except Exception as e:
         return {"status": "error", "message": str(e)}
+
+def calculate_ai_analytics(db: Session):
+    """
+    Calcula a similaridade de cosseno (relevância em relação ao centroide) 
+    e as coordenadas 3D (PCA) para os embeddings de IA.
+    """
+    import numpy as np
+    from sklearn.decomposition import PCA
+    from sklearn.metrics.pairwise import cosine_similarity
+    
+    try:
+        # 1. Buscar registros com embeddings de IA
+        records = db.query(models.PublicationEmbedding).filter(
+            models.PublicationEmbedding.embeddings_ia.isnot(None),
+            models.PublicationEmbedding.embeddings_ia != ''
+        ).all()
+        
+        if not records:
+            return {"status": "info", "message": "Nenhum embedding de IA encontrado para processar."}
+            
+        # 2. Converter JSON para matriz numpy
+        vectors = []
+        for r in records:
+            vectors.append(json.loads(r.embeddings_ia))
+            
+        X = np.array(vectors)
+        
+        # 3. Calcular Centroide e Similaridade de Cosseno (Relevância)
+        centroid = np.mean(X, axis=0).reshape(1, -1)
+        similarities = cosine_similarity(X, centroid).flatten()
+        
+        # 4. Redução para 3D via PCA
+        pca = PCA(n_components=3, random_state=42)
+        coords_3d = pca.fit_transform(X)
+        
+        # 5. Salvar no banco
+        for i, rec in enumerate(records):
+            rec.similaridade_cos_embeddings_ia = str(float(similarities[i]))
+            rec.coordenadas_embeddings_ia = json.dumps(coords_3d[i].tolist())
+            
+        db.commit()
+        
+        return {
+            "status": "success", 
+            "message": f"Análise de IA concluída para {len(records)} registros.",
+            "variance_explained": f"{np.sum(pca.explained_variance_ratio_):.2%}"
+        }
+    except Exception as e:
+        db.rollback()
+        return {"status": "error", "message": f"Erro no processamento analítico: {str(e)}"}

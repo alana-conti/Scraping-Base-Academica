@@ -249,26 +249,26 @@ export const getThematicData = async () => {
     return response.data;
 };
 
-export const getClusters = async (k = 5, university = null, ppg = null) => {
-    let url = `/analytics/clusters?k=${k}`;
+export const getClusters = async (k = 5, university = null, ppg = null, engine = 'tfidf') => {
+    let url = `/analytics/clusters?k=${k}&engine=${engine}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     const response = await api.get(url);
     return response.data;
 };
 
-export const getIntraClusterMetrics = async (university = null, ppg = null) => {
-    let url = '/analytics/metrics/intra-cluster?';
-    if (university) url += `university=${encodeURIComponent(university)}&`;
-    if (ppg) url += `ppg=${encodeURIComponent(ppg)}`;
+export const getIntraClusterMetrics = async (university = null, ppg = null, engine = 'tfidf') => {
+    let url = `/analytics/metrics/intra-cluster?engine=${engine}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     const response = await api.get(url);
     return response.data;
 };
 
-export const getInterClusterMetrics = async (university = null, ppg = null) => {
-    let url = '/analytics/metrics/inter-cluster?';
-    if (university) url += `university=${encodeURIComponent(university)}&`;
-    if (ppg) url += `ppg=${encodeURIComponent(ppg)}`;
+export const getInterClusterMetrics = async (university = null, ppg = null, engine = 'tfidf') => {
+    let url = `/analytics/metrics/inter-cluster?engine=${engine}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     const response = await api.get(url);
     return response.data;
 };
@@ -305,5 +305,10 @@ export const getEmbeddingsBatchStatus = async (batchId = null) => {
     let url = '/admin/embeddings/batch/status';
     if (batchId) url += `?batch_id=${batchId}`;
     const response = await api.get(url);
+    return response.data;
+};
+
+export const processAIAnalytics = async () => {
+    const response = await api.post('/admin/embeddings/batch/process-analytics');
     return response.data;
 };

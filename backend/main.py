@@ -894,30 +894,37 @@ def get_thematic_data(db: Session = Depends(get_db)):
     
     data = []
     for r in results:
+        # Extrair coordenadas TF-IDF se existirem
+        coords_tfidf = [0, 0, 0]
         if r.coordenadas_tf_idf:
-            try:
-                coords = json.loads(r.coordenadas_tf_idf)
-                data.append({
-                    "id": r.publication_id,
-                    "titulo": r.publication.titulo if r.publication else "N/A",
-                    "universidade": r.publication.ppg.university.name if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
-                    "programa": r.publication.ppg.nome_programa if r.publication and r.publication.ppg else "N/A",
-                    "sigla": r.publication.ppg.sigla if r.publication and r.publication.ppg else "N/A",
-                    "regiao": r.publication.ppg.university.region if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
-                    "nota_capes": r.publication.ppg.nota_capes if r.publication and r.publication.ppg else "N/A",
-                    "tipo": r.publication.tipo_documento if r.publication else "N/A",
-                    "similaridade": r.similaridade_cos_tf_idf,
-                    "x": coords[0],
-                    "y": coords[1],
-                    "z": coords[2]
-                })
-            except:
-                continue
+            try: coords_tfidf = json.loads(r.coordenadas_tf_idf)
+            except: pass
+            
+        # Extrair coordenadas IA se existirem
+        coords_ia = [0, 0, 0]
+        if r.coordenadas_embeddings_ia:
+            try: coords_ia = json.loads(r.coordenadas_embeddings_ia)
+            except: pass
+
+        data.append({
+            "id": r.publication_id,
+            "titulo": r.publication.titulo if r.publication else "N/A",
+            "universidade": r.publication.ppg.university.name if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
+            "programa": r.publication.ppg.nome_programa if r.publication and r.publication.ppg else "N/A",
+            "sigla": r.publication.ppg.sigla if r.publication and r.publication.ppg else "N/A",
+            "regiao": r.publication.ppg.university.region if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
+            "nota_capes": r.publication.ppg.nota_capes if r.publication and r.publication.ppg else "N/A",
+            "tipo": r.publication.tipo_documento if r.publication else "N/A",
+            "similaridade": r.similaridade_cos_tf_idf,
+            "similaridade_ia": r.similaridade_cos_embeddings_ia,
+            "x": coords_tfidf[0], "y": coords_tfidf[1], "z": coords_tfidf[2],
+            "x_ia": coords_ia[0], "y_ia": coords_ia[1], "z_ia": coords_ia[2]
+        })
                 
     return data
 
 @app.get("/analytics/clusters")
-def get_clusters(k: int = 5, university: str = None, ppg: str = None, db: Session = Depends(get_db)):
+def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: str = 'tfidf', db: Session = Depends(get_db)):
     """
     Realiza o agrupamento (clustering) das publicações usando K-Means.
     Permite filtrar por universidade ou programa para análise local.
@@ -937,13 +944,14 @@ def get_clusters(k: int = 5, university: str = None, ppg: str = None, db: Sessio
 
     results = query.all()
     
-    # Extrair vetores (LSA 300-dim)
+    # Extrair vetores (Engine-dependent)
     vectors = []
     pub_ids = []
     for r in results:
-        if r.vetorizacao_tf_idf:
+        target_field = r.vetorizacao_tf_idf if engine == 'tfidf' else r.embeddings_ia
+        if target_field:
             try:
-                v = json.loads(r.vetorizacao_tf_idf)
+                v = json.loads(target_field)
                 vectors.append(v)
                 pub_ids.append(r.publication_id)
             except:
@@ -966,7 +974,7 @@ def get_clusters(k: int = 5, university: str = None, ppg: str = None, db: Sessio
     return cluster_mapping
 
 @app.get("/analytics/metrics/intra-cluster")
-def get_intra_cluster_metrics(university: str = None, ppg: str = None, db: Session = Depends(get_db)):
+def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: str = 'tfidf', db: Session = Depends(get_db)):
     """
     Calcula a Coesão Temática (Similaridade Intra-Cluster) para cada PPG.
     Média da distância de cosseno pairwise entre todos os vetores dentro do PPG.
@@ -984,9 +992,10 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, db: Sessi
     
     ppg_vectors = {}
     for r in results:
-        if r.vetorizacao_tf_idf and r.publication and r.publication.ppg:
+        target_field = r.vetorizacao_tf_idf if engine == 'tfidf' else r.embeddings_ia
+        if target_field and r.publication and r.publication.ppg:
             try:
-                v = json.loads(r.vetorizacao_tf_idf)
+                v = json.loads(target_field)
                 uni_name = r.publication.ppg.university.acronym if r.publication.ppg.university and r.publication.ppg.university.acronym else (r.publication.ppg.university.name if r.publication.ppg.university else "N/A")
                 ppg_sigla = r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
                 ppg_name = f"{ppg_sigla}/{uni_name}"
@@ -1023,7 +1032,7 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, db: Sessi
     return metrics
 
 @app.get("/analytics/metrics/inter-cluster")
-def get_inter_cluster_metrics(university: str = None, ppg: str = None, db: Session = Depends(get_db)):
+def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: str = 'tfidf', db: Session = Depends(get_db)):
     """
     Calcula a Proximidade Semântica (Similaridade Inter-Cluster) entre PPGs.
     Calcula o centróide por PPG e a similaridade de cosseno cruzada entre eles.
@@ -1042,9 +1051,10 @@ def get_inter_cluster_metrics(university: str = None, ppg: str = None, db: Sessi
     ppg_vectors = {}
     ppg_info = {}
     for r in results:
-        if r.vetorizacao_tf_idf and r.publication and r.publication.ppg:
+        target_field = r.vetorizacao_tf_idf if engine == 'tfidf' else r.embeddings_ia
+        if target_field and r.publication and r.publication.ppg:
             try:
-                v = json.loads(r.vetorizacao_tf_idf)
+                v = json.loads(target_field)
                 uni_name = r.publication.ppg.university.acronym if r.publication.ppg.university and r.publication.ppg.university.acronym else (r.publication.ppg.university.name if r.publication.ppg.university else "N/A")
                 ppg_sigla = r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
                 ppg_name = f"{ppg_sigla}/{uni_name}"
@@ -1127,7 +1137,9 @@ def get_vectorization_summary(skip: int = 0, limit: int = 50, db: Session = Depe
             "tokenizacao": s.tokenizacao[:200] + "...",
             "lematizacao": s.lematizacao,
             "similaridade": s.similaridade_cos_tf_idf,
-            "coordenadas": s.coordenadas_tf_idf
+            "coordenadas": s.coordenadas_tf_idf,
+            "similaridade_ia": s.similaridade_cos_embeddings_ia,
+            "coordenadas_ia": s.coordenadas_embeddings_ia
         } for s in sample]
     }
 
@@ -1154,3 +1166,7 @@ def collect_embeddings_batch(db: Session = Depends(connection.get_db), batch_id:
 @app.get("/admin/embeddings/batch/status", dependencies=[Depends(require_admin)])
 def check_embeddings_batch_status(batch_id: str = None):
     return admin_tasks.get_batch_status(batch_id)
+
+@app.post("/admin/embeddings/batch/process-analytics", dependencies=[Depends(require_admin)])
+def process_ai_analytics(db: Session = Depends(connection.get_db)):
+    return admin_tasks.calculate_ai_analytics(db)

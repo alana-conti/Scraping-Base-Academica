@@ -5,12 +5,12 @@ import { getThematicData, getClusters } from '../services/api';
 import Card from './Card';
 import Spinner from './Spinner';
 import MetricasLSA from './MetricasLSA';
-import { Share2, Info, Maximize2, Move3d, ChevronDown, ChevronUp, HelpCircle, Layers, Globe, Star, Users, Filter } from 'lucide-react';
+import { Share2, Info, Maximize2, Move3d, ChevronDown, ChevronUp, HelpCircle, Layers, Globe, Star, Users, Filter, Sparkles, Database } from 'lucide-react';
 
 
 const Plot = createPlotlyComponent(Plotly);
 
-const Tematica = ({ filters }) => {
+const Tematica = ({ filters, engine = 'ai' }) => {
     const [rawData, setRawData] = useState([]);
     const [clusterMapping, setClusterMapping] = useState({});
     const [loading, setLoading] = useState(true);
@@ -37,14 +37,13 @@ const Tematica = ({ filters }) => {
         fetchData();
     }, []);
 
-    // Buscar clusters quando o K muda, o modo muda ou os filtros mudam
+    // Buscar clusters quando o K muda, o modo muda, os filtros mudam ou o motor muda
     useEffect(() => {
         if (viewMode === 'clusters') {
             const fetchClusters = async () => {
                 setClusteringLoading(true);
                 try {
-                    // Integramos filtros globais e locais na chamada de clusterização
-                    const mapping = await getClusters(clusterK, filters.university, filters.ppg);
+                    const mapping = await getClusters(clusterK, filters.university, filters.ppg, engine);
                     setClusterMapping(mapping);
                 } catch (error) {
                     console.error("Erro ao buscar clusters:", error);
@@ -54,7 +53,7 @@ const Tematica = ({ filters }) => {
             };
             fetchClusters();
         }
-    }, [viewMode, clusterK, filters.university, filters.ppg]);
+    }, [viewMode, clusterK, filters.university, filters.ppg, engine]);
 
     // Mapeamentos de Cores
     const ppgColors = useMemo(() => {
@@ -96,9 +95,13 @@ const Tematica = ({ filters }) => {
             const matchesPpg = !filters.ppg || item.programa === filters.ppg;
             const matchesLocalReg = !localFilters.regiao || item.regiao === localFilters.regiao;
             const matchesLocalNota = !localFilters.nota || String(item.nota_capes) === String(localFilters.nota);
+
+            // Se o motor for IA, garantir que o item tenha dados de IA
+            if (engine === 'ai' && (!item.x_ia && !item.y_ia && !item.z_ia)) return false;
+
             return matchesUniv && matchesPpg && matchesLocalReg && matchesLocalNota;
         });
-    }, [rawData, filters, localFilters]);
+    }, [rawData, filters, localFilters, engine]);
 
     // Preparar dados para o Plotly
     const plotData = useMemo(() => {
@@ -133,9 +136,9 @@ const Tematica = ({ filters }) => {
 
         return Object.entries(groups).map(([key, points]) => ({
             name: getGroupName(key),
-            x: points.map(d => d.x),
-            y: points.map(d => d.y),
-            z: points.map(d => d.z),
+            x: points.map(d => engine === 'ai' ? d.x_ia : d.x),
+            y: points.map(d => engine === 'ai' ? d.y_ia : d.y),
+            z: points.map(d => engine === 'ai' ? d.z_ia : d.z),
             mode: 'markers',
             type: 'scatter3d',
             marker: {
@@ -143,11 +146,14 @@ const Tematica = ({ filters }) => {
                 color: Array.isArray(getColors) ? getColors[key % getColors.length] : getColors[key],
                 opacity: 0.8
             },
-            text: points.map(d => `<span style="font-size: 10px;"><b>${d.titulo}</b><br>Universidade: ${d.universidade}<br>Programa: ${d.programa}<br>Nota: ${d.nota_capes} | Região: ${d.regiao}<br>Simil: ${parseFloat(d.similaridade).toFixed(4)}</span>`),
+            text: points.map(d => {
+                const sim = engine === 'ai' ? d.similaridade_ia : d.similaridade;
+                return `<span style="font-size: 10px;"><b>${d.titulo}</b><br>Universidade: ${d.universidade}<br>Programa: ${d.programa}<br>Nota: ${d.nota_capes} | Região: ${d.regiao}<br>Similaridade (${engine.toUpperCase()}): ${parseFloat(sim || 0).toFixed(4)}</span>`;
+            }),
             hoverinfo: 'text',
             hoverlabel: { font: { size: 10 }, bgcolor: 'white', bordercolor: Array.isArray(getColors) ? getColors[key % getColors.length] : getColors[key] }
         }));
-    }, [filteredData, ppgColors, regionColors, notaColors, viewMode, clusterMapping, clusterColors]);
+    }, [filteredData, ppgColors, regionColors, notaColors, viewMode, clusterMapping, clusterColors, engine]);
 
     const layout = {
         autosize: true,
@@ -188,34 +194,47 @@ const Tematica = ({ filters }) => {
         <div className="space-y-6">
             <Card title={
                 <div className="flex flex-col gap-4 w-full">
-                    <div className="flex items-center justify-between w-full">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between w-full gap-4">
                         <div className="flex items-center gap-3">
                             <Share2 size={20} className="text-indigo-600" />
-                            <span className="font-bold text-gray-900">Mapeamento Espacial Temático</span>
+                            <div className="flex flex-col">
+                                <span className="font-bold text-gray-900 leading-none">Mapeamento Espacial Temático</span>
+                                <span className="text-[10px] text-gray-400 font-medium mt-1">Navegação em 3D de Publicações</span>
+                            </div>
                         </div>
-                        <div className="flex flex-wrap gap-2 justify-end">
-                            <ViewButton mode="ppg" label="Institucional" icon={Users} activeColor="bg-indigo-600" />
-                            <ViewButton mode="regiao" label="Por Região" icon={Globe} activeColor="bg-blue-600" />
-                            <ViewButton mode="nota" label="Por Nota" icon={Star} activeColor="bg-amber-500" />
-                            <ViewButton mode="clusters" label="Clusters" icon={Layers} activeColor="bg-emerald-600" />
+
+                        <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+                            <div className="flex flex-wrap gap-2">
+                                <ViewButton mode="ppg" label="Institucional" icon={Users} activeColor="bg-indigo-600" />
+                                <ViewButton mode="regiao" label="Por Região" icon={Globe} activeColor="bg-blue-600" />
+                                <ViewButton mode="nota" label="Por Nota" icon={Star} activeColor="bg-amber-500" />
+                                <ViewButton mode="clusters" label="Clusters" icon={Layers} activeColor="bg-emerald-600" />
+                            </div>
                         </div>
                     </div>
                 </div>
             }>
                 <div className="space-y-4">
-                    <button
-                        onClick={() => setShowExplanation(!showExplanation)}
-                        className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-500 hover:text-indigo-700 transition-colors w-fit group"
-                    >
-                        <HelpCircle size={12} className="group-hover:rotate-12 transition-transform" />
-                        <span>O que estamos analisando?</span>
-                        {showExplanation ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                    </button>
+                    <div className="flex justify-between items-center">
+                        <button
+                            onClick={() => setShowExplanation(!showExplanation)}
+                            className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-500 hover:text-indigo-700 transition-colors w-fit group"
+                        >
+                            <HelpCircle size={12} className="group-hover:rotate-12 transition-transform" />
+                            <span>O que estamos analisando?</span>
+                            {showExplanation ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        </button>
+
+                    </div>
 
                     {showExplanation && (
                         <div className="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/50 animate-in fade-in slide-in-from-top-1 duration-300">
                             <p className="text-[11px] text-indigo-700 leading-relaxed">
-                                Esta visualização 3D mapeia a similaridade semântica entre publicações.
+                                {engine === 'ai'
+                                    ? "O motor de **IA (OpenAI)** utiliza modelos de linguagem para entender o significado real das palavras, agrupando trabalhos que tratam do mesmo assunto mesmo usando termos diferentes."
+                                    : "O motor **Estatístico (TF-IDF)** baseia-se na frequência de palavras idênticas entre os documentos, sendo mais preciso para termos técnicos específicos."
+                                }
+                                <br />
                                 {viewMode === 'ppg' && " As cores representam cada Programa de Pós-Graduação, mostrando a dispersão temática por curso."}
                                 {viewMode === 'regiao' && " As cores dividem a base por regiões geográficas, revelando polos de concentração temática."}
                                 {viewMode === 'nota' && " As cores seguem a escala CAPES, correlacionando o desempenho do programa com suas temáticas."}
@@ -230,9 +249,9 @@ const Tematica = ({ filters }) => {
                                 <div className="flex items-center gap-3">
                                     <Layers size={20} className="text-emerald-600" />
                                     <div>
-                                        <h4 className="text-sm font-bold text-emerald-900">Configuração de Agrupamento</h4>
+                                        <h4 className="text-sm font-bold text-emerald-900">Configuração de Agrupamento ({engine.toUpperCase()})</h4>
                                         <p className="text-[10px] text-emerald-700 flex items-center gap-1">
-                                            <Info size={10} /> Utilize os filtros da página para analisar grupos temáticos de Universidades ou PPGs específicos
+                                            <Info size={10} /> O algoritmo está analisando a proximidade vetorial baseada no motor {engine === 'ai' ? 'OpenAI' : 'TF-IDF'}.
                                         </p>
                                     </div>
                                 </div>
@@ -301,7 +320,8 @@ const Tematica = ({ filters }) => {
                         ) : (
                             <div className="text-center text-gray-400">
                                 <Move3d size={48} className="mx-auto mb-4 opacity-20" />
-                                <p>Nenhum dado encontrado para os filtros selecionados.</p>
+                                <p>Nenhum dado encontrado para o motor {engine.toUpperCase()}.</p>
+                                <p className="text-[10px] mt-2">Certifique-se de que o processamento de IA foi concluído no painel admin.</p>
                             </div>
                         )}
                         <div className="absolute top-4 left-4 flex flex-col gap-2 pointer-events-none">
@@ -324,15 +344,16 @@ const Tematica = ({ filters }) => {
                         </div>
                         <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
                             <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Base Lógica</span>
-                            <div className="text-2xl font-bold text-gray-900">TF-IDF/PCA</div>
-                            <p className="text-[10px] text-gray-500">Posicionamento semântico</p>
+                            <div className={`text-2xl font-bold ${engine === 'ai' ? 'text-amber-600' : 'text-indigo-600'}`}>
+                                {engine === 'ai' ? 'OPENAI IA' : 'TF-IDF'}
+                            </div>
+                            <p className="text-[10px] text-gray-500">{engine === 'ai' ? 'Significado semântico' : 'Frequência de termos'}</p>
                         </div>
                     </div>
                 </div>
             </Card>
 
-            {/* Adicionando as Métricas LSA logo abaixo do painel 3D */}
-            <MetricasLSA filters={filters} />
+            <MetricasLSA filters={filters} engine={engine} />
         </div>
     );
 };

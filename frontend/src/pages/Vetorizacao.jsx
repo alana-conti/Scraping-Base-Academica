@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import NavBar from '../components/NavBar';
 import Pagination from '../components/Pagination';
 import { getVectorizationSummary } from '../services/api';
-import { Layers, Database, Cpu, Share2, Info, ChevronRight, Activity, HelpCircle, X } from 'lucide-react';
+import { Layers, Database, Cpu, Share2, Info, ChevronRight, Activity, HelpCircle, X, Sparkles } from 'lucide-react';
 
 const Vetorizacao = () => {
     const [data, setData] = useState(null);
@@ -33,19 +33,24 @@ const Vetorizacao = () => {
             desc: "União dos campos textuais (Título + Palavras-chave + Resumo) em um único bloco de dados bruto."
         },
         {
-            title: "Pré-processamento (PLN)",
+            title: "Processamento PLN",
             icon: <Cpu className="text-purple-500" />,
-            desc: "Tokenização, remoção de stopwords (preservando termos técnicos) e lematização usando o modelo spaCy Large."
+            desc: "Tokenização, remoção de stopwords e lematização usando spaCy Large."
         },
         {
-            title: "Vetorização (TF-IDF)",
+            title: "Vetorização & IA",
             icon: <Layers className="text-indigo-500" />,
-            desc: "Conversão de texto em representação numérica baseada na relevância estatística dos termos (TF-IDF + LSA)."
+            desc: "Conversão de texto em vetores numéricos via TF-IDF e Embeddings da OpenAI (3072 dimensões)."
+        },
+        {
+            title: "Similaridade de Cosseno",
+            icon: <Activity className="text-rose-500" />,
+            desc: "Cálculo da distância angular entre vetores para definir a relevância de cada trabalho em relação ao centroide temático."
         },
         {
             title: "Projeção 3D (PCA)",
             icon: <Share2 className="text-emerald-500" />,
-            desc: "Redução de 300 dimensões para eixos (X, Y, Z) e cálculo de similaridade de cosseno em relação à média global."
+            desc: "Redução de dimensionalidade (PCA) para transformar vetores complexos em coordenadas (X, Y, Z) visualizáveis."
         }
     ];
 
@@ -54,7 +59,6 @@ const Vetorizacao = () => {
             <NavBar />
 
             <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
-                {/* Header com Estatísticas ao lado */}
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-8">
                     <div className="p-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 bg-gradient-to-r from-indigo-50 to-white">
                         <div className="flex-1">
@@ -62,10 +66,10 @@ const Vetorizacao = () => {
                                 <div className="p-2 bg-indigo-600 rounded-lg shadow-md">
                                     <Activity className="text-white" size={24} />
                                 </div>
-                                <h1 className="text-2xl font-bold text-gray-900">Processo de Vetorização e Análise de PLN</h1>
+                                <h1 className="text-2xl font-bold text-gray-900">Análise Comparativa de Vetorização</h1>
                             </div>
                             <p className="text-gray-600 max-w-2xl text-sm leading-relaxed">
-                                A vetorização transforma textos acadêmicos em coordenadas matemáticas, permitindo que o sistema identifique proximidade temática entre pesquisas de forma automatizada e precisa.
+                                Visualize o processamento estatístico (TF-IDF) em comparação com o processamento semântico de IA (OpenAI). A IA identifica proximidade mesmo com palavras diferentes.
                             </p>
                         </div>
 
@@ -76,48 +80,27 @@ const Vetorizacao = () => {
                         </div>
                     </div>
 
-                    {/* Explicação das Etapas com "Porque é importante" clicável */}
                     <div className="p-8 relative border-t border-gray-100">
                         <div className="flex justify-between items-center mb-8">
-                            <h2 className="text-sm font-bold text-gray-400 uppercase tracking-widest">Fluxo do Pipeline</h2>
+                            <h2 className="text-sm font-bold text-gray-400 uppercase tracking-widest">Pipeline de Dados</h2>
                             <button
                                 onClick={() => setShowImportance(!showImportance)}
                                 className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold transition-all ${showImportance ? 'bg-indigo-600 text-white shadow-md' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'}`}
                             >
                                 {showImportance ? <X size={14} /> : <HelpCircle size={14} />}
-                                Por que isso é importante?
+                                Por que usar IA?
                             </button>
                         </div>
 
                         {showImportance && (
-                            <div className="mb-8 p-6 bg-indigo-50 rounded-xl border border-indigo-100 animate-in fade-in slide-in-from-top-2">
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                    <div className="flex gap-3">
-                                        <div className="h-6 w-6 rounded-full bg-indigo-600 flex-shrink-0 flex items-center justify-center text-[10px] font-bold text-white">1</div>
-                                        <div>
-                                            <h4 className="text-sm font-bold text-indigo-900">Mapeamento Temático</h4>
-                                            <p className="text-xs text-indigo-700 mt-1">Identifica conexões entre universidades sem depender de tags manuais ou limitadas.</p>
-                                        </div>
-                                    </div>
-                                    <div className="flex gap-3">
-                                        <div className="h-6 w-6 rounded-full bg-indigo-600 flex-shrink-0 flex items-center justify-center text-[10px] font-bold text-white">2</div>
-                                        <div>
-                                            <h4 className="text-sm font-bold text-indigo-900">Análise de Redes</h4>
-                                            <p className="text-xs text-indigo-700 mt-1">Base matemática para a visualização da malha 3D de colaboração científica.</p>
-                                        </div>
-                                    </div>
-                                    <div className="flex gap-3">
-                                        <div className="h-6 w-6 rounded-full bg-indigo-600 flex-shrink-0 flex items-center justify-center text-[10px] font-bold text-white">3</div>
-                                        <div>
-                                            <h4 className="text-sm font-bold text-indigo-900">Detecção de Outliers</h4>
-                                            <p className="text-xs text-indigo-700 mt-1">Encontra pesquisas de nicho ou inovadoras que fogem do padrão comum da base.</p>
-                                        </div>
-                                    </div>
-                                </div>
+                            <div className="mb-8 p-6 bg-amber-50 rounded-xl border border-amber-100 animate-in fade-in slide-in-from-top-2">
+                                <p className="text-sm text-amber-900 leading-relaxed font-medium">
+                                    Enquanto o **TF-IDF** foca na frequência exata de palavras, os **Embeddings de IA** entendem o significado. Ex: Um trabalho sobre "Mobilidade Urbana" e outro sobre "Trânsito nas Cidades" serão considerados próximos pela IA, mesmo que não compartilhem palavras idênticas.
+                                </p>
                             </div>
                         )}
 
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                             {steps.map((step, index) => (
                                 <div key={index} className="relative flex flex-col items-center text-center p-4 rounded-xl border border-transparent hover:border-gray-50 transition-all duration-300">
                                     <div className="h-14 w-14 rounded-full bg-white shadow-sm border border-gray-100 flex items-center justify-center mb-4 text-2xl group-hover:scale-110 transition-transform">
@@ -136,69 +119,83 @@ const Vetorizacao = () => {
                     </div>
                 </div>
 
-                {/* Tabela Expandida com Paginação */}
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                     <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
                         <div className="flex items-center gap-2">
-                            <h2 className="text-lg font-bold text-gray-900">Dados da Vetorização</h2>
-                            <span className="text-[10px] font-bold bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded">FULL DATASET</span>
+                            <h2 className="text-lg font-bold text-gray-900">Dataset de Vetores</h2>
+                            <span className="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded">MODO COMPARATIVO</span>
                         </div>
                         <div className="text-xs text-gray-500 font-medium">
-                            Mostrando {data?.sample?.length || 0} de {data?.total || 0} registros
+                            {data?.total || 0} registros encontrados
                         </div>
                     </div>
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Publicação</th>
-                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">PLN (Lemmas)</th>
-                                    <th className="px-6 py-3 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Similaridade</th>
-                                    <th className="px-6 py-3 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Coordenadas 3D (PCA)</th>
+                                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-auto">Publicação</th>
+                                    <th className="px-6 py-3 text-center text-[10px] font-bold text-gray-400 uppercase tracking-wider bg-gray-50/50 border-x border-gray-100 w-48">TF-IDF (Estatístico)</th>
+                                    <th className="px-6 py-3 text-center text-[10px] font-bold text-amber-600 uppercase tracking-wider border-x border-amber-50 bg-amber-50/20 w-48">OpenAI (IA Semântica)</th>
+                                </tr>
+                                <tr>
+                                    <th className="px-6 py-1"></th>
+                                    <th className="px-6 py-2 text-center text-[9px] text-gray-400 bg-gray-50/50 border-x border-gray-100">Similaridade | Coordenadas</th>
+                                    <th className="px-6 py-2 text-center text-[9px] text-amber-500 border-x border-amber-50 bg-amber-50/20">Similaridade | Coordenadas</th>
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
                                 {loading ? (
                                     [...Array(10)].map((_, i) => (
                                         <tr key={i} className="animate-pulse">
-                                            <td colSpan="4" className="px-6 py-4 h-16 bg-gray-50/30"></td>
+                                            <td colSpan="3" className="px-6 py-4 h-16 bg-gray-50/30"></td>
                                         </tr>
                                     ))
                                 ) : (
                                     data?.sample?.map((s, index) => (
                                         <tr key={index} className="group hover:bg-gray-50/80 transition-colors">
                                             <td className="px-6 py-4 border-l-4 border-l-transparent group-hover:border-l-indigo-500 transition-all">
-                                                <div className="text-sm font-bold text-gray-900 leading-tight max-w-[300px] break-words">{s.titulo}</div>
+                                                <div className="text-sm font-bold text-gray-900 leading-tight max-w-2xl break-words">{s.titulo}</div>
                                                 <div className="flex items-center gap-2 mt-1">
-                                                    <span className="text-[10px] text-gray-400 uppercase tracking-tight font-mono">Pub ID: {s.publication_id}</span>
-                                                    <span className={`text-[10px] font-mono uppercase tracking-tight ${s.tipo_documento === 'Tese'
-                                                        ? 'text-blue-600'
-                                                        : 'text-emerald-600'
-                                                        }`}>
-                                                        {s.tipo_documento}
-                                                    </span>
+                                                    <span className="text-[10px] text-gray-400 font-mono">ID: {s.publication_id}</span>
+                                                    <span className="text-[10px] text-gray-500 italic truncate max-w-md">{s.lematizacao?.substring(0, 100)}...</span>
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4">
-                                                <div className="text-[11px] text-gray-500 leading-snug italic max-w-md max-h-24 overflow-y-auto pr-2 custom-scrollbar" title={s.lematizacao}>
-                                                    {s.lematizacao}
+
+                                            {/* Colunas TF-IDF */}
+                                            <td className="px-6 py-4 text-center bg-gray-50/20 border-x border-gray-50">
+                                                <div className="flex flex-col items-center gap-1">
+                                                    <div className="px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-600">
+                                                        {parseFloat(s.similaridade || 0).toFixed(4)}
+                                                    </div>
+                                                    <div className="flex gap-1">
+                                                        {s.coordenadas ? JSON.parse(s.coordenadas).map((c, i) => (
+                                                            <span key={i} className="text-[9px] font-mono text-gray-400">
+                                                                {c.toFixed(1)}
+                                                            </span>
+                                                        )) : '-'}
+                                                    </div>
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 text-center">
-                                                <div className={`inline-block px-2.5 py-1 rounded text-xs font-bold border ${parseFloat(s.similaridade) > 0.15
-                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
-                                                    : 'bg-indigo-50 text-indigo-700 border-indigo-100'
-                                                    }`}>
-                                                    {parseFloat(s.similaridade || 0).toFixed(4)}
-                                                </div>
-                                            </td>
-                                            <td className="px-6 py-4 text-center">
-                                                <div className="flex justify-center gap-1">
-                                                    {s.coordenadas ? JSON.parse(s.coordenadas).map((c, i) => (
-                                                        <span key={i} className="text-[10px] font-mono font-bold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded min-w-[45px]">
-                                                            {c.toFixed(2)}
-                                                        </span>
-                                                    )) : 'N/A'}
+
+                                            {/* Colunas IA */}
+                                            <td className="px-6 py-4 text-center border-x border-amber-50 bg-amber-50/10">
+                                                <div className="flex flex-col items-center gap-1">
+                                                    {s.similaridade_ia ? (
+                                                        <>
+                                                            <div className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700">
+                                                                {parseFloat(s.similaridade_ia).toFixed(4)}
+                                                            </div>
+                                                            <div className="flex gap-1">
+                                                                {s.coordenadas_ia ? JSON.parse(s.coordenadas_ia).map((c, i) => (
+                                                                    <span key={i} className="text-[9px] font-mono text-amber-500 font-bold">
+                                                                        {c.toFixed(1)}
+                                                                    </span>
+                                                                )) : '-'}
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <span className="text-[10px] text-gray-400 italic">Pendente</span>
+                                                    )}
                                                 </div>
                                             </td>
                                         </tr>
