@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
     Search, CheckSquare, Square, ListPlus, Trash2, BarChart2, Loader2, X, CheckCheck, Download, 
-    Image as ImageIcon, ChevronDown, ChevronUp, ExternalLink, ArrowUpRight, Info, Plus, FolderDown, Target, FileText, BookmarkPlus
+    Image as ImageIcon, ChevronDown, ChevronUp, ExternalLink, ArrowUpRight, Info, Plus, FolderDown, Target, FileText, BookmarkPlus, Sparkles, Database
 } from 'lucide-react';
-import { api, getCustomTopicAnalytics, downloadCSV, downloadExcel, saveAnalysis } from '../services/api';
+import { api, getCustomTopicAnalytics, downloadCSV, downloadExcel, saveAnalysis, getSemanticSearch } from '../services/api';
 import { AuthContext } from '../contexts/AuthContext';
 import { useContext } from 'react';
 import html2canvas from 'html2canvas';
@@ -12,6 +12,9 @@ import {
     BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
     PieChart, Pie, Cell, LineChart, Line, AreaChart, Area, LabelList
 } from 'recharts';
+import createPlotlyComponent from 'react-plotly.js/factory';
+import Plotly from 'plotly.js-dist-min';
+const Plot = createPlotlyComponent(Plotly);
 import Button from './Button';
 import CompletenessIndicator from './CompletenessIndicator';
 import PdfCell from './PdfCell';
@@ -26,7 +29,8 @@ const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
     const [loading, setLoading] = useState(false);
     const [expandedRow, setExpandedRow] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
-    const PAGE_SIZE = 10;
+    const [searchMode, setSearchMode] = useState('simple');
+    const PAGE_SIZE = 50;
 
     const [filters, setFilters] = useState({
         universidade: '',
@@ -64,6 +68,7 @@ const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
     const chartPpgRef = useRef(null);
     const chartEvolutionRef = useRef(null);
     const chartEvolutionCompareRef = useRef(null);
+    const chartThematicRef = useRef(null);
 
     const [exportingAll, setExportingAll] = useState(false);
 
@@ -91,7 +96,8 @@ const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
             { ref: chartKeywordsRef, name: '03_palavras_chave_frequentes.png' },
             { ref: chartPpgRef, name: '04_ranking_ppgs.png' },
             { ref: chartEvolutionRef, name: '05_evolucao_temporal_recorte.png' },
-            { ref: chartEvolutionCompareRef, name: '06_evolucao_temporal_global.png' }
+            { ref: chartEvolutionCompareRef, name: '06_evolucao_temporal_global.png' },
+            { ref: chartThematicRef, name: '07_mapeamento_tematico_rede.png' }
         ];
 
         try {
@@ -132,18 +138,33 @@ const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
                 Object.entries(filters).filter(([key, value]) => value !== '' && key !== 'tipo_documento')
             );
             
-            const response = await api.get('/publications/', {
-                params: {
-                    skip,
-                    limit: PAGE_SIZE,
-                    type: filters.tipo_documento || 'all',
-                    filters: Object.keys(activeFilters).length > 0 ? JSON.stringify(activeFilters) : null,
-                    search: searchTerm || null
-                }
-            });
+            if (searchMode === 'semantic' && searchTerm.trim().length > 2) {
+                // Busca Semântica com Paginação
+                const response = await getSemanticSearch(
+                    searchTerm,
+                    filters.universidade || null,
+                    filters.ppg || null,
+                    PAGE_SIZE,
+                    filters.tipo_documento || 'all',
+                    skip
+                );
+                setPublications(response.data);
+                setTotalCount(response.total);
+            } else {
+                // Busca Tradicional
+                const response = await api.get('/publications/', {
+                    params: {
+                        skip,
+                        limit: PAGE_SIZE,
+                        type: filters.tipo_documento || 'all',
+                        filters: Object.keys(activeFilters).length > 0 ? JSON.stringify(activeFilters) : null,
+                        search: searchTerm || null
+                    }
+                });
 
-            setPublications(response.data.data);
-            setTotalCount(response.data.total);
+                setPublications(response.data.data);
+                setTotalCount(response.data.total);
+            }
         } catch (error) {
             console.error("Falha ao buscar publicações", error);
         } finally {
@@ -175,12 +196,19 @@ const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
         }
     }, [basket, initialBasketIds]);
 
+    const handleKeyDown = (e) => {
+        if (e.key === 'Enter') {
+            setCurrentPage(1);
+            fetchData();
+        }
+    };
+
     useEffect(() => {
         const timer = setTimeout(() => {
             fetchData();
         }, 300); // Debounce
         return () => clearTimeout(timer);
-    }, [currentPage, filters, searchTerm]);
+    }, [currentPage, filters]);
 
     const handleFilterChange = (key, value) => {
         setFilters(prev => ({ ...prev, [key]: value }));
@@ -356,15 +384,49 @@ const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
                 {/* Lado Esquerdo: Busca e Resultados */}
                 <div className="lg:col-span-2 space-y-4">
                     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                        {/* Seletor de Modo de Busca */}
+                        <div className="px-4 pt-4 flex items-center gap-2 border-b border-gray-50 pb-2 bg-gray-50/30">
+                            <button
+                                onClick={() => setSearchMode('simple')}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                                    searchMode === 'simple' 
+                                    ? 'bg-white text-indigo-700 shadow-sm border border-gray-200' 
+                                    : 'text-gray-400 hover:bg-gray-50'
+                                }`}
+                            >
+                                <Database size={14} />
+                                Busca Simples
+                            </button>
+                            <button
+                                onClick={() => setSearchMode('semantic')}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                                    searchMode === 'semantic' 
+                                    ? 'bg-white text-indigo-700 shadow-sm border border-gray-200' 
+                                    : 'text-gray-400 hover:bg-gray-50'
+                                }`}
+                            >
+                                <Sparkles size={14} className={searchMode === 'semantic' ? 'text-indigo-500' : ''} />
+                                Busca Semântica (IA)
+                            </button>
+                        </div>
+
                         <div className="p-4 border-b border-gray-200 bg-gray-50 flex flex-col sm:flex-row gap-4 items-center">
-                            <div className="relative flex-1 w-full">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                            <div className="relative flex-1 w-full group">
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                    {searchMode === 'semantic' 
+                                        ? <Sparkles size={18} className="text-indigo-400" />
+                                        : <Search size={18} className="text-gray-400 group-focus-within:text-indigo-500 transition-colors" />
+                                    }
+                                </div>
                                 <input
                                     type="text"
-                                    placeholder="Busca livre (título, resumo, palavras-chave)..."
-                                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500"
+                                    placeholder={searchMode === 'semantic' 
+                                        ? "Busque por conceitos (Ex: 'educação especial no ensino superior')" 
+                                        : "Busca livre (título, autor, resumo)..."}
+                                    className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg text-sm transition-all focus:outline-none focus:ring-2 focus:ring-indigo-50 focus:border-indigo-500"
                                     value={searchTerm}
                                     onChange={handleSearchChange}
+                                    onKeyDown={handleKeyDown}
                                 />
                             </div>
                             <div className="w-full sm:w-48">
@@ -699,6 +761,11 @@ const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
                         <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-bold border border-green-200">
                             {analytics?.total || 0} trabalhos
                         </span>
+                        {analytics?.thematic_mapping?.cohesion !== undefined && (
+                            <span className="px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-bold border border-indigo-200 flex items-center gap-1.5" title="Média de similaridade de cosseno entre todos os vetores da amostra">
+                                <Target size={12} /> Coesão: {(analytics.thematic_mapping.cohesion * 100).toFixed(1)}%
+                            </span>
+                        )}
                         <div className="ml-auto">
                             <button 
                                 onClick={handleExportIndividualCharts} 
@@ -1085,6 +1152,83 @@ const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
                                 </div>
                             </div>
                         </div>
+
+                        {/* 5. Rede de Relações Semânticas (3D) */}
+                        {analytics?.thematic_mapping && (
+                            <div ref={chartThematicRef} className="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm md:col-span-2">
+                                <h3 className="text-xs font-bold text-gray-400 mb-6 uppercase tracking-widest flex items-center gap-2">
+                                    <Sparkles size={14} className="text-indigo-500"/> Rede de Relações Semânticas (Mapeamento 3D)
+                                </h3>
+                                <div className="h-[600px] bg-gray-50 rounded-xl overflow-hidden relative">
+                                    <Plot
+                                        data={[
+                                            // Linhas (Arestas)
+                                            {
+                                                type: 'scatter3d',
+                                                mode: 'lines',
+                                                x: (analytics.thematic_mapping.links || []).reduce((acc, link) => {
+                                                    const s = analytics.thematic_mapping.points[link.source_idx];
+                                                    const t = analytics.thematic_mapping.points[link.target_idx];
+                                                    if (!s || !t) return acc;
+                                                    return [...acc, s.x, t.x, null];
+                                                }, []),
+                                                y: (analytics.thematic_mapping.links || []).reduce((acc, link) => {
+                                                    const s = analytics.thematic_mapping.points[link.source_idx];
+                                                    const t = analytics.thematic_mapping.points[link.target_idx];
+                                                    if (!s || !t) return acc;
+                                                    return [...acc, s.y, t.y, null];
+                                                }, []),
+                                                z: (analytics.thematic_mapping.links || []).reduce((acc, link) => {
+                                                    const s = analytics.thematic_mapping.points[link.source_idx];
+                                                    const t = analytics.thematic_mapping.points[link.target_idx];
+                                                    if (!s || !t) return acc;
+                                                    return [...acc, s.z, t.z, null];
+                                                }, []),
+                                                line: { color: '#cbd5e1', width: 1.5 },
+                                                hoverinfo: 'none',
+                                                showlegend: false
+                                            },
+                                            // Pontos (Nós)
+                                            {
+                                                type: 'scatter3d',
+                                                mode: 'markers',
+                                                x: (analytics.thematic_mapping.points || []).map(p => p.x),
+                                                y: (analytics.thematic_mapping.points || []).map(p => p.y),
+                                                z: (analytics.thematic_mapping.points || []).map(p => p.z),
+                                                text: (analytics.thematic_mapping.points || []).map(p => `<b>${p.titulo}</b><br>${p.universidade}<br>${p.programa}`),
+                                                hoverinfo: 'text',
+                                                marker: {
+                                                    size: 4,
+                                                    color: '#4f46e5',
+                                                    opacity: 0.8,
+                                                    line: { color: 'white', width: 0.5 }
+                                                },
+                                                name: 'Publicações'
+                                            }
+                                        ]}
+                                        layout={{
+                                            autosize: true,
+                                            margin: { l: 0, r: 0, b: 0, t: 0 },
+                                            scene: {
+                                                xaxis: { title: 'X', showgrid: true, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
+                                                yaxis: { title: 'Y', showgrid: true, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
+                                                zaxis: { title: 'Z', showgrid: true, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
+                                                camera: { eye: { x: 1.25, y: 1.25, z: 1.25 } }
+                                            },
+                                            paper_bgcolor: 'rgba(0,0,0,0)',
+                                            plot_bgcolor: 'rgba(0,0,0,0)',
+                                            showlegend: false
+                                        }}
+                                        config={{ responsive: true, displayModeBar: false }}
+                                        style={{ width: '100%', height: '100%' }}
+                                    />
+                                    <div className="absolute bottom-4 left-4 bg-white/80 backdrop-blur-sm p-3 rounded-lg border border-gray-100 text-[10px] text-gray-500 max-w-xs">
+                                        <p className="font-bold mb-1 flex items-center gap-1 text-indigo-600"><Info size={12}/> Topologia da Rede</p>
+                                        <p>As conexões representam similaridade semântica superior a 0.85 (OpenAI Embeddings). A proximidade espacial indica afinidade conceitual entre os trabalhos.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
 
                     </div>
                 </div>

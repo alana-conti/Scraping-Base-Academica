@@ -344,7 +344,7 @@ const Tematica = ({ filters, engine = 'ai' }) => {
                         </div>
                         <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
                             <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Base Lógica</span>
-                            <div className={`text-2xl font-bold ${engine === 'ai' ? 'text-amber-600' : 'text-indigo-600'}`}>
+                            <div className="text-2xl font-bold text-indigo-600">
                                 {engine === 'ai' ? 'OPENAI IA' : 'TF-IDF'}
                             </div>
                             <p className="text-[10px] text-gray-500">{engine === 'ai' ? 'Significado semântico' : 'Frequência de termos'}</p>

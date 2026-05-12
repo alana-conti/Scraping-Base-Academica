@@ -1190,6 +1190,63 @@ def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
             point[display_name] = kw_timeline_local[kw][yr]
         local_evolution.append(point)
     
+    # 5. Thematic Mapping and Cohesion
+    from sklearn.metrics.pairwise import cosine_similarity
+    import numpy as np
+    import json
+
+    mapping_points = []
+    vectors = []
+    
+    # Buscar embeddings das publicações selecionadas
+    embeddings = db.query(models.PublicationEmbedding).options(
+        joinedload(models.PublicationEmbedding.publication)
+    ).filter(models.PublicationEmbedding.publication_id.in_(publication_ids)).all()
+    
+    for e in embeddings:
+        coords = [0, 0, 0]
+        if e.coordenadas_embeddings_ia:
+            try: coords = json.loads(e.coordenadas_embeddings_ia)
+            except: pass
+            
+        v = None
+        if e.embeddings_ia:
+            try: v = json.loads(e.embeddings_ia)
+            except: pass
+            
+        mapping_points.append({
+            "id": e.publication_id,
+            "titulo": e.publication.titulo if e.publication else "N/A",
+            "universidade": e.publication.ppg.university.name if e.publication and e.publication.ppg and e.publication.ppg.university else "N/A",
+            "programa": e.publication.ppg.nome_programa if e.publication and e.publication.ppg else "N/A",
+            "x": coords[0], "y": coords[1], "z": coords[2]
+        })
+        if v:
+            vectors.append(v)
+
+    cohesion = 0
+    links = []
+    if len(vectors) > 1:
+        X = np.array(vectors)
+        sim_matrix = cosine_similarity(X)
+        
+        # Coesão Intra-cluster: média das similaridades do triângulo superior
+        num_pairs = (len(vectors) * (len(vectors) - 1)) / 2
+        cohesion = float(np.triu(sim_matrix, 1).sum() / num_pairs) if num_pairs > 0 else 1.0
+        
+        # Gerar links (arestas) para o gráfico 3D
+        # Usamos um threshold de similaridade para não poluir o gráfico
+        # E limitamos a quantidade de links para performance
+        threshold = 0.85
+        for i in range(len(vectors)):
+            for j in range(i + 1, len(vectors)):
+                if sim_matrix[i, j] >= threshold:
+                    links.append({
+                        "source_idx": i,
+                        "target_idx": j,
+                        "weight": float(sim_matrix[i, j])
+                    })
+
     return {
         "total": total,
         "teses": teses,
@@ -1199,5 +1256,10 @@ def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
         "ppgs": ppgs_data,
         "universidades": unis_data,
         "evolution_local": local_evolution,
-        "evolution_global": global_evolution
+        "evolution_global": global_evolution,
+        "thematic_mapping": {
+            "points": mapping_points,
+            "links": links,
+            "cohesion": cohesion
+        }
     }

@@ -26,6 +26,14 @@ export const getPublications = async (page = 1, limit = 100, type = 'all', sortB
     return response.data;
 };
 
+export const getSemanticSearch = async (query, university = null, ppg = null, limit = 50, type = 'all', skip = 0) => {
+    let url = `/search/semantic?query=${encodeURIComponent(query)}&limit=${limit}&type=${type}&skip=${skip}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
+    const response = await api.get(url);
+    return response.data;
+};
+
 export const getUniversities = async () => {
     const response = await api.get('/universities/');
     return response.data;

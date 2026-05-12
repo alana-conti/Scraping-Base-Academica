@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { Search, Bookmark, BookmarkCheck } from 'lucide-react';
+import { Search, Bookmark, BookmarkCheck, Sparkles, Database } from 'lucide-react';
 import axios from 'axios';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
@@ -11,7 +11,7 @@ import Pagination from '../components/Pagination';
 import ScrapeModal from '../components/ScrapeModal';
 import CompletenessIndicator from '../components/CompletenessIndicator';
 import PdfCell from '../components/PdfCell';
-import { getPublications, startScrape, downloadCSV, downloadExcel, getStats, getUniversities, api, getSavedPublications, savePublication, removeSavedPublication, logSearch } from '../services/api';
+import { getPublications, startScrape, downloadCSV, downloadExcel, getStats, getUniversities, api, getSavedPublications, savePublication, removeSavedPublication, logSearch, getSemanticSearch } from '../services/api';
 import { AuthContext } from '../contexts/AuthContext';
 
 const Dashboard = () => {
@@ -21,6 +21,7 @@ const Dashboard = () => {
     const [loading, setLoading] = useState(false);
     const [activeTab, setActiveTab] = useState('all');
     const [searchTerm, setSearchTerm] = useState('');
+    const [searchMode, setSearchMode] = useState('simple'); // 'simple' ou 'semantic'
     const [savedPublicationIds, setSavedPublicationIds] = useState([]);
 
     // Pagination State
@@ -56,26 +57,39 @@ const Dashboard = () => {
             const statsData = await getStats();
             setStats(statsData);
 
-            // Publications with Sorting
-            // Note: api.get is used directly here to pass sort params if getPublications doesn't support them yet
-            // Or we update getPublications in api.js. Let's use api.get directly for custom params to be safe.
             const activeFilters = Object.fromEntries(
                 Object.entries(filters).filter(([_, value]) => value !== '')
             );
-            const response = await api.get('/publications/', {
-                params: {
-                    skip,
-                    limit: PAGE_SIZE,
-                    type: activeTab,
-                    sort_by: sortConfig.key,
-                    order: sortConfig.direction,
-                    filters: Object.keys(activeFilters).length > 0 ? JSON.stringify(activeFilters) : null,
-                    search: searchTerm || null
-                }
-            });
 
-            setPublications(response.data.data);
-            setTotalCount(response.data.total);
+            if (searchMode === 'semantic' && searchTerm.trim().length > 2) {
+                // Busca Semântica
+                const response = await getSemanticSearch(
+                    searchTerm, 
+                    filters.universidade || null, 
+                    filters.ppg || null,
+                    PAGE_SIZE, // limit
+                    activeTab, // type
+                    skip       // skip
+                );
+                setPublications(response.data);
+                setTotalCount(response.total);
+            } else {
+                // Busca Tradicional (Keyword)
+                const response = await api.get('/publications/', {
+                    params: {
+                        skip,
+                        limit: PAGE_SIZE,
+                        type: activeTab,
+                        sort_by: sortConfig.key,
+                        order: sortConfig.direction,
+                        filters: Object.keys(activeFilters).length > 0 ? JSON.stringify(activeFilters) : null,
+                        search: searchTerm || null
+                    }
+                });
+
+                setPublications(response.data.data);
+                setTotalCount(response.data.total);
+            }
 
         } catch (error) {
             console.error("Failed to fetch data", error);
@@ -86,17 +100,17 @@ const Dashboard = () => {
 
     useEffect(() => {
         fetchData();
-    }, [currentPage, activeTab, sortConfig, filters]);
+    }, [currentPage, activeTab, sortConfig, filters, searchMode]);
 
-    useEffect(() => {
-        const timer = setTimeout(() => {
+    const handleSearchKeyDown = (e) => {
+        if (e.key === 'Enter') {
+            setCurrentPage(1);
             fetchData();
             if (searchTerm.trim().length >= 3) {
                 logSearch(searchTerm);
             }
-        }, 600);
-        return () => clearTimeout(timer);
-    }, [searchTerm]);
+        }
+    };
 
     useEffect(() => {
         const fetchUniversities = async () => {
@@ -363,20 +377,51 @@ const Dashboard = () => {
 
                     <Card title="Dados Coletados">
                         <div className="flex flex-col space-y-4 mb-6">
+                            {/* Search Mode Selector */}
+                            <div className="flex items-center gap-2 border-b border-gray-50 pb-2">
+                                <button
+                                    onClick={() => setSearchMode('simple')}
+                                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                                        searchMode === 'simple' 
+                                        ? 'bg-indigo-50 text-indigo-700 shadow-sm' 
+                                        : 'text-gray-400 hover:bg-gray-50'
+                                    }`}
+                                >
+                                    <Database size={14} />
+                                    Busca Simples
+                                </button>
+                                <button
+                                    onClick={() => setSearchMode('semantic')}
+                                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                                        searchMode === 'semantic' 
+                                        ? 'bg-indigo-50 text-indigo-700 shadow-sm' 
+                                        : 'text-gray-400 hover:bg-gray-50'
+                                    }`}
+                                >
+                                    <Sparkles size={14} className={searchMode === 'semantic' ? 'text-indigo-500' : ''} />
+                                    Busca Semântica (IA)
+                                </button>
+                            </div>
+
                             {/* Integrated Search Bar */}
                             <div className="relative group">
                                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                    <Search size={18} className="text-gray-400 group-focus-within:text-indigo-500 transition-colors" />
+                                    {searchMode === 'semantic' 
+                                        ? <Sparkles size={18} className="text-indigo-400" />
+                                        : <Search size={18} className="text-gray-400 group-focus-within:text-indigo-500 transition-colors" />
+                                    }
                                 </div>
                                 <input
                                     type="text"
-                                    placeholder="Buscar em todo o banco (título, autor, orientador, resumo...)"
-                                    className="block w-full pl-10 pr-3 py-2.5 border border-gray-200 rounded-lg leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 sm:text-sm transition-all shadow-sm"
+                                    placeholder={searchMode === 'semantic' 
+                                        ? "Busque por conceitos ou combinação de palavras-chave (Ex: 'sustentabilidade urbana em SC')" 
+                                        : "Buscar em todo o banco (título, autor, orientador, resumo...)"}
+                                    className="block w-full pl-10 pr-3 py-3 border border-gray-200 rounded-xl leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-50 focus:border-indigo-500 sm:text-sm transition-all shadow-sm"
                                     value={searchTerm}
                                     onChange={(e) => {
                                         setSearchTerm(e.target.value);
-                                        setCurrentPage(1);
                                     }}
+                                    onKeyDown={handleSearchKeyDown}
                                 />
                             </div>
 

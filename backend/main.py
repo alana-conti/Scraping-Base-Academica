@@ -575,6 +575,116 @@ def read_publications(
     
     return {"data": publications_dto, "total": result["total"]}
 
+@app.get("/search/semantic")
+def semantic_search(
+    query: str, 
+    skip: int = 0,
+    limit: int = 50, 
+    type: str = 'all',
+    university: str = None, 
+    ppg: str = None, 
+    db: Session = Depends(get_db)
+):
+    """
+    Realiza busca vetorial (semântica) usando embeddings da OpenAI com paginação e threshold de relevância.
+    """
+    if not query:
+        return {"data": [], "total": 0}
+        
+    from .utils.ai_handler import AIHandler
+    from sklearn.metrics.pairwise import cosine_similarity
+    import numpy as np
+    import json
+    
+    try:
+        ai = AIHandler()
+        query_vector = ai.get_embedding(query)
+        
+        # Filtrar publicações que possuem embeddings
+        stmt = db.query(models.PublicationEmbedding).options(
+            joinedload(models.PublicationEmbedding.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+        ).join(models.Publication).join(models.PPG)
+        
+        if university:
+            stmt = stmt.join(models.University, models.PPG.university_id == models.University.id).filter(models.University.name == university)
+        if ppg:
+            stmt = stmt.filter(models.PPG.nome_programa == ppg)
+        if type and type != 'all':
+            stmt = stmt.filter(models.Publication.tipo_documento == type)
+            
+        stmt = stmt.filter(models.PublicationEmbedding.embeddings_ia != None)
+        
+        results = stmt.all()
+        
+        if not results:
+            return {"data": [], "total": 0}
+            
+        vectors = []
+        pub_records = []
+        for r in results:
+            try:
+                v = json.loads(r.embeddings_ia)
+                if v and len(v) > 0:
+                    vectors.append(v)
+                    pub_records.append(r.publication)
+            except:
+                continue
+                
+        if not vectors:
+            return {"data": [], "total": 0}
+            
+        # Cálculo de similaridade
+        X = np.array(vectors)
+        Q = np.array([query_vector])
+        similarities = cosine_similarity(X, Q).flatten()
+        
+        # Filtragem por relevância (Threshold)
+        # 0.35 garante resultados mais focados
+        threshold = 0.35 
+        relevant_indices = np.where(similarities >= threshold)[0]
+        
+        if len(relevant_indices) == 0:
+            return {"data": [], "total": 0}
+            
+        # Ordenar por similaridade (apenas os relevantes)
+        relevant_similarities = similarities[relevant_indices]
+        sorted_rel_indices = relevant_indices[np.argsort(relevant_similarities)[::-1]]
+        
+        total_relevant = len(sorted_rel_indices)
+        
+        # Aplicar paginação (skip/limit)
+        paginated_indices = sorted_rel_indices[skip : skip + limit]
+        
+        final_pubs = []
+        for idx in paginated_indices:
+            pub = pub_records[idx]
+            sim = float(similarities[idx])
+            
+            final_pubs.append({
+                "id": pub.id,
+                "titulo": pub.titulo,
+                "autor": pub.autor,
+                "orientador": pub.orientador,
+                "coorientador": pub.coorientador,
+                "ano": pub.ano,
+                "tipo_documento": pub.tipo_documento,
+                "resumo": pub.resumo,
+                "palavras_chave": pub.palavras_chave,
+                "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
+                "sigla": pub.ppg.sigla if pub.ppg else "N/A",
+                "universidade": pub.ppg.university.name if pub.ppg and pub.ppg.university else "N/A",
+                "link_pdf": pub.link_pdf,
+                "caminho_local": pub.caminho_local,
+                "fonte_url": pub.fonte_url,
+                "similarity": sim
+            })
+            
+        return {"data": final_pubs, "total": total_relevant}
+        
+    except Exception as e:
+        print(f"Erro na busca semântica: {e}")
+        raise HTTPException(status_code=500, detail="Erro ao processar busca semântica.")
+
 @app.get("/publications/{pub_id}/pdf")
 def get_pdf(pub_id: int, part: int = 1, db: Session = Depends(get_db)):
     pub = crud.get_publication(db, pub_id)
