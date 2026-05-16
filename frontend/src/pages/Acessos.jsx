@@ -177,6 +177,8 @@ const Acessos = () => {
     
     const [popularSearches, setPopularSearches] = useState([]);
     const [popularPublications, setPopularPublications] = useState([]);
+    const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+    const [analyticsError, setAnalyticsError] = useState(null);
 
     const fetchUsers = async () => {
         try {
@@ -190,15 +192,20 @@ const Acessos = () => {
     };
 
     const fetchAnalytics = async () => {
+        setLoadingAnalytics(true);
+        setAnalyticsError(null);
         try {
             const [searches, pubs] = await Promise.all([
                 getPopularSearches(),
                 getPopularPublications()
             ]);
-            setPopularSearches(searches);
-            setPopularPublications(pubs);
+            setPopularSearches(Array.isArray(searches) ? searches : []);
+            setPopularPublications(Array.isArray(pubs) ? pubs : []);
         } catch (error) {
             console.error('Failed to fetch analytics', error);
+            setAnalyticsError('Erro ao carregar dados de acessos populares.');
+        } finally {
+            setLoadingAnalytics(false);
         }
     };
 
@@ -230,7 +237,7 @@ const Acessos = () => {
     const stats = useMemo(() => {
         if (!users.length) return null;
 
-        const total = users.length;
+        const totalUsers = users.length;
         const admins = users.filter(u => u.role === 'admin').length;
         const leitores = users.filter(u => u.role === 'leitor').length;
         
@@ -243,16 +250,23 @@ const Acessos = () => {
             acc[o] = (acc[o] || 0) + 1;
             return acc;
         }, {});
-        const ocupacaoData = Object.entries(ocupacaoCount).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value);
+        const ocupacaoData = Object.entries(ocupacaoCount).map(([name, value]) => ({ name, value }));
 
         const escolaridadeCount = users.reduce((acc, u) => {
             const e = u.nivel_escolaridade || 'Não informado';
             acc[e] = (acc[e] || 0) + 1;
             return acc;
         }, {});
-        const escolaridadeData = Object.entries(escolaridadeCount).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value);
+        const escolaridadeData = Object.entries(escolaridadeCount).map(([name, value]) => ({ name, value }));
 
-        return { total, admins, leitores, recentLogins, ocupacaoData, escolaridadeData };
+        return { 
+            total: totalUsers, 
+            admins, 
+            leitores, 
+            recentLogins, 
+            ocupacaoData: ocupacaoData.sort((a,b) => b.value - a.value), 
+            escolaridadeData: escolaridadeData.sort((a,b) => b.value - a.value) 
+        };
     }, [users]);
 
     if (!user || user.role !== 'admin') {
@@ -332,7 +346,11 @@ const Acessos = () => {
                                     <span>Top 10 Termos de Busca</span>
                                 </div>
                             }>
-                                {popularSearches.length > 0 ? (
+                                {loadingAnalytics ? (
+                                    <div className="h-80 flex flex-col items-center justify-center text-gray-400">
+                                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600 mb-4"></div>
+                                    </div>
+                                ) : popularSearches.length > 0 ? (
                                     <div className="h-80">
                                         <ResponsiveContainer width="100%" height="100%">
                                             <BarChart data={popularSearches} layout="vertical" margin={{ top: 5, right: 60, left: 10, bottom: 5 }}>
@@ -370,9 +388,23 @@ const Acessos = () => {
                                     <span>Publicações mais Populares</span>
                                 </div>
                             }>
-                                {popularPublications.length > 0 ? (
-                                    <div className="space-y-3 max-h-80 overflow-y-auto pr-2 custom-scrollbar">
-                                        {popularPublications.map((p, idx) => (
+                                <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
+                                    {loadingAnalytics ? (
+                                        <div className="flex flex-col items-center justify-center py-12 text-gray-400">
+                                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600 mb-4"></div>
+                                            <p>Carregando análises...</p>
+                                        </div>
+                                    ) : analyticsError ? (
+                                        <div className="text-center py-12 text-red-500 bg-red-50 rounded-lg border border-red-100">
+                                            <p className="text-sm font-medium">{analyticsError}</p>
+                                        </div>
+                                    ) : popularPublications.length === 0 ? (
+                                        <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-lg border border-dashed border-gray-200">
+                                            <Activity size={24} className="mx-auto mb-2 opacity-20" />
+                                            <p className="text-sm">Nenhum dado de acesso registrado ainda.</p>
+                                        </div>
+                                    ) : (
+                                        popularPublications.map((p, idx) => (
                                             <div key={p.id} className="p-3 rounded-lg border border-gray-100 hover:border-indigo-200 hover:bg-indigo-50/30 transition-all group">
                                                 <div className="flex justify-between items-start gap-3">
                                                     <div className="flex-1">
@@ -394,13 +426,9 @@ const Acessos = () => {
                                                     </div>
                                                 </div>
                                             </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="h-40 flex items-center justify-center text-gray-400 text-sm italic">
-                                        Nenhuma interação registrada ainda.
-                                    </div>
-                                )}
+                                        ))
+                                    )}
+                                </div>
                             </Card>
                         </div>
 

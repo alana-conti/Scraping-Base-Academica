@@ -8,6 +8,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from .database import models, connection, crud, dtos
 import json
 from .auth import authenticate_user, create_access_token, get_current_user, require_admin, get_password_hash, ACCESS_TOKEN_EXPIRE_MINUTES, get_current_user_optional
+from sqlalchemy.exc import IntegrityError
 from datetime import timedelta, datetime
 import random
 import string
@@ -192,20 +193,7 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="As senhas não coincidem.")
 
     # 3. Check if username or email already exists
-    db_user = db.query(models.User).filter(
-        or_(
-            models.User.username == user.username,
-            models.User.email == user.email
-        )
-    ).first()
-    
-    if db_user:
-        if db_user.username == user.username:
-            raise HTTPException(status_code=400, detail="Este nome de usuário já está em uso.")
-        else:
-            raise HTTPException(status_code=400, detail="Este e-mail já está cadastrado.")
-    
-    new_user = models.User(
+    db_user = models.User(
         username=user.username,
         email=user.email,
         hashed_password=get_password_hash(user.password),
@@ -216,10 +204,39 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
         universidade=user.universidade,
         programa_pos_graduacao=user.programa_pos_graduacao
     )
-    db.add(new_user)
-    db.commit()
-    db.refresh(new_user)
-    return {"message": "Usuário criado com sucesso"}
+    try:
+        db.add(db_user)
+        db.commit()
+        db.refresh(db_user)
+        
+        # Logar automaticamente
+        access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        access_token = create_access_token(
+            data={"sub": db_user.username}, expires_delta=access_token_expires
+        )
+        
+        return {
+            "access_token": access_token, 
+            "token_type": "bearer", 
+            "user": {
+                "id": db_user.id, 
+                "username": db_user.username, 
+                "email": db_user.email, 
+                "role": db_user.role
+            }
+        }
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Username or email already exists"
+        )
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e)
+        )
 
 @app.post("/auth/forgot-password")
 def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
@@ -287,9 +304,22 @@ def delete_user(user_id: int, db: Session = Depends(get_db), current_user: model
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "admin":
         raise HTTPException(status_code=400, detail="Cannot delete admin user")
-    db.delete(user)
-    db.commit()
-    return {"message": "User deleted"}
+    
+    # Manually handle cascade deletion since sqlite/sqlalchemy might not have it configured
+    try:
+        db.query(models.SavedPublication).filter(models.SavedPublication.user_id == user_id).delete()
+        db.query(models.SavedAnalysis).filter(models.SavedAnalysis.user_id == user_id).delete()
+        db.query(models.SearchLog).filter(models.SearchLog.user_id == user_id).delete()
+        db.query(models.AccessLog).filter(models.AccessLog.user_id == user_id).delete()
+        db.query(models.AnalysisLog).filter(models.AnalysisLog.user_id == user_id).delete()
+        
+        db.delete(user)
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Error deleting user: {str(e)}")
+        
+    return {"message": "User deleted successfully"}
 
 @app.put("/users/{user_id}")
 def update_user(user_id: int, user_update: UserUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
@@ -314,8 +344,13 @@ def update_user(user_id: int, user_update: UserUpdate, db: Session = Depends(get
     if user_update.programa_pos_graduacao is not None:
         user.programa_pos_graduacao = user_update.programa_pos_graduacao
         
-    db.commit()
-    db.refresh(user)
+    try:
+        db.commit()
+        db.refresh(user)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Username or email already taken")
+        
     return {"message": "User updated successfully"}
 
 @app.get("/users/me/saved-publications")
@@ -924,7 +959,7 @@ def analytics_custom_topic(request: CustomTopicRequest, db: Session = Depends(ge
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/analytics/log-search")
-def log_search(query: str, db: Session = Depends(get_db), current_user: Optional[models.User] = Depends(get_current_user_optional)):
+def log_search(query: str = Query(...), db: Session = Depends(get_db), current_user: Optional[models.User] = Depends(get_current_user_optional)):
     if not query or len(query.strip()) < 3:
         return {"message": "Query too short"}
     
