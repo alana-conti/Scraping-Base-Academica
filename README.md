@@ -1,8 +1,8 @@
 # Scraping e Análise de Teses e Dissertações
 
-Este sistema é uma plataforma completa para coleta, armazenamento, processamento de linguagem natural (PLN) e visualização de dados acadêmicos (teses e dissertações) de programas de pós-graduação brasileiros.
+Este sistema é uma plataforma de coleta, gestão, processamento de linguagem natural e visualização interativa da produção acadêmica de Programas de Pós-Graduação brasileiros da área PLURD relacionados à questão regional.
 
-O projeto coleta dados de repositórios institucionais de diversas universidades, processa e vetoriza os textos de títulos, resumos e palavras-chave, gerando visualizações interativas em 3D, análises de agrupamentos (clustering K-Means), cálculo de coesão/proximidade semântica e busca semântica por similaridade vetorial.
+A plataforma coleta teses e dissertações em repositórios institucionais, organiza os metadados em banco relacional e aplica técnicas de PLN para representar títulos, resumos e palavras-chave em formato vetorial. A partir dessas representações, o sistema permite busca semântica, visualizações tridimensionais, agrupamentos por K-Means, análise de coesão/proximidade semântica e exploração comparativa da produção científica por universidade, programa, região, período e outros metadados.
 
 ---
 
