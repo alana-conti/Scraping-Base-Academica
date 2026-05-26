@@ -45,6 +45,7 @@ import os
 from datetime import datetime
 from dotenv import load_dotenv
 from .utils import admin_tasks
+from .utils import citation_parser
 
 load_dotenv()
 
@@ -1125,7 +1126,7 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: s
     Média da distância de cosseno pairwise entre todos os vetores dentro do PPG.
     """
     query = db.query(models.PublicationEmbedding).options(
-        joinedload(models.PublicationEmbedding.publication).joinedload(models.Publication.ppg)
+        joinedload(models.PublicationEmbedding.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
     ).join(models.Publication).join(models.PPG)
     
     if university:
@@ -1136,6 +1137,7 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: s
     results = query.all()
     
     ppg_vectors = {}
+    ppg_info = {}
     for r in results:
         target_field = r.vetorizacao_tf_idf if engine == 'tfidf' else r.embeddings_ia
         if target_field and r.publication and r.publication.ppg:
@@ -1146,6 +1148,11 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: s
                 ppg_name = f"{ppg_sigla}/{uni_name}"
                 if ppg_name not in ppg_vectors:
                     ppg_vectors[ppg_name] = []
+                    ppg_info[ppg_name] = {
+                        "regiao": r.publication.ppg.university.region if r.publication.ppg.university else "N/A",
+                        "nota": str(r.publication.ppg.nota_capes) if r.publication.ppg.nota_capes else "N/A",
+                        "ano_criacao": r.publication.ppg.ano_criacao if r.publication.ppg.ano_criacao else None
+                    }
                 ppg_vectors[ppg_name].append(v)
             except:
                 continue
@@ -1170,7 +1177,10 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: s
         metrics.append({
             "ppg": ppg,
             "cohesion": cohesion,
-            "size": size
+            "size": size,
+            "regiao": ppg_info[ppg]["regiao"],
+            "nota": ppg_info[ppg]["nota"],
+            "ano_criacao": ppg_info[ppg]["ano_criacao"]
         })
         
     metrics.sort(key=lambda x: x["cohesion"], reverse=True)
@@ -1315,3 +1325,315 @@ def check_embeddings_batch_status(batch_id: str = None):
 @app.post("/admin/embeddings/batch/process-analytics", dependencies=[Depends(require_admin)])
 def process_ai_analytics(db: Session = Depends(connection.get_db)):
     return admin_tasks.calculate_ai_analytics(db)
+
+
+# --- CITATIONS MODULE ENDPOINTS ---
+
+class ResolveConflictDTO(BaseModel):
+    reference_id: int
+    action: str  # "associate" | "create_new" | "keep_current"
+    candidate_author_id: Optional[int] = None
+    new_author_name: Optional[str] = None
+
+
+@app.post("/api/citations/extract-pagedetect", dependencies=[Depends(require_admin)])
+def extract_pagedetect(limit: Optional[int] = None, db: Session = Depends(get_db)):
+    """
+    Fase 1: Dispara o pipeline OpenAI Batch de identificação da faixa de páginas bibliográficas via gpt-5.4-nano.
+    """
+    return citation_parser.start_page_detection_pipeline(db, limit=limit)
+
+
+@app.post("/api/citations/collect-pagedetect", dependencies=[Depends(require_admin)])
+def collect_pagedetect(batch_id: Optional[str] = None, db: Session = Depends(get_db)):
+    """
+    Fase 1 (Coleta): Coleta as páginas de referências detectadas, abre os PDFs, extrai o texto, segmenta e insere as citações brutas.
+    """
+    return citation_parser.collect_page_detection_pipeline(db, batch_id=batch_id)
+
+
+@app.post("/api/citations/extract-parsing", dependencies=[Depends(require_admin)])
+def extract_parsing(limit: Optional[int] = 1500, db: Session = Depends(get_db)):
+    """
+    Fase 2: Dispara o pipeline OpenAI Batch para estruturação semântica em blocos de 10 via gpt-5.4-mini.
+    """
+    return citation_parser.start_citation_parsing_pipeline(db, limit_citations=limit)
+
+
+@app.post("/api/citations/collect-parsing", dependencies=[Depends(require_admin)])
+def collect_parsing(batch_id: Optional[str] = None, db: Session = Depends(get_db)):
+    """
+    Fase 2 (Coleta): Coleta as citações estruturadas, executa o algoritmo de resolução de entidades e lida com ambiguidades.
+    """
+    return citation_parser.collect_citation_parsing_pipeline(db, batch_id=batch_id)
+
+
+@app.get("/api/citations/pending-conflicts")
+def get_pending_conflicts(db: Session = Depends(get_db)):
+    """
+    Retorna as citações pendentes de validação manual devido a homônimos ou iniciais parecidas.
+    """
+    pending_refs = db.query(models.CitedReference).options(
+        joinedload(models.CitedReference.canonical_author),
+        joinedload(models.CitedReference.publication)
+    ).filter(models.CitedReference.validation_status == 'pending').all()
+    
+    results = []
+    for ref in pending_refs:
+        candidates = []
+        if ref.canonical_author:
+            name = ref.canonical_author.canonical_name.upper()
+            match = re.match(r'^([A-Z\-\s]+),\s+([A-Z])', name)
+            if match:
+                surname = match.group(1).strip()
+                initial = match.group(2)
+                
+                # Procura autores completos canônicos com mesmo sobrenome e inicial
+                all_authors = db.query(models.CanonicalAuthor).all()
+                for c in all_authors:
+                    c_upper = c.canonical_name.upper()
+                    c_match = re.match(r'^([A-Z\-\s]+),\s+([A-Z])', c_upper)
+                    if c_match:
+                        c_surname = c_match.group(1).strip()
+                        c_initial = c_match.group(2)
+                        # Descarta o próprio autor de teste da citação
+                        if c_surname == surname and c_initial == initial and c.id != ref.canonical_author.id:
+                            candidates.append({
+                                "id": c.id,
+                                "canonical_name": c.canonical_name
+                            })
+                            
+        results.append({
+            "id": ref.id,
+            "raw_text": ref.raw_text,
+            "parsed_title": ref.parsed_title,
+            "parsed_year": ref.parsed_year,
+            "publication_type": ref.publication_type,
+            "university": ref.university,
+            "publication_id": ref.publication_id,
+            "publication_title": ref.publication.titulo if ref.publication else "N/A",
+            "current_author": {
+                "id": ref.canonical_author_id,
+                "canonical_name": ref.canonical_author.canonical_name if ref.canonical_author else "N/A"
+            },
+            "candidates": candidates
+        })
+    return results
+
+
+@app.post("/api/citations/resolve-conflict")
+def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
+    """
+    Curadoria manual de homônimos de autor citado.
+    """
+    ref = db.query(models.CitedReference).filter(models.CitedReference.id == dto.reference_id).first()
+    if not ref:
+        raise HTTPException(status_code=404, detail="Referência citada não encontrada.")
+        
+    if dto.action == "associate":
+        if not dto.candidate_author_id:
+            raise HTTPException(status_code=400, detail="candidate_author_id é necessário para associar.")
+        candidate = db.query(models.CanonicalAuthor).filter(models.CanonicalAuthor.id == dto.candidate_author_id).first()
+        if not candidate:
+            raise HTTPException(status_code=404, detail="Autor candidato não encontrado.")
+            
+        ref.canonical_author_id = candidate.id
+        ref.validation_status = "approved"
+        
+        # Cria alias para associar a grafia antiga à nova
+        alias_name = ref.raw_text.split(",")[0]
+        existing_alias = db.query(models.AuthorAlias).filter(
+            models.AuthorAlias.canonical_author_id == candidate.id,
+            models.AuthorAlias.alias_name == ref.raw_text
+        ).first()
+        if not existing_alias:
+            try:
+                new_alias = models.AuthorAlias(canonical_author_id=candidate.id, alias_name=ref.raw_text[:100])
+                db.add(new_alias)
+            except Exception:
+                db.rollback()
+                
+    elif dto.action == "create_new":
+        if not dto.new_author_name:
+            raise HTTPException(status_code=400, detail="new_author_name é necessário para criar.")
+            
+        new_author = models.CanonicalAuthor(canonical_name=dto.new_author_name, validation_need=0)
+        db.add(new_author)
+        db.commit()
+        
+        ref.canonical_author_id = new_author.id
+        ref.validation_status = "approved"
+        
+        new_alias = models.AuthorAlias(canonical_author_id=new_author.id, alias_name=dto.new_author_name)
+        db.add(new_alias)
+        
+    elif dto.action == "keep_current":
+        ref.validation_status = "approved"
+        if ref.canonical_author:
+            ref.canonical_author.validation_need = 0
+            
+    db.commit()
+    return {"status": "success", "message": "Conflito resolvido com sucesso."}
+
+
+@app.get("/api/citations/list")
+def list_citations(
+    skip: int = 0,
+    limit: int = 50,
+    search_author: Optional[str] = None,
+    search_title: Optional[str] = None,
+    pub_type: Optional[str] = None,
+    year: Optional[int] = None,
+    university: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    """
+    Busca paginada e estruturada das referências bibliográficas do acervo.
+    """
+    query = db.query(models.CitedReference).options(
+        joinedload(models.CitedReference.canonical_author),
+        joinedload(models.CitedReference.publication)
+    )
+    
+    if search_author:
+        query = query.join(models.CanonicalAuthor).filter(
+            models.CanonicalAuthor.canonical_name.ilike(f"%{search_author}%")
+        )
+    if search_title:
+        query = query.filter(models.CitedReference.parsed_title.ilike(f"%{search_title}%"))
+    if pub_type:
+        query = query.filter(models.CitedReference.publication_type == pub_type)
+    if year:
+        query = query.filter(models.CitedReference.parsed_year == year)
+    if university:
+        query = query.filter(models.CitedReference.university.ilike(f"%{university}%"))
+        
+    total = query.count()
+    items = query.offset(skip).limit(limit).all()
+    
+    return {
+        "total": total,
+        "items": [{
+            "id": item.id,
+            "raw_text": item.raw_text,
+            "parsed_title": item.parsed_title or "N/A",
+            "parsed_year": item.parsed_year or "N/A",
+            "publication_type": item.publication_type or "Outros",
+            "university": item.university or "N/A",
+            "validation_status": item.validation_status,
+            "publication_title": item.publication.titulo if item.publication else "N/A",
+            "author_name": item.canonical_author.canonical_name if item.canonical_author else "N/A"
+        } for item in items]
+    }
+
+
+@app.get("/api/citations/network")
+def get_citation_network(limit_nodes: int = 100, db: Session = Depends(get_db)):
+    """
+    Gera a rede de co-citação e as métricas cientométricas (Degree e Betweenness).
+    """
+    refs = db.query(models.CitedReference).options(
+        joinedload(models.CitedReference.canonical_author)
+    ).filter(
+        models.CitedReference.canonical_author_id.isnot(None),
+        models.CitedReference.validation_status == 'approved'
+    ).all()
+    
+    pub_to_authors = {}
+    author_counts = {}
+    author_id_to_name = {}
+    
+    for r in refs:
+        if not r.canonical_author:
+            continue
+        auth_id = r.canonical_author_id
+        auth_name = r.canonical_author.canonical_name
+        author_id_to_name[auth_id] = auth_name
+        author_counts[auth_id] = author_counts.get(auth_id, 0) + 1
+        
+        if r.publication_id not in pub_to_authors:
+            pub_to_authors[r.publication_id] = set()
+        pub_to_authors[r.publication_id].add(auth_id)
+        
+    co_citations = {}
+    for pub_id, auth_set in pub_to_authors.items():
+        auth_list = list(auth_set)
+        for i in range(len(auth_list)):
+            for j in range(i + 1, len(auth_list)):
+                a1, a2 = auth_list[i], auth_list[j]
+                if a1 > a2:
+                    a1, a2 = a2, a1
+                co_citations[(a1, a2)] = co_citations.get((a1, a2), 0) + 1
+                
+    nodes = []
+    links = []
+    
+    top_author_ids = sorted(author_counts.keys(), key=lambda x: author_counts[x], reverse=True)[:limit_nodes]
+    top_author_set = set(top_author_ids)
+    
+    if not top_author_ids:
+        return {"nodes": [], "links": []}
+        
+    try:
+        import networkx as nx
+        G = nx.Graph()
+        
+        for (a1, a2), weight in co_citations.items():
+            if a1 in top_author_set and a2 in top_author_set:
+                G.add_edge(a1, a2, weight=weight)
+                
+        degree_centrality = nx.degree_centrality(G)
+        try:
+            betweenness_centrality = nx.betweenness_centrality(G, weight='weight')
+        except:
+            betweenness_centrality = {}
+            
+        for auth_id in top_author_ids:
+            nodes.append({
+                "id": str(auth_id),
+                "name": author_id_to_name[auth_id],
+                "citations": author_counts[auth_id],
+                "degree": float(degree_centrality.get(auth_id, 0.0)),
+                "betweenness": float(betweenness_centrality.get(auth_id, 0.0))
+            })
+            
+        for (a1, a2), weight in co_citations.items():
+            if a1 in top_author_set and a2 in top_author_set:
+                links.append({
+                    "source": str(a1),
+                    "target": str(a2),
+                    "weight": weight
+                })
+    except ImportError:
+        neighbors = {}
+        for (a1, a2), weight in co_citations.items():
+            if a1 in top_author_set and a2 in top_author_set:
+                if a1 not in neighbors: neighbors[a1] = set()
+                if a2 not in neighbors: neighbors[a2] = set()
+                neighbors[a1].add(a2)
+                neighbors[a2].add(a1)
+                
+        for auth_id in top_author_ids:
+            num_neighbors = len(neighbors.get(auth_id, []))
+            max_possible = len(top_author_set) - 1
+            deg = float(num_neighbors / max_possible) if max_possible > 0 else 0.0
+            nodes.append({
+                "id": str(auth_id),
+                "name": author_id_to_name[auth_id],
+                "citations": author_counts[auth_id],
+                "degree": deg,
+                "betweenness": 0.0
+            })
+            
+        for (a1, a2), weight in co_citations.items():
+            if a1 in top_author_set and a2 in top_author_set:
+                links.append({
+                    "source": str(a1),
+                    "target": str(a2),
+                    "weight": weight
+                })
+                
+    return {
+        "nodes": nodes,
+        "links": links
+    }

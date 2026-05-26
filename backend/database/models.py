@@ -65,6 +65,7 @@ class Publication(Base):
 
     ppg = relationship("PPG", back_populates="publications")
     embedding = relationship("PublicationEmbedding", back_populates="publication", uselist=False)
+    cited_references = relationship("CitedReference", back_populates="publication", cascade="all, delete-orphan")
 
 class PublicationEmbedding(Base):
     __tablename__ = 'publication_embeddings'
@@ -165,4 +166,55 @@ class AnalysisLog(Base):
     timestamp = Column(DateTime, default=datetime.utcnow)
     
     user = relationship("User")
+    publication = relationship("Publication")
+
+
+class CitedReference(Base):
+    __tablename__ = 'cited_references'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False)
+    raw_text = Column(Text, nullable=False) # Texto bruto na íntegra
+    parsed_title = Column(String, nullable=True)
+    parsed_year = Column(Integer, nullable=True)
+    publication_type = Column(String, nullable=True)
+    university = Column(String, nullable=True)
+    
+    canonical_author_id = Column(Integer, ForeignKey('canonical_authors.id'), nullable=True)
+    validation_status = Column(String, nullable=False, default='approved') # 'pending' | 'approved' | 'edited'
+    
+    publication = relationship("Publication", back_populates="cited_references")
+    canonical_author = relationship("CanonicalAuthor", back_populates="references")
+
+
+class CanonicalAuthor(Base):
+    __tablename__ = 'canonical_authors'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    canonical_name = Column(String, unique=True, nullable=False) # ex: CONTI, Alana
+    validation_need = Column(Integer, nullable=False, default=0) # boolean (0 ou 1)
+    
+    references = relationship("CitedReference", back_populates="canonical_author")
+    aliases = relationship("AuthorAlias", back_populates="canonical_author", cascade="all, delete-orphan")
+
+
+class AuthorAlias(Base):
+    __tablename__ = 'author_aliases'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    canonical_author_id = Column(Integer, ForeignKey('canonical_authors.id'), nullable=False)
+    alias_name = Column(String, unique=True, nullable=False) # ex: CONTI, A. C.
+    
+    canonical_author = relationship("CanonicalAuthor", back_populates="aliases")
+
+
+class ReferenceExtractionLog(Base):
+    __tablename__ = 'reference_extraction_logs'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False, unique=True)
+    status = Column(String, nullable=False) # SUCCESS | FAILED_NO_HEADER | FAILED_OCR_EMPTY | FAILED_PARSING
+    error_message = Column(Text, nullable=True)
+    executed_at = Column(DateTime, default=datetime.utcnow)
+    
     publication = relationship("Publication")

@@ -320,3 +320,64 @@ export const processAIAnalytics = async () => {
     const response = await api.post('/admin/embeddings/batch/process-analytics');
     return response.data;
 };
+
+// --- CITATIONS API ---
+
+export const startPageDetectBatch = async (limit = null) => {
+    let url = '/api/citations/extract-pagedetect';
+    if (limit) url += `?limit=${limit}`;
+    const response = await api.post(url);
+    return response.data;
+};
+
+export const collectPageDetectBatch = async (batchId = null) => {
+    let url = '/api/citations/collect-pagedetect';
+    if (batchId) url += `?batch_id=${batchId}`;
+    const response = await api.post(url);
+    return response.data;
+};
+
+export const startParsingBatch = async (limit = 1500) => {
+    let url = `/api/citations/extract-parsing?limit=${limit}`;
+    const response = await api.post(url);
+    return response.data;
+};
+
+export const collectParsingBatch = async (batchId = null) => {
+    let url = '/api/citations/collect-parsing';
+    if (batchId) url += `?batch_id=${batchId}`;
+    const response = await api.post(url);
+    return response.data;
+};
+
+export const getPendingConflicts = async () => {
+    const response = await api.get('/api/citations/pending-conflicts');
+    return response.data;
+};
+
+export const resolveConflict = async (referenceId, action, candidateAuthorId = null, newAuthorName = null) => {
+    const response = await api.post('/api/citations/resolve-conflict', {
+        reference_id: referenceId,
+        action,
+        candidate_author_id: candidateAuthorId,
+        new_author_name: newAuthorName
+    });
+    return response.data;
+};
+
+export const getCitationsList = async (page = 1, limit = 50, filters = {}) => {
+    const skip = (page - 1) * limit;
+    let url = `/api/citations/list?skip=${skip}&limit=${limit}`;
+    if (filters.author) url += `&search_author=${encodeURIComponent(filters.author)}`;
+    if (filters.title) url += `&search_title=${encodeURIComponent(filters.title)}`;
+    if (filters.type && filters.type !== 'all') url += `&pub_type=${encodeURIComponent(filters.type)}`;
+    if (filters.year) url += `&year=${filters.year}`;
+    if (filters.university) url += `&university=${encodeURIComponent(filters.university)}`;
+    const response = await api.get(url);
+    return response.data;
+};
+
+export const getCitationNetwork = async (limitNodes = 100) => {
+    const response = await api.get(`/api/citations/network?limit_nodes=${limitNodes}`);
+    return response.data;
+};

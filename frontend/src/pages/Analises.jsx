@@ -6,10 +6,11 @@ import PalavrasChave from '../components/PalavrasChave';
 import Amostra from '../components/Amostra';
 import Tematica from '../components/Tematica';
 import TopicoEspecifico from '../components/TopicoEspecifico';
+import CitationsAnalysis from '../components/CitationsAnalysis';
 import DashboardHeader from '../components/DashboardHeader';
 import GlobalFilters from '../components/GlobalFilters';
 import { getAnalysisTrackingStats, getUniversities, getPpgTypesStats } from '../services/api';
-import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2, Sparkles } from 'lucide-react';
+import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2, Sparkles, BookOpen } from 'lucide-react';
 
 const Analises = () => {
     const location = useLocation();
@@ -102,6 +103,8 @@ const Analises = () => {
                 return <PalavrasChave filters={filters} refreshKey={refreshKey} engine={engine} />;
             case 'tematica':
                 return <Tematica filters={filters} refreshKey={refreshKey} engine={engine} />;
+            case 'referencias':
+                return <CitationsAnalysis filters={filters} refreshKey={refreshKey} />;
             case 'topico_especifico':
                 return <TopicoEspecifico filters={filters} refreshKey={refreshKey} initialBasketIds={location.state?.loadAnalysis || null} />;
 
@@ -187,6 +190,16 @@ const Analises = () => {
                                 >
                                     <Share2 size={18} />
                                     <span>Temática</span>
+                                </button>
+                                <button
+                                    onClick={() => setSelectedAspect('referencias')}
+                                    className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'referencias'
+                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
+                                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                                        }`}
+                                >
+                                    <BookOpen size={18} />
+                                    <span>Referências</span>
                                 </button>
                                 <button
                                     onClick={() => setSelectedAspect('topico_especifico')}

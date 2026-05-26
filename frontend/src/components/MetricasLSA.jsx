@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import createPlotlyComponent from 'react-plotly.js/factory';
 import Plotly from 'plotly.js-dist-min';
 import ForceGraph2D from 'react-force-graph-2d';
 import { getIntraClusterMetrics, getInterClusterMetrics } from '../services/api';
 import Card from './Card';
 import Spinner from './Spinner';
-import { HelpCircle, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Network, BarChart3, Binary, FileImage } from 'lucide-react';
+import { HelpCircle, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Network, BarChart3, Binary, FileImage, Globe, Star, Palette } from 'lucide-react';
 import html2canvas from 'html2canvas';
 
 const Plot = createPlotlyComponent(Plotly);
@@ -18,11 +18,17 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
 
     const [showIntraExp, setShowIntraExp] = useState(false);
     const [showInterExp, setShowInterExp] = useState(false);
-    
+
+    // Estado de coloração do gráfico Intra-Cluster ('default', 'regiao', 'nota')
+    const [intraColorMode, setIntraColorMode] = useState('default');
+
+    // Estado do Carrossel Intra-Cluster (0: Barras de Coesão, 1: Dispersão Coesão x Idade)
+    const [currentIntraSlide, setCurrentIntraSlide] = useState(0);
+
     // Estado do Carrossel Inter-Cluster (0: Grafo, 1: Heatmap)
     const [currentInterSlide, setCurrentInterSlide] = useState(0);
     const [showHeatmapValues, setShowHeatmapValues] = useState(false);
-    
+
     // Referências para Download de Imagens
     const intraRef = useRef(null);
     const heatmapRef = useRef(null);
@@ -35,6 +41,21 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
     const handleDownload = async (ref, filename) => {
         if (!ref.current) return;
         try {
+            // Se houver um gráfico do Plotly no container, e não houver legenda HTML ativa abaixo dele
+            // (ou seja, nos modos padrão ou nos slides de dispersão), usamos a exportação nativa do Plotly.
+            // Isso garante 100% de qualidade e fidelidade das escalas de cores (linearGradient/defs) e grades.
+            const plotlyEl = ref.current.querySelector('.js-plotly-plot');
+            if (plotlyEl && (currentIntraSlide > 0 || intraColorMode === 'default' || filename.includes('heatmap'))) {
+                await Plotly.downloadImage(plotlyEl, {
+                    format: 'png',
+                    width: plotlyEl.offsetWidth || 1000,
+                    height: plotlyEl.offsetHeight || 550,
+                    filename: filename.replace('.png', '')
+                });
+                return;
+            }
+
+            // Fallback para html2canvas nos cenários de grafos D3 ou gráficos com legendas HTML customizadas embaixo
             const canvas = await html2canvas(ref.current, { backgroundColor: '#ffffff', scale: 2 });
             const dataUrl = canvas.toDataURL('image/png');
             const link = document.createElement('a');
@@ -82,7 +103,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
                 }
             };
             window.addEventListener('resize', handleResize);
-            
+
             // Ajuste fino da Física D3 para evitar sobreposição
             if (graphRef.current) {
                 // Aumentar drasticamente a repulsão (Antigravidade)
@@ -90,27 +111,61 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
                 // Aumentar a distância padrão das conexões
                 graphRef.current.d3Force('link').distance(80);
             }
-            
+
             return () => window.removeEventListener('resize', handleResize);
         }
     }, [loadingInter, interData]);
+
+    const regionColors = {
+        'NORTE': '#0055d4',
+        'NORDESTE': '#ff8c00',
+        'CENTRO-OESTE': '#00a86b',
+        'SUDESTE': '#d11141',
+        'SUL': '#6a0dad',
+        'N/A': '#d1d5db'
+    };
+
+    const notaColors = {
+        '3': '#0055d4',
+        '4': '#ff8c00',
+        '5': '#00a86b',
+        '6': '#d11141',
+        '7': '#6a0dad',
+        'N/A': '#d1d5db'
+    };
+
+    const getIntraMarker = () => {
+        if (intraColorMode === 'regiao') {
+            return {
+                color: intraData.map(d => regionColors[(d.regiao || 'N/A').toUpperCase()] || '#d1d5db'),
+                showscale: false
+            };
+        } else if (intraColorMode === 'nota') {
+            return {
+                color: intraData.map(d => notaColors[d.nota] || '#d1d5db'),
+                showscale: false
+            };
+        } else {
+            return {
+                color: intraData.map(d => d.cohesion),
+                colorscale: 'Viridis',
+                reversescale: true,
+                showscale: true,
+                colorbar: { title: 'Coesão' }
+            };
+        }
+    };
 
     const intraPlotData = [{
         type: 'bar',
         x: intraData.map(d => d.cohesion),
         y: intraData.map(d => d.ppg),
         orientation: 'h',
-        marker: {
-            color: intraData.map(d => d.cohesion),
-            colorscale: 'Viridis',
-            reversescale: true,
-            showscale: true,
-            colorbar: { title: 'Coesão' }
-        },
+        marker: getIntraMarker(),
         text: intraData.map(d => d.cohesion.toFixed(4)),
         textposition: 'auto',
-        customdata: intraData.map(d => d.size),
-        hovertemplate: '<b>%{y}</b><br>Coesão: %{x:.4f}<br>Total de Trabalhos: <b>%{customdata}</b><extra></extra>'
+        customdata: intraData.map(d => [d.size, d.regiao || 'N/A', d.nota || 'N/A']),
+        hovertemplate: '<b>%{y}</b><br>Coesão: %{x:.4f}<br>Região: <b>%{customdata[1]}</b><br>Nota CAPES: <b>%{customdata[2]}</b><br>Total de Trabalhos: <b>%{customdata[0]}</b><extra></extra>'
     }];
 
     const intraLayout = {
@@ -121,10 +176,258 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
         yaxis: { title: 'Programas de Pós-Graduação (PPGs)', automargin: true }
     };
 
+    const ppgColors = useMemo(() => {
+        const uniquePPGs = [...new Set(intraData.map(d => d.ppg))];
+        const colorPalette = [
+            '#636EFA', '#EF553B', '#00CC96', '#AB63FA', '#FFA15A',
+            '#19D3F3', '#FF6692', '#B6E880', '#FF97FF', '#FECB52',
+            '#0d0887', '#46039f', '#7201a8', '#9c179e', '#bd3786',
+            '#d8576b', '#ed7953', '#fb9f3a', '#fdca26', '#f0f921',
+            '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',
+            '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'
+        ];
+        const mapping = {};
+        uniquePPGs.forEach((ppg, i) => {
+            mapping[ppg] = colorPalette[i % colorPalette.length];
+        });
+        return mapping;
+    }, [intraData]);
+
+    const scatterPoints = useMemo(() => {
+        return intraData.filter(d => d.ano_criacao !== null && d.ano_criacao !== undefined);
+    }, [intraData]);
+
+    const scatterPlotData = useMemo(() => {
+        if (scatterPoints.length === 0) return [];
+
+        const groups = {};
+        let getGroupKey, getGroupName, getColors;
+
+        if (intraColorMode === 'default') {
+            getGroupKey = (d) => d.ppg;
+            getGroupName = (key) => key;
+            getColors = ppgColors;
+        } else if (intraColorMode === 'regiao') {
+            getGroupKey = (d) => d.regiao || 'N/A';
+            getGroupName = (key) => key;
+            getColors = regionColors;
+        } else if (intraColorMode === 'nota') {
+            getGroupKey = (d) => d.nota || 'N/A';
+            getGroupName = (key) => `Nota ${key}`;
+            getColors = notaColors;
+        }
+
+        scatterPoints.forEach(d => {
+            const key = getGroupKey(d);
+            if (!groups[key]) groups[key] = [];
+            groups[key].push(d);
+        });
+
+        return Object.entries(groups).map(([key, points]) => {
+            const color = getColors[key] || (getColors[key.toUpperCase()] || '#d1d5db');
+            return {
+                name: getGroupName(key),
+                x: points.map(d => 2026 - d.ano_criacao),
+                y: points.map(d => d.cohesion),
+                mode: 'markers',
+                type: 'scatter',
+                marker: {
+                    size: 12,
+                    color: color,
+                    opacity: 0.85,
+                    line: { width: 1.5, color: '#ffffff' }
+                },
+                text: points.map(d => d.ppg),
+                customdata: points.map(d => [d.size, d.regiao || 'N/A', d.nota || 'N/A', d.ano_criacao, 2026 - d.ano_criacao]),
+                hovertemplate: '<b>%{text}</b><br>Idade: <b>%{customdata[4]} anos</b> (Criado em %{customdata[3]})<br>Coesão: <b>%{y:.4f}</b><br>Região: <b>%{customdata[1]}</b><br>Nota CAPES: <b>%{customdata[2]}</b><br>Total de Trabalhos: <b>%{customdata[0]}</b><extra></extra>'
+            };
+        });
+    }, [scatterPoints, intraColorMode, ppgColors, regionColors, notaColors]);
+
+    const trendLineData = useMemo(() => {
+        if (scatterPoints.length < 2) return null;
+
+        const xValues = scatterPoints.map(d => 2026 - d.ano_criacao);
+        const yValues = scatterPoints.map(d => d.cohesion);
+        const n = scatterPoints.length;
+
+        let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+        for (let i = 0; i < n; i++) {
+            sumX += xValues[i];
+            sumY += yValues[i];
+            sumXY += xValues[i] * yValues[i];
+            sumXX += xValues[i] * xValues[i];
+        }
+
+        const denominator = (n * sumXX - sumX * sumX);
+        if (denominator === 0) return null;
+
+        const slope = (n * sumXY - sumX * sumY) / denominator;
+        const intercept = (sumY - slope * sumX) / n;
+
+        const minX = Math.min(...xValues);
+        const maxX = Math.max(...xValues);
+
+        return {
+            x: [minX, maxX],
+            y: [slope * minX + intercept, slope * maxX + intercept],
+            slope,
+            intercept
+        };
+    }, [scatterPoints]);
+
+    const finalScatterPlotData = useMemo(() => {
+        const traces = [...scatterPlotData];
+        if (trendLineData) {
+            traces.push({
+                type: 'scatter',
+                mode: 'lines',
+                x: trendLineData.x,
+                y: trendLineData.y,
+                name: 'Linha de Tendência',
+                line: {
+                    color: 'rgba(79, 70, 229, 0.65)',
+                    width: 1.2,
+                    dash: 'dash'
+                },
+                hoverinfo: 'text',
+                text: `Tendência: y = ${trendLineData.slope.toFixed(4)}x + ${trendLineData.intercept.toFixed(4)}`,
+                showlegend: true
+            });
+        }
+        return traces;
+    }, [scatterPlotData, trendLineData]);
+
+    const scatterLayout = {
+        autosize: true,
+        height: 500,
+        margin: { l: 80, r: 20, t: 35, b: 80 },
+        xaxis: {
+            title: 'Idade do Programa (Anos desde a Criação)',
+            showgrid: true,
+            zeroline: false,
+            range: [0, 60],
+            tickvals: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+            ticktext: ['5', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55', '60']
+        },
+        yaxis: { title: 'Grau de Coesão (Similaridade de Cosseno)', range: [0, 1], showgrid: true },
+        hovermode: 'closest',
+        legend: {
+            orientation: 'h',
+            yanchor: 'top',
+            y: -0.15,
+            xanchor: 'center',
+            x: 0.5,
+            font: { size: 9 },
+            bgcolor: 'rgba(255,255,255,0.5)',
+        },
+        paper_bgcolor: 'rgba(0,0,0,0)',
+        plot_bgcolor: 'rgba(250, 250, 250, 0.7)',
+    };
+
+    const ageGradePlotData = useMemo(() => {
+        if (scatterPoints.length === 0) return [];
+
+        if (intraColorMode === 'nota') {
+            // Modo "Por Similaridade": traço único com escala de cores contínua e barra lateral
+            return [{
+                name: 'Programas',
+                x: scatterPoints.map(d => parseInt(d.nota) || 0),
+                y: scatterPoints.map(d => 2026 - d.ano_criacao),
+                mode: 'markers',
+                type: 'scatter',
+                marker: {
+                    size: 14,
+                    color: scatterPoints.map(d => d.cohesion),
+                    colorscale: 'Viridis',
+                    reversescale: true,
+                    showscale: true,
+                    colorbar: { title: 'Coesão' },
+                    opacity: 0.9,
+                    line: { width: 1.5, color: '#ffffff' }
+                },
+                text: scatterPoints.map(d => d.ppg),
+                customdata: scatterPoints.map(d => [d.size, d.regiao || 'N/A', d.nota || 'N/A', d.ano_criacao, d.cohesion]),
+                hovertemplate: '<b>%{text}</b><br>Nota CAPES: <b>%{x}</b><br>Idade: <b>%{y} anos</b> (Criado em %{customdata[3]})<br>Coesão: <b>%{customdata[4]:.4f}</b><br>Região: <b>%{customdata[1]}</b><extra></extra>'
+            }];
+        }
+
+        // Modos "Por Programa" ou "Por Região": múltiplos traces agrupados com legendas correspondentes
+        const groups = {};
+        let getGroupKey, getGroupName, getColors;
+
+        if (intraColorMode === 'default') {
+            getGroupKey = (d) => d.ppg;
+            getGroupName = (key) => key;
+            getColors = ppgColors;
+        } else { // 'regiao'
+            getGroupKey = (d) => d.regiao || 'N/A';
+            getGroupName = (key) => key;
+            getColors = regionColors;
+        }
+
+        scatterPoints.forEach(d => {
+            const key = getGroupKey(d);
+            if (!groups[key]) groups[key] = [];
+            groups[key].push(d);
+        });
+
+        return Object.entries(groups).map(([key, points]) => {
+            const color = getColors[key] || (getColors[key.toUpperCase()] || '#d1d5db');
+            return {
+                name: getGroupName(key),
+                x: points.map(d => parseInt(d.nota) || 0),
+                y: points.map(d => 2026 - d.ano_criacao),
+                mode: 'markers',
+                type: 'scatter',
+                marker: {
+                    size: 14,
+                    color: color,
+                    opacity: 0.85,
+                    line: { width: 1.5, color: '#ffffff' }
+                },
+                text: points.map(d => d.ppg),
+                customdata: points.map(d => [d.size, d.regiao || 'N/A', d.nota || 'N/A', d.ano_criacao, d.cohesion]),
+                hovertemplate: '<b>%{text}</b><br>Nota CAPES: <b>%{x}</b><br>Idade: <b>%{y} anos</b> (Criado em %{customdata[3]})<br>Coesão: <b>%{customdata[4]:.4f}</b><br>Região: <b>%{customdata[1]}</b><extra></extra>'
+            };
+        });
+    }, [scatterPoints, intraColorMode, ppgColors, regionColors, notaColors]);
+
+    const ageGradeLayout = {
+        autosize: true,
+        height: 500,
+        margin: { l: 80, r: 20, t: 35, b: 80 },
+        xaxis: { 
+            title: 'Nota CAPES', 
+            showgrid: true, 
+            zeroline: false,
+            range: [2.5, 7.5],
+            tickvals: [3, 4, 5, 6, 7]
+        },
+        yaxis: { 
+            title: 'Idade do Programa (Anos desde a Criação)', 
+            showgrid: true,
+            range: [0, 60],
+            tickvals: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
+        },
+        hovermode: 'closest',
+        legend: {
+            orientation: 'h',
+            yanchor: 'top',
+            y: -0.15,
+            xanchor: 'center',
+            x: 0.5,
+            font: { size: 9 },
+            bgcolor: 'rgba(255,255,255,0.5)',
+        },
+        paper_bgcolor: 'rgba(0,0,0,0)',
+        plot_bgcolor: 'rgba(250, 250, 250, 0.7)',
+    };
+
     // Fallback if data length is huge
     function max(a, b) { return a > b ? a : b; }
 
-    const heatmapTextColors = interData.matrix ? interData.matrix.map(row => 
+    const heatmapTextColors = interData.matrix ? interData.matrix.map(row =>
         row.map(val => {
             if (val >= 0.99) return 'rgba(0,0,0,0)';
             if (val >= 0.70) return '#ffffff'; // white text
@@ -162,16 +465,44 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
             {/* INTRA-CLUSTER */}
             <Card title={
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center w-full gap-4">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 bg-emerald-100 rounded-lg">
-                            <BarChart3 className="text-emerald-700" size={20} />
+                    <div className="flex flex-col md:flex-row items-start md:items-center gap-4">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2 bg-emerald-100 rounded-lg">
+                                <BarChart3 className="text-emerald-700" size={20} />
+                            </div>
+                            <div>
+                                <h3 className="text-sm font-bold text-gray-800">Coesão Temática (Intra-Cluster)</h3>
+                            </div>
                         </div>
-                        <div>
-                            <h3 className="text-sm font-bold text-gray-800">Coesão Temática (Intra-Cluster)</h3>
+
+                        <div className="flex items-center gap-2 bg-gray-50 px-3 py-1 rounded-full border border-gray-200 shadow-sm">
+                            <button
+                                onClick={() => setCurrentIntraSlide(prev => (prev === 0 ? 2 : prev - 1))}
+                                className="p-1 hover:bg-gray-200 rounded-full transition-colors text-gray-500"
+                            >
+                                <ChevronLeft size={18} />
+                            </button>
+                            <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest min-w-[170px] text-center">
+                                {currentIntraSlide === 0 && "Coesão por Programa"}
+                                {currentIntraSlide === 1 && "Dispersão: Coesão x Idade"}
+                                {currentIntraSlide === 2 && "Dispersão: Idade x Nota"}
+                            </span>
+                            <button
+                                onClick={() => setCurrentIntraSlide(prev => (prev === 2 ? 0 : prev + 1))}
+                                className="p-1 hover:bg-gray-200 rounded-full transition-colors text-gray-500"
+                            >
+                                <ChevronRight size={18} />
+                            </button>
                         </div>
                     </div>
-                    <button 
-                        onClick={() => handleDownload(intraRef, 'grafico_coesao_intra_cluster.png')}
+
+                    <button
+                        onClick={() => {
+                            let filename = 'grafico_coesao_intra_cluster.png';
+                            if (currentIntraSlide === 1) filename = 'dispersao_coesao_vs_idade.png';
+                            if (currentIntraSlide === 2) filename = 'dispersao_idade_vs_nota.png';
+                            handleDownload(intraRef, filename);
+                        }}
                         className="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium transition-colors flex items-center gap-2 shadow-sm whitespace-nowrap"
                     >
                         <FileImage size={16} /> <span className="text-xs font-bold">Baixar Gráfico</span>
@@ -179,14 +510,41 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
                 </div>
             }>
                 <div className="space-y-4">
-                    <button
-                        onClick={() => setShowIntraExp(!showIntraExp)}
-                        className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-500 hover:text-indigo-700 transition-colors w-fit group"
-                    >
-                        <HelpCircle size={12} className="group-hover:rotate-12 transition-transform" />
-                        <span>O que estamos analisando nesta sessão?</span>
-                        {showIntraExp ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                    </button>
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-4">
+                        <button
+                            onClick={() => setShowIntraExp(!showIntraExp)}
+                            className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-500 hover:text-indigo-700 transition-colors w-fit group"
+                        >
+                            <HelpCircle size={12} className="group-hover:rotate-12 transition-transform" />
+                            <span>O que estamos analisando nesta sessão?</span>
+                            {showIntraExp ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        </button>
+
+                        <div className="flex flex-wrap items-center gap-2 bg-gray-50 p-1 rounded-xl border border-gray-200 shadow-inner">
+                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">Colorir por:</span>
+                            <button
+                                onClick={() => setIntraColorMode('default')}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraColorMode === 'default' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                            >
+                                <Palette size={12} />
+                                <span>{currentIntraSlide === 0 ? "Padrão" : "Por Programa"}</span>
+                            </button>
+                            <button
+                                onClick={() => setIntraColorMode('regiao')}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraColorMode === 'regiao' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                            >
+                                <Globe size={12} />
+                                <span>{currentIntraSlide === 0 ? "Região" : "Por Região"}</span>
+                            </button>
+                            <button
+                                onClick={() => setIntraColorMode('nota')}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraColorMode === 'nota' ? 'bg-amber-500 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                            >
+                                <Star size={12} />
+                                <span>{currentIntraSlide === 2 ? "Por Similaridade" : "Nota CAPES"}</span>
+                            </button>
+                        </div>
+                    </div>
 
                     {showIntraExp && (
                         <div className="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/50 animate-in fade-in slide-in-from-top-1 duration-300">
@@ -201,16 +559,65 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
                     ) : intraData.length === 0 ? (
                         <div className="h-64 flex items-center justify-center text-gray-500">Dados insuficientes para cálculo intra-cluster.</div>
                     ) : (
-                        <div className="w-full bg-white rounded-xl border border-gray-100 relative" ref={intraRef}>
+                        <div className="w-full bg-white rounded-xl border border-gray-100 relative p-4 animate-in fade-in zoom-in-95 duration-500" ref={intraRef}>
+                            <h3 className="text-sm font-bold text-gray-700 text-center mt-2 mb-4">
+                                {currentIntraSlide === 0 && "Coesão Temática por PPG"}
+                                {currentIntraSlide === 1 && "Coesão Temática vs. Idade do Programa"}
+                                {currentIntraSlide === 2 && "Idade do Programa vs. Nota CAPES"}
+                            </h3>
                             <div className="overflow-x-auto pt-2">
-                                <Plot
-                                    data={intraPlotData}
-                                    layout={intraLayout}
-                                    config={{ responsive: true, displayModeBar: false }}
-                                    style={{ width: '100%' }}
-                                    useResizeHandler={true}
-                                />
+                                {currentIntraSlide === 0 && (
+                                    <Plot
+                                        data={intraPlotData}
+                                        layout={intraLayout}
+                                        config={{ responsive: true, displayModeBar: false }}
+                                        style={{ width: '100%' }}
+                                        useResizeHandler={true}
+                                    />
+                                )}
+                                {currentIntraSlide === 1 && (
+                                    <Plot
+                                        data={finalScatterPlotData}
+                                        layout={scatterLayout}
+                                        config={{ responsive: true, displayModeBar: false }}
+                                        style={{ width: '100%', height: '500px' }}
+                                        useResizeHandler={true}
+                                    />
+                                )}
+                                {currentIntraSlide === 2 && (
+                                    <Plot
+                                        data={ageGradePlotData}
+                                        layout={ageGradeLayout}
+                                        config={{ responsive: true, displayModeBar: false }}
+                                        style={{ width: '100%', height: '500px' }}
+                                        useResizeHandler={true}
+                                    />
+                                )}
                             </div>
+
+                            {currentIntraSlide === 0 && intraColorMode === 'regiao' && (
+                                <div className="flex flex-wrap items-center justify-center gap-4 mt-4 bg-gray-50 p-3 rounded-xl border border-gray-100/80">
+                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-wider">Regiões:</span>
+                                    {Object.entries(regionColors).map(([region, color]) => (
+                                        <div key={region} className="flex items-center gap-1.5 text-[10px] font-bold text-gray-600">
+                                            <span className="w-2.5 h-2.5 rounded-full shadow-inner" style={{ backgroundColor: color }}></span>
+                                            <span>{region}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {currentIntraSlide === 0 && intraColorMode === 'nota' && (
+                                <div className="flex flex-wrap items-center justify-center gap-4 mt-4 bg-gray-50 p-3 rounded-xl border border-gray-100/80">
+                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-wider">Notas CAPES:</span>
+                                    {Object.entries(notaColors).map(([nota, color]) => (
+                                        <div key={nota} className="flex items-center gap-1.5 text-[10px] font-bold text-gray-600">
+                                            <span className="w-2.5 h-2.5 rounded-full shadow-inner" style={{ backgroundColor: color }}></span>
+                                            <span>Nota {nota}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>
@@ -228,7 +635,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
                                 <h3 className="text-sm font-bold text-gray-800">Proximidade Semântica (Inter-Cluster)</h3>
                             </div>
                         </div>
-                        
+
                         <div className="flex items-center gap-2 bg-gray-50 px-3 py-1 rounded-full border border-gray-200">
                             <button
                                 onClick={() => setCurrentInterSlide(prev => (prev === 0 ? 1 : 0))}
@@ -247,17 +654,17 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
                             </button>
                         </div>
                     </div>
-                    
+
                     <div className="flex items-center gap-2">
                         {currentInterSlide === 0 && (
-                            <button 
+                            <button
                                 onClick={() => setShowHeatmapValues(!showHeatmapValues)}
                                 className={`px-2 py-1.5 text-[10px] font-bold rounded transition-colors shadow-sm border ${showHeatmapValues ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-gray-50 text-gray-500 border-gray-200 hover:bg-gray-100'}`}
                             >
                                 {showHeatmapValues ? 'Ocultar Valores' : 'Exibir Valores'}
                             </button>
                         )}
-                        <button 
+                        <button
                             onClick={() => handleDownload(currentInterSlide === 0 ? heatmapRef : containerRef, currentInterSlide === 0 ? 'heatmap_correlacao.png' : 'grafo_simbiose.png')}
                             className="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium transition-colors flex items-center gap-2 shadow-sm whitespace-nowrap"
                         >
@@ -332,13 +739,13 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
                                             nodeVal={node => Math.sqrt(node.val) * 1.5}
                                             linkWidth={link => Math.pow(link.weight, 3) * 4}
                                             linkColor={link => `rgba(99, 102, 241, ${link.weight * 0.6})`}
-                                            linkDirectionalParticles={link => link.weight > 0.65 ? 2 : 0} 
+                                            linkDirectionalParticles={link => link.weight > 0.65 ? 2 : 0}
                                             linkDirectionalParticleSpeed={link => link.weight * 0.01}
                                             linkDirectionalParticleWidth={2}
                                             nodeCanvasObject={(node, ctx, globalScale) => {
                                                 const label = node.name.split('/')[0];
                                                 const fontSize = 14 / globalScale;
-                                                
+
                                                 const nodeR = Math.sqrt(node.val) * 1.8;
 
                                                 ctx.beginPath();
@@ -352,14 +759,14 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
                                                 ctx.font = `bold ${fontSize}px Inter, sans-serif`;
                                                 ctx.textAlign = 'center';
                                                 ctx.textBaseline = 'top';
-                                                
+
                                                 const textY = node.y + nodeR + (3 / globalScale);
-                                                
+
                                                 ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
                                                 ctx.lineWidth = 4 / globalScale;
                                                 ctx.strokeText(label, node.x, textY);
-                                                
-                                                ctx.fillStyle = '#4b5563'; 
+
+                                                ctx.fillStyle = '#4b5563';
                                                 ctx.fillText(label, node.x, textY);
                                             }}
                                             d3Force="charge"

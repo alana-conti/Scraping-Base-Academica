@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { Settings, Cpu, RefreshCw, CheckCircle, AlertCircle, Clock, Filter, List, BarChart3 } from 'lucide-react';
+import { Settings, Cpu, RefreshCw, CheckCircle, AlertCircle, Clock, Filter, List, BarChart3, BookOpen, Layers, UserCheck, ShieldAlert, Check, X } from 'lucide-react';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -11,7 +11,13 @@ import {
     collectEmbeddingsBatch, 
     getEmbeddingsBatchStatus,
     getUniversities,
-    processAIAnalytics
+    processAIAnalytics,
+    startPageDetectBatch,
+    collectPageDetectBatch,
+    startParsingBatch,
+    collectParsingBatch,
+    getPendingConflicts,
+    resolveConflict
 } from '../services/api';
 
 const StatCard = ({ title, value, icon: Icon, colorClass, loading = false, isId = false }) => (
@@ -49,6 +55,80 @@ const AdminControl = () => {
     const [batchLimit, setBatchLimit] = useState('');
     const [universities, setUniversitiesList] = useState([]);
 
+    // Citations Mapping Batch State
+    const [citationsPdLimit, setCitationsPdLimit] = useState(10);
+    const [citationsParseLimit, setCitationsParseLimit] = useState(1500);
+    const [citationsLog, setCitationsLog] = useState([]);
+    const [runningCitationsJob, setRunningCitationsJob] = useState(false);
+
+    // Curation State
+    const [conflicts, setConflicts] = useState([]);
+    const [loadingConflicts, setLoadingConflicts] = useState(false);
+    const [resolvingId, setResolvingId] = useState(null);
+    const [curateActions, setCurateActions] = useState({});
+
+    const fetchConflicts = async () => {
+        setLoadingConflicts(true);
+        try {
+            const data = await getPendingConflicts();
+            setConflicts(data || []);
+            
+            // Initialize curate actions state for each conflict
+            const initialActions = {};
+            (data || []).forEach(c => {
+                initialActions[c.id] = {
+                    action: c.candidates && c.candidates.length > 0 ? 'associate' : 'create_new',
+                    candidateId: c.candidates && c.candidates.length > 0 ? c.candidates[0].id : '',
+                    newName: c.current_author ? c.current_author.canonical_name : ''
+                };
+            });
+            setCurateActions(initialActions);
+        } catch (error) {
+            console.error("Erro ao buscar conflitos de autor:", error);
+            setMessage({ type: 'error', text: "Erro ao buscar conflitos de autor." });
+        } finally {
+            setLoadingConflicts(false);
+        }
+    };
+
+    const handleCurateChange = (refId, field, value) => {
+        setCurateActions(prev => ({
+            ...prev,
+            [refId]: {
+                ...prev[refId],
+                [field]: value
+            }
+        }));
+    };
+
+    const submitResolution = async (refId) => {
+        const actionState = curateActions[refId];
+        if (!actionState) return;
+
+        setResolvingId(refId);
+        try {
+            const { action, candidateId, newName } = actionState;
+            const res = await resolveConflict(
+                refId,
+                action,
+                action === 'associate' ? parseInt(candidateId) : null,
+                action === 'create_new' ? newName : null
+            );
+
+            if (res.status === 'success') {
+                setMessage({ type: 'success', text: "Conflito resolvido com sucesso!" });
+                await fetchConflicts();
+            } else {
+                setMessage({ type: 'error', text: res.message || "Erro ao resolver conflito." });
+            }
+        } catch (error) {
+            console.error("Erro ao resolver conflito:", error);
+            setMessage({ type: 'error', text: "Falha na comunicação com o servidor." });
+        } finally {
+            setResolvingId(null);
+        }
+    };
+
     const fetchInitialData = async () => {
         setStatusLoading(true);
         try {
@@ -58,6 +138,7 @@ const AdminControl = () => {
             ]);
             setBatchStatus(statusData);
             setUniversitiesList(univsData);
+            await fetchConflicts();
         } catch (error) {
             console.error("Erro ao buscar dados iniciais", error);
         } finally {
@@ -141,6 +222,35 @@ const AdminControl = () => {
             setMessage({ type: 'error', text: 'Falha no processamento analítico.' });
         } finally {
             setProcessLoading(false);
+        }
+    };
+
+    const runCitationsPipelineStep = async (stepName, apiCall) => {
+        setRunningCitationsJob(true);
+        const timestamp = new Date().toLocaleTimeString();
+        setCitationsLog(prev => [`[${timestamp}] [Pipeline] Iniciando ${stepName}...`, ...prev]);
+        try {
+            const res = await apiCall();
+            const logTimestamp = new Date().toLocaleTimeString();
+            if (res.status === 'success') {
+                setCitationsLog(prev => [
+                    `[${logTimestamp}] [Resultado] Sucesso: ${res.message || 'Sem retorno de mensagem.'}`,
+                    ...prev
+                ]);
+                setMessage({ type: 'success', text: `Citações: ${res.message}` });
+            } else {
+                setCitationsLog(prev => [
+                    `[${logTimestamp}] [Resultado] ${res.status?.toUpperCase() || 'INFO'}: ${res.message || 'Sem retorno de mensagem.'}`,
+                    ...prev
+                ]);
+                setMessage({ type: 'info', text: res.message });
+            }
+        } catch (error) {
+            const errTimestamp = new Date().toLocaleTimeString();
+            setCitationsLog(prev => [`[${errTimestamp}] [ERRO] Falha técnica ao executar: ${error.message || error}`, ...prev]);
+            setMessage({ type: 'error', text: `Falha técnica: ${error.message || error}` });
+        } finally {
+            setRunningCitationsJob(false);
         }
     };
 
@@ -280,6 +390,327 @@ const AdminControl = () => {
                             <div className="text-sm text-gray-500">
                                 <p>O processamento via Batch API oferece 50% de desconto. Após coletar, execute a Análise de IA para gerar similaridades e visualização 3D.</p>
                             </div>
+                        </div>
+                    </Card>
+
+                    {/* CITATIONS MAPPING BATCH CONTROLS */}
+                    <Card title="Mapeamento de Referências Acadêmicas (OpenAI Batch)" className="lg:col-span-2 text-left">
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 p-4">
+                            {/* Left part: Controls (takes 2 cols on lg) */}
+                            <div className="lg:col-span-2 space-y-6">
+                                {/* Alert / Warning about paid tests */}
+                                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex gap-3 text-amber-800 text-xs">
+                                    <AlertCircle size={20} className="text-amber-500 flex-shrink-0" />
+                                    <div>
+                                        <p className="font-extrabold">Aviso de Custos e Faturamento</p>
+                                        <p className="mt-1 leading-relaxed text-amber-700 font-medium">
+                                            A extração utiliza a API OpenAI em lote (Batch Mode), que custa 50% menos e é assíncrona. Conforme as diretrizes, não realize testes de faturamento real sem confirmação manual. A coleta deve ser feita após a conclusão de cada job na plataforma OpenAI.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {/* Limits Configuration Section */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
+                                    <div className="space-y-1">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1">
+                                            <Filter size={10} /> Limite PDFs (Fase 1)
+                                        </label>
+                                        <input 
+                                            type="number" 
+                                            placeholder="Padrão: 10" 
+                                            value={citationsPdLimit}
+                                            onChange={(e) => setCitationsPdLimit(e.target.value)}
+                                            className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1">
+                                            <List size={10} /> Limite Citações (Fase 2)
+                                        </label>
+                                        <input 
+                                            type="number" 
+                                            placeholder="Padrão: 1500" 
+                                            value={citationsParseLimit}
+                                            onChange={(e) => setCitationsParseLimit(e.target.value)}
+                                            className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="space-y-4">
+                                    {/* FASE 1: Detecção de Páginas */}
+                                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 flex flex-col sm:flex-row gap-4 items-center justify-between">
+                                        <div className="space-y-1 text-left w-full sm:w-auto">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="bg-indigo-100 text-indigo-700 font-extrabold text-[9px] uppercase px-2 py-0.5 rounded">Fase 1</span>
+                                                <span className="text-[10px] font-bold text-gray-400">gpt-5.4-nano</span>
+                                            </div>
+                                            <h4 className="text-xs font-black text-gray-800 mt-1">Identificar Páginas Bibliográficas</h4>
+                                            <p className="text-[10px] text-gray-500 leading-normal max-w-sm">
+                                                Envia as últimas 20 páginas dos PDFs pendentes para identificar a faixa exata da bibliografia via OpenAI Batch.
+                                            </p>
+                                        </div>
+                                        <div className="flex gap-2 w-full sm:w-auto shrink-0 justify-end">
+                                            <Button 
+                                                onClick={() => runCitationsPipelineStep("Disparo Fase 1", () => startPageDetectBatch(citationsPdLimit ? parseInt(citationsPdLimit) : null))} 
+                                                loading={runningCitationsJob}
+                                                variant="primary"
+                                                className="text-xs px-4"
+                                            >
+                                                Disparar
+                                            </Button>
+                                            <Button 
+                                                onClick={() => runCitationsPipelineStep("Coleta Fase 1", () => collectPageDetectBatch())} 
+                                                loading={runningCitationsJob}
+                                                variant="secondary"
+                                                className="text-xs px-4"
+                                            >
+                                                Coletar
+                                            </Button>
+                                        </div>
+                                    </div>
+
+                                    {/* FASE 2: Parsing das Referências */}
+                                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 flex flex-col sm:flex-row gap-4 items-center justify-between">
+                                        <div className="space-y-1 text-left w-full sm:w-auto">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="bg-indigo-100 text-indigo-700 font-extrabold text-[9px] uppercase px-2 py-0.5 rounded">Fase 2</span>
+                                                <span className="text-[10px] font-bold text-gray-400">gpt-5.4-mini</span>
+                                            </div>
+                                            <h4 className="text-xs font-black text-gray-800 mt-1">Estruturar Citações ABNT em Lotes</h4>
+                                            <p className="text-[10px] text-gray-500 leading-normal max-w-sm">
+                                                Agrupa as citações brutas em lotes de 10 e extrai metadados estruturados de autor, título, ano, tipo e universidade.
+                                            </p>
+                                        </div>
+                                        <div className="flex gap-2 w-full sm:w-auto shrink-0 justify-end">
+                                            <Button 
+                                                onClick={() => runCitationsPipelineStep("Disparo Fase 2", () => startParsingBatch(citationsParseLimit ? parseInt(citationsParseLimit) : 1500))} 
+                                                loading={runningCitationsJob}
+                                                variant="primary"
+                                                className="text-xs px-4"
+                                            >
+                                                Disparar
+                                            </Button>
+                                            <Button 
+                                                onClick={() => runCitationsPipelineStep("Coleta Fase 2", () => collectParsingBatch())} 
+                                                loading={runningCitationsJob}
+                                                variant="secondary"
+                                                className="text-xs px-4"
+                                            >
+                                                Coletar
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Right part: Console Log Box (takes 1 col on lg) */}
+                            <div className="bg-gray-900 border border-gray-800 text-slate-300 rounded-xl shadow-lg p-5 flex flex-col h-[380px] lg:h-auto lg:min-h-[300px]">
+                                <h3 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3 pb-2 border-b border-slate-800 flex items-center justify-between text-left">
+                                    <span>Console de Eventos</span>
+                                    {runningCitationsJob && <RefreshCw size={12} className="animate-spin text-indigo-400" />}
+                                </h3>
+                                <div className="flex-1 overflow-y-auto space-y-2 font-mono text-[10px] select-text scrollbar-thin text-left">
+                                    {citationsLog.length === 0 ? (
+                                        <p className="text-slate-600 italic">Aguardando início de tarefas acadêmicas no pipeline...</p>
+                                    ) : (
+                                        citationsLog.map((log, idx) => (
+                                            <div key={idx} className="border-l-2 border-indigo-500/30 pl-2 leading-relaxed whitespace-pre-wrap break-all text-slate-300">
+                                                {log}
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </Card>
+
+                    {/* CURATION OF CONFLICTS CARD */}
+                    <Card title="Curadoria de Conflitos e Iniciais Parecidas" className="lg:col-span-2 text-left">
+                        <div className="p-4 space-y-6">
+                            {/* Alert explaining curatorship */}
+                            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 flex gap-3 text-indigo-900 text-xs">
+                                <ShieldAlert size={20} className="text-indigo-600 flex-shrink-0" />
+                                <div>
+                                    <p className="font-extrabold">Mapeamento e Desambiguação de Autores</p>
+                                    <p className="mt-1 leading-relaxed text-indigo-800 font-medium">
+                                        Variações na grafia da ABNT ou siglas idênticas que pertencem a pessoas distintas (ex: CONTI, Alana e CONTI, Amanda) foram identificadas. Use a curadoria manual para consolidar os registros no banco de dados canônico.
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Curation List Content */}
+                            {loadingConflicts ? (
+                                <div className="p-8 text-center text-gray-400">
+                                    <RefreshCw className="animate-spin text-indigo-600 inline mb-2" size={24} />
+                                    <p className="text-sm font-semibold">Carregando conflitos pendentes...</p>
+                                </div>
+                            ) : conflicts.length === 0 ? (
+                                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6 flex flex-col items-center justify-center text-center">
+                                    <div className="bg-emerald-100 text-emerald-800 p-3 rounded-full mb-3 shadow-inner">
+                                        <Check size={28} />
+                                    </div>
+                                    <p className="text-sm font-extrabold text-emerald-800">Nenhum conflito de autor pendente!</p>
+                                    <p className="text-xs text-emerald-600 font-bold mt-1">A integridade e desambiguação de autores de referência canônicos está 100% garantida.</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-6">
+                                    {conflicts.map(c => {
+                                        const actionState = curateActions[c.id] || { action: 'create_new', candidateId: '', newName: '' };
+                                        return (
+                                            <div key={c.id} className="bg-slate-50 border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-2 gap-6 transition-all hover:shadow-sm">
+                                                {/* Left: Metadata */}
+                                                <div className="space-y-3">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="bg-rose-100 text-rose-800 text-[10px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider">
+                                                            Ambiguidade Suspeita
+                                                        </span>
+                                                        <span className="text-[10px] text-gray-400 font-bold font-mono">Referência ID: #{c.id}</span>
+                                                    </div>
+                                                    
+                                                    <div className="bg-slate-900 border border-slate-800 text-slate-100 font-mono p-3 rounded-lg text-[11px] leading-relaxed select-text shadow-inner">
+                                                        <p className="text-slate-400 text-[9px] uppercase tracking-widest font-black mb-1">Referência Bruta Extraída:</p>
+                                                        {c.raw_text}
+                                                    </div>
+
+                                                    <div className="grid grid-cols-2 gap-3 text-[11px]">
+                                                        <div className="bg-white border border-gray-150 rounded-lg p-2.5 shadow-sm">
+                                                            <span className="text-gray-400 block font-bold text-[9px] uppercase tracking-wider mb-0.5">Título Mapeado:</span>
+                                                            <span className="font-extrabold text-gray-800 truncate block" title={c.parsed_title}>{c.parsed_title || '-'}</span>
+                                                        </div>
+                                                        <div className="bg-white border border-gray-150 rounded-lg p-2.5 shadow-sm">
+                                                            <span className="text-gray-400 block font-bold text-[9px] uppercase tracking-wider mb-0.5">Ano / Tipo:</span>
+                                                            <span className="font-extrabold text-gray-800">{c.parsed_year || '-'} | {c.publication_type || '-'}</span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="text-[10px] text-gray-400 leading-normal border-t border-slate-200 pt-2 flex flex-col gap-0.5">
+                                                        <p><span className="font-extrabold uppercase text-gray-500">Universidade Citada:</span> <span className="font-medium text-gray-700 font-bold">{c.university || 'N/A'}</span></p>
+                                                        <p className="truncate" title={c.publication_title}>
+                                                            <span className="font-extrabold uppercase text-gray-500">Extraído de:</span> <span className="font-medium text-gray-600 italic">"{c.publication_title}"</span>
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Right: Decision Panel */}
+                                                <div className="flex flex-col justify-between bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-4">
+                                                    <div className="space-y-3">
+                                                        <h4 className="text-[10px] font-black text-indigo-900 uppercase tracking-widest flex items-center gap-1">
+                                                            <UserCheck size={12} /> Ação Corretiva
+                                                        </h4>
+                                                        
+                                                        {/* Action Select Buttons */}
+                                                        <div className="grid grid-cols-3 gap-2">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleCurateChange(c.id, 'action', 'associate')}
+                                                                className={`px-2 py-2 rounded-lg border text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-1 ${
+                                                                    actionState.action === 'associate'
+                                                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
+                                                                        : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-slate-50'
+                                                                }`}
+                                                            >
+                                                                <span>Mesclar Autor</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleCurateChange(c.id, 'action', 'create_new')}
+                                                                className={`px-2 py-2 rounded-lg border text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-1 ${
+                                                                    actionState.action === 'create_new'
+                                                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
+                                                                        : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-slate-50'
+                                                                }`}
+                                                            >
+                                                                <span>Criar Novo</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleCurateChange(c.id, 'action', 'keep_current')}
+                                                                className={`px-2 py-2 rounded-lg border text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-1 ${
+                                                                    actionState.action === 'keep_current'
+                                                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
+                                                                        : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-slate-50'
+                                                                }`}
+                                                            >
+                                                                <span>Aprovar Atual</span>
+                                                            </button>
+                                                        </div>
+
+                                                        {/* Action Details Container */}
+                                                        <div className="bg-slate-50 border border-slate-250 rounded-lg p-3 text-xs leading-normal">
+                                                            {actionState.action === 'associate' && (
+                                                                <div className="space-y-2">
+                                                                    <label className="block text-[9px] font-black text-gray-400 uppercase tracking-wider">
+                                                                        Selecionar Autor Canônico Alvo:
+                                                                    </label>
+                                                                    {c.candidates && c.candidates.length > 0 ? (
+                                                                        <select
+                                                                            value={actionState.candidateId}
+                                                                            onChange={e => handleCurateChange(c.id, 'candidateId', e.target.value)}
+                                                                            className="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-gray-700"
+                                                                        >
+                                                                            {c.candidates.map(cand => (
+                                                                                <option key={cand.id} value={cand.id}>
+                                                                                    {cand.canonical_name} (ID: #{cand.id})
+                                                                                </option>
+                                                                            ))}
+                                                                        </select>
+                                                                    ) : (
+                                                                        <p className="text-[10px] text-amber-600 font-medium italic">
+                                                                            Nenhum candidato com iniciais idênticas no banco. Escolha "Criar Novo" ou "Aprovar Atual".
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                            )}
+
+                                                            {actionState.action === 'create_new' && (
+                                                                <div className="space-y-2">
+                                                                    <label className="block text-[9px] font-black text-gray-400 uppercase tracking-wider">
+                                                                        Nome Canônico Completo (Sobrenome, Prenome):
+                                                                    </label>
+                                                                    <input
+                                                                        type="text"
+                                                                        value={actionState.newName}
+                                                                        onChange={e => handleCurateChange(c.id, 'newName', e.target.value)}
+                                                                        className="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-gray-700"
+                                                                        placeholder="Ex: CONTI, Alana"
+                                                                    />
+                                                                    <p className="text-[9px] text-gray-450 leading-tight">
+                                                                        Esta ação cadastrará um novo registro canônico único para este autor de referência.
+                                                                    </p>
+                                                                </div>
+                                                            )}
+
+                                                            {actionState.action === 'keep_current' && (
+                                                                <div className="space-y-1">
+                                                                    <p className="text-[10px] text-indigo-700 font-bold">
+                                                                        Nome a ser aprovado: <span className="font-extrabold">{c.current_author?.canonical_name || 'N/A'}</span>
+                                                                    </p>
+                                                                    <p className="text-[9px] text-gray-400 leading-tight">
+                                                                        Aprova o nome atual como correto e remove o aviso de desambiguação deste registro.
+                                                                    </p>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex justify-end pt-2 border-t border-slate-100">
+                                                        <Button
+                                                            onClick={() => submitResolution(c.id)}
+                                                            loading={resolvingId === c.id}
+                                                            variant="primary"
+                                                            className="text-[10px] font-black uppercase tracking-widest px-4 py-2 flex items-center gap-1.5 h-8 bg-indigo-600 hover:bg-indigo-700"
+                                                        >
+                                                            <UserCheck size={12} />
+                                                            <span>Resolver</span>
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
                     </Card>
                 </div>
