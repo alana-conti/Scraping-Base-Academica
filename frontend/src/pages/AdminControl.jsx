@@ -54,7 +54,7 @@ const AdminControl = () => {
     const [selectedUniversity, setSelectedUniversity] = useState('');
     const [batchLimit, setBatchLimit] = useState('');
     const [universities, setUniversitiesList] = useState([]);
-    const [processMode, setProcessMode] = useState('reduzido');
+    const [processMode, setProcessMode] = useState('completo');
 
     // Citations Mapping Batch State
     const [citationsPdLimit, setCitationsPdLimit] = useState(10);
@@ -363,11 +363,10 @@ const AdminControl = () => {
                                     <select 
                                         value={processMode} 
                                         onChange={(e) => setProcessMode(e.target.value)}
-                                        className="w-full bg-gray-100 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none cursor-not-allowed font-medium text-gray-500"
-                                        disabled
+                                        className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                                     >
+                                        <option value="completo">Completo (Título+Palavras+Resumo)</option>
                                         <option value="reduzido">Reduzido (Título+Palavras)</option>
-                                        <option value="completo" disabled>Completo (Indisponível Temporariamente)</option>
                                     </select>
                                 </div>
                                 <div className="space-y-1">
