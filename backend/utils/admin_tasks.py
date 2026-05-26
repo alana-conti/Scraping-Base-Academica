@@ -10,25 +10,28 @@ def run_scraping_task(db: Session):
     Executa o processo de scraping para os scrapers configurados.
     Nota: Em um ambiente real, isso deveria ser uma BackgroundTask.
     """
-    # Exemplo simplificado de como disparar scrapers
-    # Para fins de demonstração, vamos apenas registrar no log
     print(f"[{datetime.now()}] Iniciando tarefa de scraping...")
-    # Aqui entraria a lógica de loop pelos scrapers em SCRAPERS
     return {"status": "success", "message": "Scraping iniciado em segundo plano."}
 
-def start_openai_batch(db: Session, university_name: str = None, limit: int = None):
+def start_openai_batch(db: Session, university_name: str = None, limit: int = None, mode: str = "completo"):
     ai = AIHandler()
     
-    # 1. Buscar registros pendentes com join na publicação -> PPG -> University para filtrar por nome
-    query = db.query(models.PublicationEmbedding).join(
-        models.Publication, models.Publication.id == models.PublicationEmbedding.publication_id
+    # 1. Escolher o modelo correto de acordo com o modo
+    if mode == "reduzido":
+        model_cls = models.PublicationEmbeddingReduzido
+    else:
+        model_cls = models.PublicationEmbedding
+
+    # 2. Buscar registros pendentes de embeddings de IA
+    query = db.query(model_cls).join(
+        models.Publication, models.Publication.id == model_cls.publication_id
     ).join(
         models.PPG, models.PPG.id == models.Publication.ppg_id
     ).join(
         models.University, models.University.id == models.PPG.university_id
     ).filter(
-        (models.PublicationEmbedding.embeddings_ia == None) | 
-        (models.PublicationEmbedding.embeddings_ia == '')
+        (model_cls.embeddings_ia == None) | 
+        (model_cls.embeddings_ia == '')
     )
     
     if university_name:
@@ -40,36 +43,50 @@ def start_openai_batch(db: Session, university_name: str = None, limit: int = No
     pending = query.all()
     
     if not pending:
-        return {"status": "info", "message": f"Nenhum registro pendente de embeddings de IA {'para ' + university_name if university_name else ''}."}
+        return {"status": "info", "message": f"Nenhum registro pendente de embeddings de IA no modo '{mode}' {'para ' + university_name if university_name else ''}."}
 
-    # 2. Preparar dados
-    data_list = [{"id": r.id, "text": r.texto_concatenado} for r in pending]
+    # 3. Preparar dados: usar texto_concatenado_simples no reduzido, texto_concatenado no completo
+    if mode == "reduzido":
+        data_list = [{"id": r.id, "text": r.texto_concatenado_simples} for r in pending]
+    else:
+        data_list = [{"id": r.id, "text": r.texto_concatenado} for r in pending]
     
-    # 3. Criar e enviar lote
+    # 4. Criar e enviar lote
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"batch_input_{timestamp}.jsonl"
     file_path = ai.create_batch_file(data_list, filename=filename)
     
     batch_job = ai.start_batch_job(file_path)
     
-    # Salva o ID localmente
+    # Salva o ID e o Modo localmente
     with open("last_batch_id.txt", "w") as f:
         f.write(batch_job.id)
         
+    with open("last_batch_mode.txt", "w") as f:
+        f.write(mode)
+        
+    # Limpa o arquivo de input temporário local se desejar, mas vamos manter por log
     return {
         "status": "success", 
-        "message": "Job de lote enviado para OpenAI.",
+        "message": f"Job de lote enviado para OpenAI no modo '{mode}'.",
         "batch_id": batch_job.id,
         "count": len(pending)
     }
 
-def collect_openai_batch(db: Session, batch_id: str = None):
+def collect_openai_batch(db: Session, batch_id: str = None, mode: str = None):
     if not batch_id:
         if os.path.exists("last_batch_id.txt"):
             with open("last_batch_id.txt", "r") as f:
                 batch_id = f.read().strip()
         else:
             return {"status": "error", "message": "Nenhum ID de lote encontrado."}
+
+    if not mode:
+        if os.path.exists("last_batch_mode.txt"):
+            with open("last_batch_mode.txt", "r") as f:
+                mode = f.read().strip()
+        else:
+            mode = "completo"
 
     ai = AIHandler()
     job = ai.check_batch_status(batch_id)
@@ -78,6 +95,12 @@ def collect_openai_batch(db: Session, batch_id: str = None):
         output_file_id = job.output_file_id
         results_jsonl = ai.get_batch_results(output_file_id)
         
+        # Escolher a tabela correta para salvar
+        if mode == "reduzido":
+            model_cls = models.PublicationEmbeddingReduzido
+        else:
+            model_cls = models.PublicationEmbedding
+
         success_count = 0
         for line in results_jsonl:
             if not line.strip(): continue
@@ -89,15 +112,15 @@ def collect_openai_batch(db: Session, batch_id: str = None):
             response_body = res["response"].get("body", {})
             if "data" in response_body and len(response_body["data"]) > 0:
                 embedding = response_body["data"][0]["embedding"]
-                record = db.query(models.PublicationEmbedding).filter(models.PublicationEmbedding.id == db_id).first()
+                record = db.query(model_cls).filter(model_cls.id == db_id).first()
                 if record:
                     record.embeddings_ia = json.dumps(embedding)
                     success_count += 1
         
         db.commit()
-        return {"status": "success", "message": f"Resultados coletados. {success_count} registros atualizados."}
+        return {"status": "success", "message": f"Resultados coletados no modo '{mode}'. {success_count} registros atualizados."}
     
-    return {"status": "info", "message": f"Job ainda em status: {job.status}", "status_raw": job.status}
+    return {"status": "info", "message": f"Job no modo '{mode}' ainda em status: {job.status}", "status_raw": job.status}
 
 def get_batch_status(batch_id: str = None):
     if not batch_id:
@@ -107,12 +130,18 @@ def get_batch_status(batch_id: str = None):
         else:
             return {"status": "none", "message": "Nenhum lote ativo."}
             
+    mode = "completo"
+    if os.path.exists("last_batch_mode.txt"):
+        with open("last_batch_mode.txt", "r") as f:
+            mode = f.read().strip()
+
     ai = AIHandler()
     try:
         job = ai.check_batch_status(batch_id)
         return {
             "status": job.status,
             "id": job.id,
+            "mode": mode,
             "created_at": str(datetime.fromtimestamp(job.created_at)) if job.created_at else None,
             "completed_at": str(datetime.fromtimestamp(job.completed_at)) if job.completed_at else None,
             "request_counts": job.request_counts.dict() if job.request_counts else None
@@ -120,7 +149,7 @@ def get_batch_status(batch_id: str = None):
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
-def calculate_ai_analytics(db: Session):
+def calculate_ai_analytics(db: Session, mode: str = None):
     """
     Calcula a similaridade de cosseno (relevância em relação ao centroide) 
     e as coordenadas 3D (PCA) para os embeddings de IA.
@@ -129,15 +158,28 @@ def calculate_ai_analytics(db: Session):
     from sklearn.decomposition import PCA
     from sklearn.metrics.pairwise import cosine_similarity
     
+    if not mode:
+        if os.path.exists("last_batch_mode.txt"):
+            with open("last_batch_mode.txt", "r") as f:
+                mode = f.read().strip()
+        else:
+            mode = "completo"
+
+    # Escolher a tabela correta para análise
+    if mode == "reduzido":
+        model_cls = models.PublicationEmbeddingReduzido
+    else:
+        model_cls = models.PublicationEmbedding
+
     try:
         # 1. Buscar registros com embeddings de IA
-        records = db.query(models.PublicationEmbedding).filter(
-            models.PublicationEmbedding.embeddings_ia.isnot(None),
-            models.PublicationEmbedding.embeddings_ia != ''
+        records = db.query(model_cls).filter(
+            model_cls.embeddings_ia.isnot(None),
+            model_cls.embeddings_ia != ''
         ).all()
         
         if not records:
-            return {"status": "info", "message": "Nenhum embedding de IA encontrado para processar."}
+            return {"status": "info", "message": f"Nenhum embedding de IA encontrado no modo '{mode}' para processar."}
             
         # 2. Converter JSON para matriz numpy
         vectors = []
@@ -163,9 +205,9 @@ def calculate_ai_analytics(db: Session):
         
         return {
             "status": "success", 
-            "message": f"Análise de IA concluída para {len(records)} registros.",
+            "message": f"Análise de IA no modo '{mode}' concluída para {len(records)} registros.",
             "variance_explained": f"{np.sum(pca.explained_variance_ratio_):.2%}"
         }
     except Exception as e:
         db.rollback()
-        return {"status": "error", "message": f"Erro no processamento analítico: {str(e)}"}
+        return {"status": "error", "message": f"Erro no processamento analítico no modo '{mode}': {str(e)}"}

@@ -54,6 +54,7 @@ const AdminControl = () => {
     const [selectedUniversity, setSelectedUniversity] = useState('');
     const [batchLimit, setBatchLimit] = useState('');
     const [universities, setUniversitiesList] = useState([]);
+    const [processMode, setProcessMode] = useState('reduzido');
 
     // Citations Mapping Batch State
     const [citationsPdLimit, setCitationsPdLimit] = useState(10);
@@ -169,14 +170,16 @@ const AdminControl = () => {
     const handleStartBatch = async () => {
         const univText = selectedUniversity ? `da ${selectedUniversity}` : "de todas as universidades";
         const limitText = batchLimit ? `limitado a ${batchLimit} registros` : "sem limite de registros";
+        const modeText = processMode === 'reduzido' ? "no modo REDUZIDO (título + palavras-chave)" : "no modo COMPLETO (título + palavras + resumo)";
         
-        if (!window.confirm(`Deseja enviar novos dados ${univText} para a OpenAI ${limitText}?`)) return;
+        if (!window.confirm(`Deseja enviar novos dados ${univText} para a OpenAI ${limitText} ${modeText}?`)) return;
         
         setBatchLoading(true);
         try {
             const res = await startEmbeddingsBatch(
                 selectedUniversity || null, 
-                batchLimit ? parseInt(batchLimit) : null
+                batchLimit ? parseInt(batchLimit) : null,
+                processMode
             );
             
             if (res.status === 'success') {
@@ -195,7 +198,7 @@ const AdminControl = () => {
     const handleCollectBatch = async () => {
         setCollectLoading(true);
         try {
-            const res = await collectEmbeddingsBatch();
+            const res = await collectEmbeddingsBatch(null, batchStatus?.mode || null);
             if (res.status === 'success') {
                 setMessage({ type: 'success', text: res.message });
                 fetchInitialData();
@@ -212,7 +215,7 @@ const AdminControl = () => {
     const handleProcessAnalytics = async () => {
         setProcessLoading(true);
         try {
-            const res = await processAIAnalytics();
+            const res = await processAIAnalytics(batchStatus?.mode || null);
             if (res.status === 'success') {
                 setMessage({ type: 'success', text: `${res.message} Variância explicada: ${res.variance_explained}` });
             } else {
@@ -286,7 +289,7 @@ const AdminControl = () => {
                     )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 px-4 sm:px-0">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 px-4 sm:px-0">
                     <StatCard 
                         title="Status do Lote" 
                         value={batchStatus?.status || 'Nenhum ativo'} 
@@ -301,6 +304,13 @@ const AdminControl = () => {
                         colorClass="bg-indigo-50 text-indigo-600" 
                         loading={statusLoading}
                         isId={true}
+                    />
+                    <StatCard 
+                        title="Modo de Processamento" 
+                        value={batchStatus?.mode ? (batchStatus.mode.charAt(0).toUpperCase() + batchStatus.mode.slice(1)) : '-'} 
+                        icon={Layers} 
+                        colorClass="bg-amber-50 text-amber-600" 
+                        loading={statusLoading}
                     />
                     <StatCard 
                         title="Progresso" 
@@ -330,7 +340,7 @@ const AdminControl = () => {
                     <Card title="Processamento dos Embeddings via IA (OpenAI Batch)">
                         <div className="p-4 space-y-6">
                             {/* Filter Section */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
                                 <div className="space-y-1">
                                     <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1">
                                         <Filter size={10} /> Universidade
@@ -344,6 +354,20 @@ const AdminControl = () => {
                                         {universities.map(u => (
                                             <option key={u.id} value={u.name}>{u.name}</option>
                                         ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1">
+                                        <Layers size={10} /> Modo de Processamento
+                                    </label>
+                                    <select 
+                                        value={processMode} 
+                                        onChange={(e) => setProcessMode(e.target.value)}
+                                        className="w-full bg-gray-100 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none cursor-not-allowed font-medium text-gray-500"
+                                        disabled
+                                    >
+                                        <option value="reduzido">Reduzido (Título+Palavras)</option>
+                                        <option value="completo" disabled>Completo (Indisponível Temporariamente)</option>
                                     </select>
                                 </div>
                                 <div className="space-y-1">

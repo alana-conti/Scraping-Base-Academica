@@ -65,6 +65,7 @@ class Publication(Base):
 
     ppg = relationship("PPG", back_populates="publications")
     embedding = relationship("PublicationEmbedding", back_populates="publication", uselist=False)
+    embedding_reduzido = relationship("PublicationEmbeddingReduzido", back_populates="publication", uselist=False)
     cited_references = relationship("CitedReference", back_populates="publication", cascade="all, delete-orphan")
 
 class PublicationEmbedding(Base):
@@ -89,6 +90,32 @@ class PublicationEmbedding(Base):
     
     # Relacionamento
     publication = relationship("Publication", back_populates="embedding")
+
+
+class PublicationEmbeddingReduzido(Base):
+    __tablename__ = 'publication_embeddings_reduzido'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False, unique=True)
+    
+    # Dados textuais e processamento
+    texto_concatenado = Column(Text, nullable=False) # 'título' + '.' + 'palavras-chave' + '.' + 'resumo'
+    texto_concatenado_simples = Column(Text, nullable=True) # 'título' + '.' + 'palavras-chave'
+    tokenizacao = Column(Text, nullable=True)
+    stopwords_simbolos = Column(Text, nullable=True) # Limpeza de stopwords e símbolos
+    lematizacao = Column(Text, nullable=True) # Redução à forma de dicionário
+    
+    # Embeddings e Similaridade
+    vetorizacao_tf_idf = Column(Text, nullable=True) # JSON ou string serializada
+    similaridade_cos_tf_idf = Column(Text, nullable=True) # Similaridade de cosseno (Relevância)
+    coordenadas_tf_idf = Column(Text, nullable=True) # Coordenadas 3D (X, Y, Z) via PCA
+    embeddings_ia = Column(Text, nullable=True) # Reservado para OpenAI futuramente
+    similaridade_cos_embeddings_ia = Column(Text, nullable=True) # Similaridade de cosseno via IA
+    coordenadas_embeddings_ia = Column(Text, nullable=True) # Coordenadas 3D via IA
+    
+    # Relacionamento
+    publication = relationship("Publication", back_populates="embedding_reduzido")
+
 
 class User(Base):
     __tablename__ = 'users'

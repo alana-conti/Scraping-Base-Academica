@@ -1,0 +1,193 @@
+import sys
+import os
+import json
+import numpy as np
+from sqlalchemy.orm import Session
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.decomposition import TruncatedSVD, PCA
+from sklearn.metrics.pairwise import cosine_similarity
+
+# Add the project root to sys.path to allow imports from backend
+sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from backend.database import connection, models
+from backend.utils.nlp_processor import NLPProcessor
+
+def populate_reduced_embeddings():
+    print("=== ETAPA 1: Processamento de PNL (Tokenização, Stopwords, Lematização) ===")
+    
+    # Initialize DB (creates the new table if it doesn't exist)
+    connection.init_db()
+    
+    db = connection.SessionLocal()
+    print("Conectado ao banco de dados. Carregando processador NLP...")
+    processor = NLPProcessor()
+    print("Processador NLP carregado com sucesso.")
+    
+    # Extra stopwords requested by the user
+    extra_stopwords = {
+        "tese", "dissertação", "objetivo", "objetivos", "metodologia", 
+        "resultados", "resultado", "hipótese", "hipóteses", "conclusão", "conclusões", 
+        "pesquisa", "estudo", "análise"
+    }
+    print(f"Lista de stopwords adicionais a eliminar: {extra_stopwords}")
+    
+    try:
+        # Get all publications
+        publications = db.query(models.Publication).all()
+        total = len(publications)
+        print(f"Total de publicações encontradas: {total}")
+        
+        count = 0
+        inserted = 0
+        updated = 0
+        
+        for pub in publications:
+            # Pula publicações sem resumo ou com resumos inválidos (mínimo 10 caracteres)
+            resumo = (pub.resumo or "").strip()
+            if not resumo or len(resumo) < 10:
+                continue
+
+            titulo = pub.titulo or ""
+            palavras = pub.palavras_chave or ""
+            resumo_texto = pub.resumo or ""
+            
+            concatenado = f"{titulo}.{palavras}.{resumo_texto}"
+            concatenado_simples = f"{titulo}.{palavras}"
+            
+            # NLP preprocessing to get tokenizacao, stopwords_simbolos, and lematizacao
+            results = processor.preprocess(concatenado)
+            tokenizacao = results["tokenizacao"]
+            std_stopwords_simbolos = results["stopwords_simbolos"]
+            std_lematizacao = results["lematizacao"]
+            
+            # Filter out extra custom stopwords (case-insensitively)
+            tokens_sw = std_stopwords_simbolos.split()
+            filtered_tokens_sw = [t for t in tokens_sw if t.lower() not in extra_stopwords]
+            stopwords_simbolos = " ".join(filtered_tokens_sw)
+            
+            tokens_lem = std_lematizacao.split()
+            filtered_tokens_lem = [t for t in tokens_lem if t.lower() not in extra_stopwords]
+            lematizacao = " ".join(filtered_tokens_lem)
+            
+            # Check if embedding record already exists in reduced table
+            emb = db.query(models.PublicationEmbeddingReduzido).filter(
+                models.PublicationEmbeddingReduzido.publication_id == pub.id
+            ).first()
+            
+            if not emb:
+                emb = models.PublicationEmbeddingReduzido(
+                    publication_id=pub.id,
+                    texto_concatenado=concatenado,
+                    texto_concatenado_simples=concatenado_simples,
+                    tokenizacao=tokenizacao,
+                    stopwords_simbolos=stopwords_simbolos,
+                    lematizacao=lematizacao
+                )
+                db.add(emb)
+                inserted += 1
+            else:
+                emb.texto_concatenado = concatenado
+                emb.texto_concatenado_simples = concatenado_simples
+                emb.tokenizacao = tokenizacao
+                emb.stopwords_simbolos = stopwords_simbolos
+                emb.lematizacao = lematizacao
+                updated += 1
+            
+            count += 1
+            if count % 500 == 0:
+                db.commit()
+                print(f"PLN - Processado: {count}/{total} (Inseridos: {inserted}, Atualizados: {updated})")
+        
+        db.commit()
+        print(f"Fim da Etapa 1. Total processado: {count}. Lematização concluída.")
+
+        # ==========================================
+        print("\n=== ETAPA 2: Vetorização TF-IDF + Redução LSA ===")
+        
+        # Load all populated lematizacao records in the reduced table
+        records = db.query(models.PublicationEmbeddingReduzido).filter(
+            models.PublicationEmbeddingReduzido.lematizacao.isnot(None)
+        ).all()
+        
+        if not records:
+            print("Nenhum dado lematizado encontrado na tabela reduzida!")
+            return
+            
+        texts = [r.lematizacao for r in records]
+        ids = [r.id for r in records]
+        print(f"Vetorizando {len(texts)} documentos...")
+        
+        # TF-IDF Vectorizer
+        vectorizer = TfidfVectorizer(max_features=5000, min_df=2)
+        tfidf_matrix = vectorizer.fit_transform(texts)
+        print(f"Matriz TF-IDF criada: {tfidf_matrix.shape}")
+        
+        # LSA Dimensionality Reduction (Truncated SVD)
+        n_components = min(300, tfidf_matrix.shape[1] - 1)
+        print(f"Reduzindo para LSA ({n_components} componentes)...")
+        svd = TruncatedSVD(n_components=n_components, random_state=42)
+        lsa_matrix = svd.fit_transform(tfidf_matrix)
+        print(f"Redução LSA concluída: {lsa_matrix.shape}")
+        
+        # Save LSA vectors
+        print("Salvando vetores LSA no banco...")
+        for i, rec_id in enumerate(ids):
+            vector = lsa_matrix[i].tolist()
+            rec = db.query(models.PublicationEmbeddingReduzido).get(rec_id)
+            rec.vetorizacao_tf_idf = json.dumps(vector)
+            
+            if (i + 1) % 500 == 0:
+                db.commit()
+                print(f"LSA Salvos: {i+1}/{len(ids)}")
+                
+        db.commit()
+        print("Fim da Etapa 2. Vetorização LSA concluída.")
+        
+        # ==========================================
+        print("\n=== ETAPA 3: Projeção 3D (PCA) e Relevância (Similaridade de Cosseno) ===")
+        
+        # Load all updated vectors
+        records = db.query(models.PublicationEmbeddingReduzido).filter(
+            models.PublicationEmbeddingReduzido.vetorizacao_tf_idf.isnot(None)
+        ).all()
+        
+        print(f"Carregando {len(records)} vetores LSA...")
+        vectors = [json.loads(r.vetorizacao_tf_idf) for r in records]
+        X = np.array(vectors)
+        print(f"Matriz de vetores para PCA/Similaridade: {X.shape}")
+        
+        # Centroid & Cosine Similarity
+        print("Calculando centroide global e similaridade de cosseno...")
+        centroid = np.mean(X, axis=0).reshape(1, -1)
+        similarities = cosine_similarity(X, centroid).flatten()
+        
+        # PCA to 3D
+        print("Calculando projeção PCA para 3D...")
+        pca = PCA(n_components=3, random_state=42)
+        coords_3d = pca.fit_transform(X)
+        explained_variance = np.sum(pca.explained_variance_ratio_)
+        print(f"Variância total explicada pelas 3 componentes PCA: {explained_variance:.2%}")
+        
+        # Save similarities and coordinates
+        print("Salvando coordenadas 3D e similaridades no banco...")
+        for i, rec in enumerate(records):
+            rec.similaridade_cos_tf_idf = str(float(similarities[i]))
+            rec.coordenadas_tf_idf = json.dumps(coords_3d[i].tolist())
+            
+            if (i + 1) % 500 == 0:
+                db.commit()
+                print(f"PCA Salvos: {i+1}/{len(records)}")
+                
+        db.commit()
+        print("Fim da Etapa 3. Projeção 3D e Similaridades concluídas.")
+        print("=== PROCESSO COMPLETO REALIZADO COM SUCESSO! ===")
+        
+    except Exception as e:
+        db.rollback()
+        print(f"Erro durante o processamento: {e}")
+    finally:
+        db.close()
+
+if __name__ == "__main__":
+    populate_reduced_embeddings()

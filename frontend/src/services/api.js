@@ -288,11 +288,12 @@ export const runAdminScraping = async () => {
     return response.data;
 };
 
-export const startEmbeddingsBatch = async (university = null, limit = null) => {
+export const startEmbeddingsBatch = async (university = null, limit = null, mode = 'completo') => {
     let url = '/admin/embeddings/batch/start';
     const params = [];
     if (university) params.push(`university=${encodeURIComponent(university)}`);
     if (limit) params.push(`limit=${limit}`);
+    if (mode) params.push(`mode=${mode}`);
     
     if (params.length > 0) {
         url += `?${params.join('&')}`;
@@ -302,9 +303,15 @@ export const startEmbeddingsBatch = async (university = null, limit = null) => {
     return response.data;
 };
 
-export const collectEmbeddingsBatch = async (batchId = null) => {
+export const collectEmbeddingsBatch = async (batchId = null, mode = null) => {
     let url = '/admin/embeddings/batch/collect';
-    if (batchId) url += `?batch_id=${batchId}`;
+    const params = [];
+    if (batchId) params.push(`batch_id=${batchId}`);
+    if (mode) params.push(`mode=${mode}`);
+    
+    if (params.length > 0) {
+        url += `?${params.join('&')}`;
+    }
     const response = await api.post(url);
     return response.data;
 };
@@ -316,8 +323,10 @@ export const getEmbeddingsBatchStatus = async (batchId = null) => {
     return response.data;
 };
 
-export const processAIAnalytics = async () => {
-    const response = await api.post('/admin/embeddings/batch/process-analytics');
+export const processAIAnalytics = async (mode = null) => {
+    let url = '/admin/embeddings/batch/process-analytics';
+    if (mode) url += `?mode=${mode}`;
+    const response = await api.post(url);
     return response.data;
 };
 

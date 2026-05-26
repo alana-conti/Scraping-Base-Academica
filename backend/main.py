@@ -1310,21 +1310,22 @@ async def run_scraping(background_tasks: BackgroundTasks, db: Session = Depends(
 def start_embeddings_batch(
     university: Optional[str] = None, 
     limit: Optional[int] = None, 
+    mode: str = "completo",
     db: Session = Depends(connection.get_db)
 ):
-    return admin_tasks.start_openai_batch(db, university_name=university, limit=limit)
+    return admin_tasks.start_openai_batch(db, university_name=university, limit=limit, mode=mode)
 
 @app.post("/admin/embeddings/batch/collect", dependencies=[Depends(require_admin)])
-def collect_embeddings_batch(db: Session = Depends(connection.get_db), batch_id: str = None):
-    return admin_tasks.collect_openai_batch(db, batch_id)
+def collect_embeddings_batch(db: Session = Depends(connection.get_db), batch_id: str = None, mode: Optional[str] = None):
+    return admin_tasks.collect_openai_batch(db, batch_id, mode=mode)
 
 @app.get("/admin/embeddings/batch/status", dependencies=[Depends(require_admin)])
 def check_embeddings_batch_status(batch_id: str = None):
     return admin_tasks.get_batch_status(batch_id)
 
 @app.post("/admin/embeddings/batch/process-analytics", dependencies=[Depends(require_admin)])
-def process_ai_analytics(db: Session = Depends(connection.get_db)):
-    return admin_tasks.calculate_ai_analytics(db)
+def process_ai_analytics(mode: Optional[str] = None, db: Session = Depends(connection.get_db)):
+    return admin_tasks.calculate_ai_analytics(db, mode=mode)
 
 
 # --- CITATIONS MODULE ENDPOINTS ---
