@@ -1030,12 +1030,13 @@ def get_popular_publications(db: Session = Depends(get_db), current_user: models
     } for r in results]
 
 @app.get("/analytics/thematic-data")
-def get_thematic_data(db: Session = Depends(get_db)):
+def get_thematic_data(dataset: str = "completo", db: Session = Depends(get_db)):
     """
     Retorna todos os dados de coordenadas para a visualização 3D temática.
     """
-    results = db.query(models.PublicationEmbedding).options(
-        joinedload(models.PublicationEmbedding.publication)
+    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    results = db.query(model_cls).options(
+        joinedload(model_cls.publication)
     ).all()
     
     data = []
@@ -1070,7 +1071,7 @@ def get_thematic_data(db: Session = Depends(get_db)):
     return data
 
 @app.get("/analytics/clusters")
-def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: str = 'tfidf', db: Session = Depends(get_db)):
+def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: str = 'tfidf', dataset: str = "completo", db: Session = Depends(get_db)):
     """
     Realiza o agrupamento (clustering) das publicações usando K-Means.
     Permite filtrar por universidade ou programa para análise local.
@@ -1078,7 +1079,8 @@ def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: st
     if k < 2 or k > 7:
         raise HTTPException(status_code=400, detail="O número de clusters deve estar entre 2 e 7.")
         
-    query = db.query(models.PublicationEmbedding).join(models.Publication)
+    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    query = db.query(model_cls).join(models.Publication)
     
     if university:
         query = query.join(models.PPG).join(models.University).filter(models.University.name == university)
@@ -1120,13 +1122,14 @@ def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: st
     return cluster_mapping
 
 @app.get("/analytics/metrics/intra-cluster")
-def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: str = 'tfidf', db: Session = Depends(get_db)):
+def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: str = 'tfidf', dataset: str = "completo", db: Session = Depends(get_db)):
     """
     Calcula a Coesão Temática (Similaridade Intra-Cluster) para cada PPG.
     Média da distância de cosseno pairwise entre todos os vetores dentro do PPG.
     """
-    query = db.query(models.PublicationEmbedding).options(
-        joinedload(models.PublicationEmbedding.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    query = db.query(model_cls).options(
+        joinedload(model_cls.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
     ).join(models.Publication).join(models.PPG)
     
     if university:
@@ -1187,13 +1190,14 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: s
     return metrics
 
 @app.get("/analytics/metrics/inter-cluster")
-def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: str = 'tfidf', db: Session = Depends(get_db)):
+def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: str = 'tfidf', dataset: str = "completo", db: Session = Depends(get_db)):
     """
     Calcula a Proximidade Semântica (Similaridade Inter-Cluster) entre PPGs.
     Calcula o centróide por PPG e a similaridade de cosseno cruzada entre eles.
     """
-    query = db.query(models.PublicationEmbedding).options(
-        joinedload(models.PublicationEmbedding.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    query = db.query(model_cls).options(
+        joinedload(model_cls.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
     ).join(models.Publication).join(models.PPG)
     
     if university:
@@ -1218,7 +1222,9 @@ def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: s
                     ppg_info[ppg_name] = {
                         "name": ppg_name,
                         "full_name": r.publication.ppg.nome_programa,
-                        "universidade": uni_name
+                        "universidade": uni_name,
+                        "nota": str(r.publication.ppg.nota_capes) if r.publication.ppg.nota_capes else "N/A",
+                        "regiao": r.publication.ppg.university.region if r.publication.ppg.university else "N/A"
                     }
                 ppg_vectors[ppg_name].append(v)
             except:
@@ -1252,7 +1258,9 @@ def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: s
             "full_name": ppg_info[name]["full_name"],
             "group": ppg_info[name]["universidade"],
             "count": ppg_sizes[i],
-            "val": max(2, np.log(ppg_sizes[i] + 1) * 3) # Fator visual pro Node
+            "val": max(2, np.log(ppg_sizes[i] + 1) * 3), # Fator visual pro Node
+            "nota": ppg_info[name]["nota"],
+            "regiao": ppg_info[name]["regiao"]
         })
         
     links = []
@@ -1275,10 +1283,11 @@ def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: s
     }
 
 @app.get("/analytics/vectorization")
-def get_vectorization_summary(skip: int = 0, limit: int = 50, db: Session = Depends(get_db)):
-    total_embeddings = db.query(models.PublicationEmbedding).count()
-    sample = db.query(models.PublicationEmbedding).options(
-        joinedload(models.PublicationEmbedding.publication)
+def get_vectorization_summary(skip: int = 0, limit: int = 50, dataset: str = "completo", db: Session = Depends(get_db)):
+    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    total_embeddings = db.query(model_cls).count()
+    sample = db.query(model_cls).options(
+        joinedload(model_cls.publication)
     ).offset(skip).limit(limit).all()
     
     return {

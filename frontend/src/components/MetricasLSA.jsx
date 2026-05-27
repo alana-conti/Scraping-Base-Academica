@@ -10,7 +10,7 @@ import html2canvas from 'html2canvas';
 
 const Plot = createPlotlyComponent(Plotly);
 
-const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
+const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) => {
     const [intraData, setIntraData] = useState([]);
     const [interData, setInterData] = useState({ nodes: [], links: [], matrix: [], labels: [] });
     const [loadingIntra, setLoadingIntra] = useState(true);
@@ -32,11 +32,42 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
     // Referências para Download de Imagens
     const intraRef = useRef(null);
     const heatmapRef = useRef(null);
+    const highestRef = useRef(null);
+    const lowestRef = useRef(null);
 
     // Força para redimensionar o grafo ao renderizar
     const graphRef = useRef(null);
     const containerRef = useRef(null);
     const [graphWidth, setGraphWidth] = useState(800);
+
+    const ppgSimilarities = useMemo(() => {
+        if (!interData || !interData.nodes || interData.nodes.length < 2 || !interData.matrix) {
+            return { highest: [], lowest: [] };
+        }
+
+        const nodes = interData.nodes;
+        const matrix = interData.matrix;
+        const list = [];
+
+        for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+                const val = matrix[i][j];
+                list.push({
+                    value: val,
+                    ppg1: nodes[i],
+                    ppg2: nodes[j]
+                });
+            }
+        }
+
+        // Ordenar por valor decrescente
+        const sorted = [...list].sort((a, b) => b.value - a.value);
+
+        return {
+            highest: sorted.slice(0, 5),
+            lowest: [...sorted].reverse().slice(0, 5)
+        };
+    }, [interData]);
 
     const handleDownload = async (ref, filename) => {
         if (!ref.current) return;
@@ -72,7 +103,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
             setLoadingIntra(true);
             setLoadingInter(true);
             try {
-                const intra = await getIntraClusterMetrics(filters.university, filters.ppg, engine);
+                const intra = await getIntraClusterMetrics(filters.university, filters.ppg, engine, dataset);
                 setIntraData(intra);
             } catch (error) {
                 console.error("Erro ao buscar métricas intra-cluster", error);
@@ -81,7 +112,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
             }
 
             try {
-                const inter = await getInterClusterMetrics(filters.university, filters.ppg, engine);
+                const inter = await getInterClusterMetrics(filters.university, filters.ppg, engine, dataset);
                 setInterData(inter);
             } catch (error) {
                 console.error("Erro ao buscar métricas inter-cluster", error);
@@ -91,7 +122,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
         };
 
         fetchMetrics();
-    }, [filters.university, filters.ppg, engine]);
+    }, [filters.university, filters.ppg, engine, dataset]);
 
     // Atualiza a largura do grafo com base no container e ajusta a física
     useEffect(() => {
@@ -771,6 +802,151 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf' }) => {
                                             }}
                                             d3Force="charge"
                                         />
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Afinidades Semânticas Extremas (Maiores e Menores Similaridades) */}
+                            {ppgSimilarities.highest.length > 0 && (
+                                <div className="flex flex-col gap-6 mt-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
+                                    {/* Card Maiores Similaridades */}
+                                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden p-5 flex flex-col justify-between hover:border-gray-200 hover:shadow-md transition-all duration-300" ref={highestRef}>
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                                            <div className="flex items-center gap-3">
+                                                <div className="p-2 bg-emerald-50 rounded-xl text-emerald-600">
+                                                    <ChevronUp size={18} />
+                                                </div>
+                                                <div>
+                                                    <h4 className="text-sm font-bold text-gray-900 leading-tight">Top 5 Maiores Afinidades Semânticas</h4>
+                                                    <p className="text-[10px] text-gray-400 mt-0.5">As maiores similaridades inter-cluster observadas entre PPGs.</p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                data-html2canvas-ignore
+                                                onClick={() => handleDownload(highestRef, 'maiores_afinidades_semanticas.png')}
+                                                className="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-sm border border-emerald-200 w-fit cursor-pointer"
+                                            >
+                                                <FileImage size={13} />
+                                                <span>Baixar Tabela</span>
+                                            </button>
+                                        </div>
+                                        
+                                        <div className="overflow-x-auto border border-gray-100 rounded-xl">
+                                            <table className="min-w-full divide-y divide-gray-100">
+                                                <thead className="bg-gray-50">
+                                                    <tr className="divide-x divide-gray-100">
+                                                        <th className="px-3 py-2 text-center text-[9px] font-black text-gray-500 uppercase tracking-widest bg-emerald-50/20 text-emerald-800 w-16">Sim.</th>
+                                                        <th className="px-3 py-2 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest w-36">PPG 1</th>
+                                                        <th className="px-2 py-2 text-center text-[9px] font-black text-gray-400 uppercase tracking-widest w-12">Nota</th>
+                                                        <th className="px-2 py-2 text-center text-[9px] font-black text-gray-400 uppercase tracking-widest w-16">Região</th>
+                                                        <th className="px-3 py-2 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest w-36">PPG 2</th>
+                                                        <th className="px-2 py-2 text-center text-[9px] font-black text-gray-400 uppercase tracking-widest w-12">Nota</th>
+                                                        <th className="px-2 py-2 text-center text-[9px] font-black text-gray-400 uppercase tracking-widest w-16">Região</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="bg-white divide-y divide-gray-100 text-[10px]">
+                                                    {ppgSimilarities.highest.map((item, idx) => (
+                                                        <tr key={idx} className="hover:bg-gray-50/50 transition-colors divide-x divide-gray-100">
+                                                            <td className="px-3 py-2.5 text-center font-mono font-bold bg-emerald-50/10 text-emerald-700">
+                                                                {item.value.toFixed(4)}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 font-bold text-gray-800">
+                                                                {item.ppg1.name}
+                                                            </td>
+                                                            <td className="px-2 py-2.5 text-center">
+                                                                <span className="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 font-bold text-[9px]">
+                                                                    {item.ppg1.nota || 'N/A'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-2 py-2.5 text-center text-gray-500 font-medium">
+                                                                {item.ppg1.regiao || 'N/A'}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 font-bold text-gray-800">
+                                                                {item.ppg2.name}
+                                                            </td>
+                                                            <td className="px-2 py-2.5 text-center">
+                                                                <span className="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 font-bold text-[9px]">
+                                                                    {item.ppg2.nota || 'N/A'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-2 py-2.5 text-center text-gray-500 font-medium">
+                                                                {item.ppg2.regiao || 'N/A'}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    {/* Card Menores Similaridades */}
+                                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden p-5 flex flex-col justify-between hover:border-gray-200 hover:shadow-md transition-all duration-300" ref={lowestRef}>
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                                            <div className="flex items-center gap-3">
+                                                <div className="p-2 bg-rose-50 rounded-xl text-rose-600">
+                                                    <ChevronDown size={18} />
+                                                </div>
+                                                <div>
+                                                    <h4 className="text-sm font-bold text-gray-900 leading-tight">Top 5 Menores Afinidades Semânticas</h4>
+                                                    <p className="text-[10px] text-gray-400 mt-0.5">As menores similaridades inter-cluster observadas entre PPGs.</p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                data-html2canvas-ignore
+                                                onClick={() => handleDownload(lowestRef, 'menores_afinidades_semanticas.png')}
+                                                className="px-3 py-1.5 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-sm border border-rose-200 w-fit cursor-pointer"
+                                            >
+                                                <FileImage size={13} />
+                                                <span>Baixar Tabela</span>
+                                            </button>
+                                        </div>
+                                        
+                                        <div className="overflow-x-auto border border-gray-100 rounded-xl">
+                                            <table className="min-w-full divide-y divide-gray-100">
+                                                <thead className="bg-gray-50">
+                                                    <tr className="divide-x divide-gray-100">
+                                                        <th className="px-3 py-2 text-center text-[9px] font-black text-gray-500 uppercase tracking-widest bg-rose-50/20 text-rose-800 w-16">Sim.</th>
+                                                        <th className="px-3 py-2 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest w-36">PPG 1</th>
+                                                        <th className="px-2 py-2 text-center text-[9px] font-black text-gray-400 uppercase tracking-widest w-12">Nota</th>
+                                                        <th className="px-2 py-2 text-center text-[9px] font-black text-gray-400 uppercase tracking-widest w-16">Região</th>
+                                                        <th className="px-3 py-2 text-left text-[9px] font-black text-gray-400 uppercase tracking-widest w-36">PPG 2</th>
+                                                        <th className="px-2 py-2 text-center text-[9px] font-black text-gray-400 uppercase tracking-widest w-12">Nota</th>
+                                                        <th className="px-2 py-2 text-center text-[9px] font-black text-gray-400 uppercase tracking-widest w-16">Região</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="bg-white divide-y divide-gray-100 text-[10px]">
+                                                    {ppgSimilarities.lowest.map((item, idx) => (
+                                                        <tr key={idx} className="hover:bg-gray-50/50 transition-colors divide-x divide-gray-100">
+                                                            <td className="px-3 py-2.5 text-center font-mono font-bold bg-rose-50/10 text-rose-700">
+                                                                {item.value.toFixed(4)}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 font-bold text-gray-800">
+                                                                {item.ppg1.name}
+                                                            </td>
+                                                            <td className="px-2 py-2.5 text-center">
+                                                                <span className="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 font-bold text-[9px]">
+                                                                    {item.ppg1.nota || 'N/A'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-2 py-2.5 text-center text-gray-500 font-medium">
+                                                                {item.ppg1.regiao || 'N/A'}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 font-bold text-gray-800">
+                                                                {item.ppg2.name}
+                                                            </td>
+                                                            <td className="px-2 py-2.5 text-center">
+                                                                <span className="px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 font-bold text-[9px]">
+                                                                    {item.ppg2.nota || 'N/A'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-2 py-2.5 text-center text-gray-500 font-medium">
+                                                                {item.ppg2.regiao || 'N/A'}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
                                     </div>
                                 </div>
                             )}

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import NavBar from '../components/NavBar';
 import Pagination from '../components/Pagination';
 import { getVectorizationSummary } from '../services/api';
-import { Layers, Database, Cpu, Share2, Info, ChevronRight, Activity, HelpCircle, X, Sparkles } from 'lucide-react';
+import { Layers, Database, Cpu, Share2, Info, ChevronRight, Activity, HelpCircle, X, Sparkles, BookOpen, Tag } from 'lucide-react';
 
 const Vetorizacao = () => {
     const [data, setData] = useState(null);
@@ -10,12 +10,13 @@ const Vetorizacao = () => {
     const [page, setPage] = useState(1);
     const [pageSize] = useState(50);
     const [showImportance, setShowImportance] = useState(false);
+    const [dataset, setDataset] = useState('completo'); // 'completo' ou 'reduzido'
 
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const res = await getVectorizationSummary(page, pageSize);
+                const res = await getVectorizationSummary(page, pageSize, dataset);
                 setData(res);
             } catch (error) {
                 console.error("Erro ao buscar dados de vetorização", error);
@@ -24,7 +25,7 @@ const Vetorizacao = () => {
             }
         };
         fetchData();
-    }, [page, pageSize]);
+    }, [page, pageSize, dataset]);
 
     const steps = [
         {
@@ -120,10 +121,30 @@ const Vetorizacao = () => {
                 </div>
 
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-                    <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                        <div className="flex items-center gap-2">
-                            <h2 className="text-lg font-bold text-gray-900">Dataset de Vetores</h2>
-                            <span className="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded">MODO COMPARATIVO</span>
+                    <div className="p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between bg-gray-50/50 gap-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                            <div className="flex items-center gap-2">
+                                <h2 className="text-lg font-bold text-gray-900">Dataset de Vetores</h2>
+                                <span className="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded">MODO COMPARATIVO</span>
+                            </div>
+                            
+                            {/* Dataset selector pills */}
+                            <div className="flex bg-gray-200/60 p-0.5 rounded-lg gap-0.5 w-fit border border-gray-200">
+                                <button
+                                    onClick={() => { setDataset('completo'); setPage(1); }}
+                                    className={`flex items-center gap-1.5 px-3.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'completo' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-400 hover:text-gray-900'}`}
+                                >
+                                    <BookOpen size={11} />
+                                    <span>Completo</span>
+                                </button>
+                                <button
+                                    onClick={() => { setDataset('reduzido'); setPage(1); }}
+                                    className={`flex items-center gap-1.5 px-3.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'reduzido' ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-400 hover:text-gray-900'}`}
+                                >
+                                    <Tag size={11} />
+                                    <span>Reduzido</span>
+                                </button>
+                            </div>
                         </div>
                         <div className="text-xs text-gray-500 font-medium">
                             {data?.total || 0} registros encontrados

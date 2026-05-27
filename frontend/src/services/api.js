@@ -246,35 +246,35 @@ export const logSearch = async (query) => {
     }
 };
 
-export const getVectorizationSummary = async (page = 1, limit = 50) => {
+export const getVectorizationSummary = async (page = 1, limit = 50, dataset = 'completo') => {
     const skip = (page - 1) * limit;
-    const response = await api.get(`/analytics/vectorization?skip=${skip}&limit=${limit}`);
+    const response = await api.get(`/analytics/vectorization?skip=${skip}&limit=${limit}&dataset=${dataset}`);
     return response.data;
 };
 
-export const getThematicData = async () => {
-    const response = await api.get('/analytics/thematic-data');
+export const getThematicData = async (dataset = 'completo') => {
+    const response = await api.get(`/analytics/thematic-data?dataset=${dataset}`);
     return response.data;
 };
 
-export const getClusters = async (k = 5, university = null, ppg = null, engine = 'tfidf') => {
-    let url = `/analytics/clusters?k=${k}&engine=${engine}`;
+export const getClusters = async (k = 5, university = null, ppg = null, engine = 'tfidf', dataset = 'completo') => {
+    let url = `/analytics/clusters?k=${k}&engine=${engine}&dataset=${dataset}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     const response = await api.get(url);
     return response.data;
 };
 
-export const getIntraClusterMetrics = async (university = null, ppg = null, engine = 'tfidf') => {
-    let url = `/analytics/metrics/intra-cluster?engine=${engine}`;
+export const getIntraClusterMetrics = async (university = null, ppg = null, engine = 'tfidf', dataset = 'completo') => {
+    let url = `/analytics/metrics/intra-cluster?engine=${engine}&dataset=${dataset}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     const response = await api.get(url);
     return response.data;
 };
 
-export const getInterClusterMetrics = async (university = null, ppg = null, engine = 'tfidf') => {
-    let url = `/analytics/metrics/inter-cluster?engine=${engine}`;
+export const getInterClusterMetrics = async (university = null, ppg = null, engine = 'tfidf', dataset = 'completo') => {
+    let url = `/analytics/metrics/inter-cluster?engine=${engine}&dataset=${dataset}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     const response = await api.get(url);

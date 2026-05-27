@@ -14,7 +14,7 @@ import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2, Sparkles
 
 const Analises = () => {
     const location = useLocation();
-    
+
     // Check if we came from "Biblioteca Pessoal" with an analysis to load
     const initialAspect = location.state?.loadAnalysis ? 'topico_especifico' : 'amostra';
     const [selectedAspect, setSelectedAspect] = useState(initialAspect);
@@ -25,6 +25,7 @@ const Analises = () => {
     const [loading, setLoading] = useState(true);
     const [refreshKey, setRefreshKey] = useState(0);
     const [engine, setEngine] = useState('ai'); // 'ai' ou 'tfidf'
+    const [dataset, setDataset] = useState('completo'); // 'completo' ou 'reduzido'
 
     const fetchInitialData = async () => {
         setLoading(true);
@@ -67,7 +68,7 @@ const Analises = () => {
     const handleFilterChange = (key, value) => {
         setFilters(prev => {
             const newFilters = { ...prev, [key]: value };
-            
+
             // Lógica de Sincronização Cruzada
             if (key === 'ppg' && value !== '') {
                 // Se selecionou um PPG, encontra a universidade dele
@@ -84,7 +85,7 @@ const Analises = () => {
                     }
                 }
             }
-            
+
             return newFilters;
         });
     };
@@ -102,7 +103,7 @@ const Analises = () => {
             case 'palavras_chave':
                 return <PalavrasChave filters={filters} refreshKey={refreshKey} engine={engine} />;
             case 'tematica':
-                return <Tematica filters={filters} refreshKey={refreshKey} engine={engine} />;
+                return <Tematica filters={filters} refreshKey={refreshKey} engine={engine} dataset={dataset} />;
             case 'referencias':
                 return <CitationsAnalysis filters={filters} refreshKey={refreshKey} />;
             case 'topico_especifico':
@@ -127,12 +128,12 @@ const Analises = () => {
                 <DashboardHeader stats={stats} loading={loading} />
 
                 {/* Global Filters */}
-                <GlobalFilters 
-                    filters={filters} 
+                <GlobalFilters
+                    filters={filters}
                     onFilterChange={handleFilterChange}
                     universities={universities}
                     ppgs={
-                        filters.university 
+                        filters.university
                             ? allPpgs.filter(p => p.universidade === filters.university).map(p => p.ppg)
                             : [...new Set(allPpgs.map(p => p.ppg))].sort()
                     }
@@ -217,33 +218,65 @@ const Analises = () => {
 
                     {/* Main Content Area */}
                     <main className="flex-1 min-w-0">
-                        {/* Engine Selector - Only for Tematica */}
+                        {/* Control Selectors - Only for Tematica */}
                         {selectedAspect === 'tematica' && (
-                            <div className="mb-6 flex flex-col sm:flex-row items-center justify-between bg-white p-4 rounded-xl shadow-sm border border-gray-100 animate-in fade-in slide-in-from-top-2 duration-500">
-                                <div className="flex items-center gap-3 mb-4 sm:mb-0">
-                                    <div className="p-2 bg-indigo-50 rounded-lg">
-                                        <Sparkles size={20} className="text-indigo-600" />
+                            <div className="mb-6 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-2 duration-500">
+                                {/* Motor de Análise Base */}
+                                <div className="flex flex-col bg-white p-5 rounded-2xl shadow-sm border border-gray-100 justify-between h-full hover:border-gray-200 hover:shadow-md transition-all duration-300 group">
+                                    <div className="flex items-center gap-4 mb-5">
+                                        <div className="p-3 bg-indigo-50 rounded-xl text-indigo-600 group-hover:scale-105 transition-transform duration-300">
+                                            <Sparkles size={20} />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-sm font-bold text-gray-900 leading-tight">Motor de Análise Base</h3>
+                                            <p className="text-[10px] text-gray-400 mt-1">Alterne entre a semântica de IA (embeddings) via OpenAI<br />ou estatística (TF-IDF).</p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <h3 className="text-sm font-bold text-gray-900">Motor de Análise Base</h3>
-                                        <p className="text-[10px] text-gray-500">Alterne entre a semântica de IA ou estatística de termos.</p>
+                                    <div className="flex bg-gray-50 p-1 rounded-xl gap-1 w-full mt-auto border border-gray-100">
+                                        <button
+                                            onClick={() => setEngine('ai')}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${engine === 'ai' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
+                                        >
+                                            <Sparkles size={12} />
+                                            <span>OpenAI IA</span>
+                                        </button>
+                                        <button
+                                            onClick={() => setEngine('tfidf')}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${engine === 'tfidf' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
+                                        >
+                                            <Database size={12} />
+                                            <span>TF-IDF</span>
+                                        </button>
                                     </div>
                                 </div>
-                                <div className="flex bg-gray-100 p-1 rounded-xl gap-1 w-full sm:w-fit">
-                                    <button
-                                        onClick={() => setEngine('ai')}
-                                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all border ${engine === 'ai' ? 'bg-indigo-600 text-white border-transparent shadow-md' : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'}`}
-                                    >
-                                        <Sparkles size={14} />
-                                        <span>OpenAI IA</span>
-                                    </button>
-                                    <button
-                                        onClick={() => setEngine('tfidf')}
-                                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all border ${engine === 'tfidf' ? 'bg-indigo-600 text-white border-transparent shadow-md' : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50'}`}
-                                    >
-                                        <Database size={14} />
-                                        <span>TF-IDF</span>
-                                    </button>
+
+                                {/* Volume do Corpus */}
+                                <div className="flex flex-col bg-white p-5 rounded-2xl shadow-sm border border-gray-100 justify-between h-full hover:border-gray-200 hover:shadow-md transition-all duration-300 group">
+                                    <div className="flex items-center gap-4 mb-5">
+                                        <div className="p-3 bg-emerald-50 rounded-xl text-emerald-600 group-hover:scale-105 transition-transform duration-300">
+                                            <BookOpen size={20} />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-sm font-bold text-gray-900 leading-tight">Volume do Corpus</h3>
+                                            <p className="text-[10px] text-gray-400 mt-1">Considere a análise dos textos na íntegra (título + resumo) ou reduzidos (título + palavras-chave | e no TF-IDF o resumo com redução de palavras comuns a todos os trabalhos).</p>
+                                        </div>
+                                    </div>
+                                    <div className="flex bg-gray-50 p-1 rounded-xl gap-1 w-full mt-auto border border-gray-100">
+                                        <button
+                                            onClick={() => setDataset('completo')}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'completo' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
+                                        >
+                                            <BookOpen size={12} />
+                                            <span>Completo</span>
+                                        </button>
+                                        <button
+                                            onClick={() => setDataset('reduzido')}
+                                            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'reduzido' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
+                                        >
+                                            <Tag size={12} />
+                                            <span>Reduzido</span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         )}

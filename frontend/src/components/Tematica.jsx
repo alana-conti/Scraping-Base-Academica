@@ -10,7 +10,7 @@ import { Share2, Info, Maximize2, Move3d, ChevronDown, ChevronUp, HelpCircle, La
 
 const Plot = createPlotlyComponent(Plotly);
 
-const Tematica = ({ filters, engine = 'ai' }) => {
+const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
     const [rawData, setRawData] = useState([]);
     const [clusterMapping, setClusterMapping] = useState({});
     const [loading, setLoading] = useState(true);
@@ -26,7 +26,7 @@ const Tematica = ({ filters, engine = 'ai' }) => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const data = await getThematicData();
+                const data = await getThematicData(dataset);
                 setRawData(data);
             } catch (error) {
                 console.error("Erro ao buscar dados temáticos:", error);
@@ -35,15 +35,15 @@ const Tematica = ({ filters, engine = 'ai' }) => {
             }
         };
         fetchData();
-    }, []);
+    }, [dataset]);
 
-    // Buscar clusters quando o K muda, o modo muda, os filtros mudam ou o motor muda
+    // Buscar clusters quando o K muda, o modo muda, os filtros mudam, o motor muda ou o dataset muda
     useEffect(() => {
         if (viewMode === 'clusters') {
             const fetchClusters = async () => {
                 setClusteringLoading(true);
                 try {
-                    const mapping = await getClusters(clusterK, filters.university, filters.ppg, engine);
+                    const mapping = await getClusters(clusterK, filters.university, filters.ppg, engine, dataset);
                     setClusterMapping(mapping);
                 } catch (error) {
                     console.error("Erro ao buscar clusters:", error);
@@ -53,7 +53,7 @@ const Tematica = ({ filters, engine = 'ai' }) => {
             };
             fetchClusters();
         }
-    }, [viewMode, clusterK, filters.university, filters.ppg, engine]);
+    }, [viewMode, clusterK, filters.university, filters.ppg, engine, dataset]);
 
     // Mapeamentos de Cores
     const ppgColors = useMemo(() => {
@@ -353,7 +353,7 @@ const Tematica = ({ filters, engine = 'ai' }) => {
                 </div>
             </Card>
 
-            <MetricasLSA filters={filters} engine={engine} />
+            <MetricasLSA filters={filters} engine={engine} dataset={dataset} />
         </div>
     );
 };
