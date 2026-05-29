@@ -2,6 +2,7 @@ import os
 import json
 import re
 import pdfplumber
+from math import ceil
 from datetime import datetime
 from sqlalchemy.orm import Session
 from ..database import models
@@ -11,12 +12,27 @@ from .ai_handler import AIHandler
 MODEL_PAGE_DETECTOR = "gpt-5.4-nano"
 MODEL_CITATION_PARSER = "gpt-5.4-mini"
 
-def extract_pdf_tail(pdf_path: str, tail_pages_limit: int = 20) -> list:
-    """
-    Extrai de forma programática (sem regex) apenas o texto das últimas páginas do PDF,
-    onde a seção de referências bibliográficas reside.
-    Retorna uma lista de dicionários contendo {"page_num": int, "text": str}.
-    """
+REFERENCES_HEADER_PATTERNS = [
+    re.compile(r'^(?:\d+\s*[\.\)\-]\s+|\d+(?:\.\d+)+\s+|\d+\s+)?REFERÊNCIAS\s+BIBLIOGRÁFICAS\s+CONSULTADAS\b', re.I | re.MULTILINE),
+    re.compile(r'^(?:\d+\s*[\.\)\-]\s+|\d+(?:\.\d+)+\s+|\d+\s+)?REFERÊNCIAS\s+BIBLIOGRÁFICAS\b', re.I | re.MULTILINE),
+    re.compile(r'^(?:\d+\s*[\.\)\-]\s+|\d+(?:\.\d+)+\s+|\d+\s+)?REFERÊNCIAS\s+CONSULTADAS\b', re.I | re.MULTILINE),
+    re.compile(r'^(?:\d+\s*[\.\)\-]\s+|\d+(?:\.\d+)+\s+|\d+\s+)?REFERÊNCIAS\b', re.I | re.MULTILINE),
+    re.compile(r'^(?:\d+\s*[\.\)\-]\s+|\d+(?:\.\d+)+\s+|\d+\s+)?REFERENCIAS\s+BIBLIOGRAFICAS\b', re.I | re.MULTILINE),
+    re.compile(r'^(?:\d+\s*[\.\)\-]\s+|\d+(?:\.\d+)+\s+|\d+\s+)?REFERENCES\b', re.I | re.MULTILINE),
+    re.compile(r'^(?:\d+\s*[\.\)\-]\s+|\d+(?:\.\d+)+\s+|\d+\s+)?BIBLIOGRAPHY\b', re.I | re.MULTILINE),
+    re.compile(r'^(?:\d+\s*[\.\)\-]\s+|\d+(?:\.\d+)+\s+|\d+\s+)?BIBLIOGRAFIA\b', re.I | re.MULTILINE),
+]
+
+def find_references_start_page(pages_data: list, max_pages_to_scan: int = 30):
+    start_idx = max(0, len(pages_data) - max_pages_to_scan)
+    for i in range(len(pages_data) - 1, start_idx - 1, -1):
+        page_text = pages_data[i]["text"]
+        for pattern in REFERENCES_HEADER_PATTERNS:
+            if pattern.search(page_text):
+                return i
+    return None
+
+def extract_pdf_tail(pdf_path: str, tail_pages_limit: int = 20, references_max_scan: int = None) -> list:
     if not pdf_path or not os.path.exists(pdf_path):
         raise FileNotFoundError(f"Arquivo PDF não encontrado no caminho especificado: {pdf_path}")
 
@@ -27,23 +43,30 @@ def extract_pdf_tail(pdf_path: str, tail_pages_limit: int = 20) -> list:
             if total_pages == 0:
                 return []
             
-            # Se o PDF for muito curto, processa tudo. Caso contrário, pega as últimas 'tail_pages_limit' páginas.
-            start_page = max(0, total_pages - tail_pages_limit)
+            if references_max_scan is None:
+                references_max_scan = max(30, ceil(total_pages * 0.30))
+            
+            start_page = max(0, total_pages - references_max_scan)
             
             for i in range(start_page, total_pages):
                 page = pdf.pages[i]
                 text = page.extract_text() or ""
-                # Limpeza primária de caracteres nulos ou de controle ruidosos
-                cleaned_text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\xff]', '', text)
+                cleaned_text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]', '', text)
                 pages_data.append({
-                    "page_num": i + 1,  # 1-indexed para corresponder ao visual
+                    "page_num": i + 1,
                     "text": cleaned_text.strip()
                 })
+            
+            found_idx = find_references_start_page(pages_data, references_max_scan)
+            if found_idx is not None:
+                return pages_data[found_idx:]
+            
+            fallback_start = max(0, len(pages_data) - tail_pages_limit)
+            return pages_data[fallback_start:]
+            
     except Exception as e:
         print(f"Erro ao extrair páginas do PDF {pdf_path}: {e}")
         raise e
-
-    return pages_data
 
 def build_page_detection_prompt(pages_data: list) -> str:
     """
@@ -64,10 +87,15 @@ def build_page_detection_prompt(pages_data: list) -> str:
         "1. Identifique as páginas físicas pelas marcações '--- PÁGINA X ---' fornecidas.\n"
         "2. A seção de Referências é uma lista densa de nomes de autores, anos de publicação, títulos e periódicos.\n"
         "3. Ignore sumários, apêndices, anexos ou páginas de dedicatória que venham após o fim da bibliografia.\n"
-        "4. Responda RIGOROSAMENTE com um objeto JSON válido contendo 'pagina_inicio' e 'pagina_fim'. Nenhum outro texto deve ser retornado.\n\n"
+        "4. IMPORTANTE: Se o cabeçalho 'REFERÊNCIAS' identificado heuristicamente NÃO corresponder "
+        "ao início real da seção de referências bibliográficas (falso positivo), "
+        "responda com: {\"is_valid\": false, \"reason\": \"explicação do problema\"}.\n"
+        "5. Caso contrário, responda RIGOROSAMENTE com um objeto JSON válido contendo "
+        "'is_valid': true, 'pagina_inicio' e 'pagina_fim'. Nenhum outro texto deve ser retornado.\n\n"
         f"TEXTO DO DOCUMENTO:\n{pages_text_block}\n\n"
         "RETORNE RIGOROSAMENTE NO FORMATO:\n"
         "{\n"
+        "  \"is_valid\": true,\n"
         "  \"pagina_inicio\": número,\n"
         "  \"pagina_fim\": número\n"
         "}"
@@ -455,20 +483,26 @@ def collect_page_detection_pipeline(db: Session, batch_id: str = None) -> dict:
             pub_id = int(custom_id.replace("pagedetect_", ""))
             response_body = res["response"].get("body", {})
             
-            # Extrai o conteúdo JSON retornado pelo gpt-5.4-nano
             try:
                 message_content = response_body["choices"][0]["message"]["content"]
-                # Caso o JSON venha envelopado em blocos de código markdown (```json)
                 json_match = re.search(r'\{.*\}', message_content, re.DOTALL)
                 if json_match:
                     meta_data = json.loads(json_match.group(0))
                 else:
                     meta_data = json.loads(message_content)
-                    
+
+                if not meta_data.get("is_valid", True):
+                    log = models.ReferenceExtractionLog(
+                        publication_id=pub_id,
+                        status="FAILED_PARSING",
+                        error_message=meta_data.get("reason", "IA rejeitou o trecho: não corresponde ao início real da seção de referências.")
+                    )
+                    db.add(log)
+                    continue
+
                 start_p = int(meta_data.get("pagina_inicio"))
                 end_p = int(meta_data.get("pagina_fim"))
             except Exception as e:
-                # Falha de parsing da resposta do modelo
                 log = models.ReferenceExtractionLog(
                     publication_id=pub_id,
                     status="FAILED_PARSING",
