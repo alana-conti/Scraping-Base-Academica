@@ -1,0 +1,220 @@
+# AGENTS.md — Scraping-Base-Academica
+
+## Project Overview
+
+Academic scraping, NLP processing, and visualization platform for Brazilian postgraduate
+theses and dissertations. Collects metadata from 28+ institutional repositories, stores
+them in SQLite via SQLAlchemy, and applies TF-IDF / OpenAI embeddings for semantic search,
+3D visualization, and clustering.
+
+---
+
+## Build / Run / Test Commands
+
+### Backend (Python 3.12+ / FastAPI)
+
+```bash
+# Create venv (one-time)
+cd backend
+python -m venv .venv
+# Activate (Windows PowerShell):
+.venv\Scripts\Activate.ps1
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Download spaCy model (required for NLP pipeline)
+python -m spacy download pt_core_news_sm
+
+# Run the API server (from project root)
+python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+# Or use the batch file on Windows:
+.\run_backend.bat
+
+# Run a single test
+python -m pytest backend/tests/test_uems_scraper.py -v
+# Or run the test directly:
+python backend/tests/test_uems_scraper.py
+```
+
+### Frontend (React 18 / Vite / Tailwind CSS)
+
+```bash
+cd frontend
+npm install
+npm run dev        # Start dev server (http://localhost:5173)
+npm run build      # Production build
+npm run lint       # ESLint (js, jsx — max-warnings 0)
+npm run preview    # Preview production build
+```
+
+### Database
+
+- SQLite file: `academic_data.db` (project root)
+- Tables auto-created on backend startup via `models.Base.metadata.create_all()`
+- Managed with Git LFS
+
+---
+
+## Architecture
+
+```
+/                         Project root
+├── backend/              Python FastAPI API
+│   ├── main.py           Routes, FastAPI app, scraper registry
+│   ├── auth.py           JWT auth, bcrypt password hashing
+│   ├── database/
+│   │   ├── models.py     SQLAlchemy ORM models (11 tables)
+│   │   ├── crud.py       All DB query operations
+│   │   ├── connection.py Engine, SessionLocal, get_db()
+│   │   └── dtos.py       Pydantic response DTOs
+│   ├── scrapers/
+│   │   ├── base.py       BaseScraper ABC — every scraper inherits this
+│   │   ├── furb.py       Example: FURB scraper (Selenium + BeautifulSoup)
+│   │   └── ...           28 institution-specific scrapers
+│   ├── utils/
+│   │   ├── ai_handler.py     OpenAI embeddings client
+│   │   ├── nlp_processor.py  spaCy NLP pipeline (tokenize, lemmatize)
+│   │   ├── keyword_normalizer.py  Keyword dedup/normalization
+│   │   ├── citation_parser.py     Reference extraction from PDFs
+│   │   └── admin_tasks.py        Async batch tasks
+│   ├── scripts/          Batch processing scripts (embeddings, NLP, 3D coords)
+│   ├── tests/            Test files
+│   └── requirements.txt  Python dependencies
+├── frontend/             React SPA
+│   └── src/
+│       ├── App.jsx       Router (6 routes)
+│       ├── pages/        Dashboard, Analises, Biblioteca, Vetorizacao, Acessos, AdminControl
+│       ├── components/   Reusable UI (NavBar, Table, Charts, Modals, etc.)
+│       ├── contexts/     AuthContext (JWT login state)
+│       └── services/     Axios API wrapper
+└── academic_data.db      SQLite database (LFS tracked)
+```
+
+---
+
+## Environment Variables
+
+Required in `.env` (copy from `.env.example`):
+
+```ini
+DATABASE_URL=sqlite:///./academic_data.db
+OPENAI_API_KEY=your_key_here
+OPENAI_MODEL=text-embedding-3-large
+SECRET_KEY=your_secret_key
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=480
+```
+
+---
+
+## Code Style — Python (Backend)
+
+### General
+
+- Python 3.12+ (uses `dict[str, type]` type hints, `list[int]` lowercase generics)
+- No linter/formatter is enforced; follow existing patterns in the codebase
+- Indentation: 4 spaces
+- Line length: no strict limit observed; keep lines reasonable (~120 chars)
+
+### Imports
+
+- Standard library first, then third-party, then local — but not always PEP 8 sorted
+- Use explicit imports: `from .database import models, connection, crud, dtos`
+- Relative imports within backend package: `from .scrapers.base import BaseScraper`
+- `load_dotenv()` called near top of files that use env vars
+- Heavy use of inline imports inside functions (especially sklearn, numpy, json in crud.py)
+
+### Naming Conventions
+
+- **Classes**: PascalCase — `BaseScraper`, `FurbScraper`, `AIHandler`, `NLPProcessor`, `PublicationDTO`
+- **Functions/methods**: snake_case — `get_or_create_university`, `run_scraper_task`
+- **Variables**: snake_case — `existing_data`, `pub_data`, `filtered_item`
+- **Constants**: UPPER_SNAKE_CASE — `DEFAULT_DOWNLOAD_DIR`, `SECRET_KEY`, `ALGORITHM`
+- **DB models/tables**: singular table names in snake_case — `publications`, `universities`, `ppgs`
+- **Columns**: snake_case Portuguese — `nome_programa`, `tipo_documento`, `palavras_chave`
+- **Pydantic models**: PascalCase — `UserCreate`, `ScrapeRequest`, `PublicationDTO`
+
+### Type Hints
+
+- Use `typing` module: `Optional`, `List`, `Dict`, `Any`
+- Return types rarely annotated on route handlers (FastAPI infers)
+- `Session` typed as `sqlalchemy.orm.Session`
+- Scraper `run()` returns `List[Dict[str, Any]]`
+
+### Error Handling
+
+- FastAPI routes raise `HTTPException` with appropriate status codes
+- `try/except` with `db.rollback()` in database operations
+- Scraper tasks wrapped in `try/except` with `print()` logging
+- `IntegrityError` caught for duplicate detection
+- No formal logging framework — uses `print()` statements throughout
+
+### Database Patterns
+
+- SQLAlchemy ORM with `declarative_base()`
+- Dependency injection via `Depends(get_db)` yielding `Session`
+- `get_or_create_*` helper pattern for idempotent inserts
+- Title-based deduplication: `crud.create_publication()` checks existing by `titulo`
+- Relationships: `University` 1:N `PPG` 1:N `Publication` 1:1 `PublicationEmbedding`
+- JSON-serialized vectors stored in `Text` columns (parsed with `json.loads()`)
+
+### Scraper Pattern
+
+- All scrapers inherit `BaseScraper` (ABC) and implement `run(existing_urls=None)`
+- Set `self.university_name`, `self.ppg_name`, `self.region` in `__init__`
+- Use `self.download_dir` for PDF downloads (configurable via `DOWNLOAD_DIR` env var)
+- Return list of dicts matching `Publication` model column names
+- Scrapers registered in `SCRAPERS` dict in `main.py` (currently all commented out)
+
+### Pydantic / DTOs
+
+- Use `ConfigDict(from_attributes=True)` for ORM mode (Pydantic v2 style)
+- DTOs in `backend/database/dtos.py` — used for API response serialization
+- Request models defined inline in `main.py` (e.g., `UserCreate`, `ScrapeRequest`)
+
+---
+
+## Code Style — JavaScript/JSX (Frontend)
+
+### General
+
+- React 18 functional components with hooks (`useState`, `useEffect`, `useContext`)
+- Vite bundler, Tailwind CSS for styling
+- `.jsx` file extension (no TypeScript)
+
+### Components
+
+- PascalCase file names: `NavBar.jsx`, `AuthModal.jsx`, `Pagination.jsx`
+- Default exports for page components; named exports for context providers
+- Props destructuring in function signature: `const Component = ({ prop1, prop2 }) => {}`
+- Inline Tailwind classes for styling (no CSS modules)
+
+### State & Data
+
+- Auth state via React Context (`AuthContext`) + `localStorage`
+- API calls via Axios instance from `services/api.js`
+- No Redux or state management library
+
+### Naming
+
+- **Components**: PascalCase — `Dashboard`, `Biblioteca`, `MetricCard`
+- **Functions/variables**: camelCase — `fetchData`, `accessToken`
+- **Constants**: camelCase or UPPER_SNAKE_CASE for true constants
+- **CSS classes**: Tailwind utility classes (no custom CSS files)
+
+---
+
+## Key Domain Concepts
+
+- **PPG**: Programa de Pós-Graduação (postgraduate program)
+- **Capes**: Brazilian higher education evaluation agency (grades 3-7)
+- **Palavras-chave**: Keywords (semicolon-separated in DB)
+- **Resumo**: Abstract
+- **Orientador/Coorientador**: Advisor/Co-advisor
+- **TF-IDF**: Term Frequency–Inverse Document Frequency vectorization
+- **Embeddings IA**: OpenAI-generated semantic vectors (1536 dims)
+- **PCA**: Principal Component Analysis for 3D coordinate reduction
+- **K-Means**: Clustering algorithm used for thematic grouping
+- **Publicação**: Master or doctor thesis scraped from a postgraduate program
+- **Referência / Citação**: Reference/citation used by a given publication

@@ -1,6 +1,7 @@
 import os
 import json
 import re
+from typing import Optional
 import pdfplumber
 from math import ceil
 from datetime import datetime
@@ -32,7 +33,7 @@ def find_references_start_page(pages_data: list, max_pages_to_scan: int = 30):
                 return i
     return None
 
-def extract_pdf_tail(pdf_path: str, tail_pages_limit: int = 20, references_max_scan: int = None) -> list:
+def extract_pdf_tail(pdf_path: str, tail_pages_limit: int = 20, references_max_scan: Optional[int] = None) -> list:
     if not pdf_path or not os.path.exists(pdf_path):
         raise FileNotFoundError(f"Arquivo PDF não encontrado no caminho especificado: {pdf_path}")
 
@@ -339,7 +340,7 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
         return None, False
 
 
-def start_page_detection_pipeline(db: Session, limit: int = None) -> dict:
+def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> dict:
     """
     Inicia a Fase 1: Identificação da faixa de páginas bibliográficas via gpt-5.4-nano.
     Busca publicações que tenham PDFs locais válidos e não tenham log de extração bem-sucedida ou ativa.
@@ -386,7 +387,19 @@ def start_page_detection_pipeline(db: Session, limit: int = None) -> dict:
                 db.add(log)
                 skipped_count += 1
                 continue
-                
+
+            total_chars = sum(len(p["text"]) for p in pages_data)
+            avg_chars_per_page = total_chars / len(pages_data)
+            if avg_chars_per_page < 150:
+                log = models.ReferenceExtractionLog(
+                    publication_id=pub.id,
+                    status="FAILED_OCR_EMPTY",
+                    error_message=f"Densidade textual muito baixa ({avg_chars_per_page:.0f} chars/página). Provável PDF escaneado sem camada de texto."
+                )
+                db.add(log)
+                skipped_count += 1
+                continue
+
             data_list.append({
                 "publication_id": pub.id,
                 "pages_data": pages_data
@@ -441,7 +454,7 @@ def start_page_detection_pipeline(db: Session, limit: int = None) -> dict:
         return {"status": "error", "message": f"Falha ao iniciar o processamento em lote da OpenAI: {str(e)}"}
 
 
-def collect_page_detection_pipeline(db: Session, batch_id: str = None) -> dict:
+def collect_page_detection_pipeline(db: Session, batch_id: Optional[str] = None) -> dict:
     """
     Coleta os resultados da Fase 1, lê a faixa de páginas detectada de cada PDF,
     e divide-as em referências brutas salvas no banco (CitedReference) prontas para a Fase 2.
@@ -525,7 +538,9 @@ def collect_page_detection_pipeline(db: Session, batch_id: str = None) -> dict:
                     end_idx = max(0, min(end_p - 1, total_pages - 1))
                     
                     for idx in range(start_idx, end_idx + 1):
-                        full_references_text += (pdf.pages[idx].extract_text() or "") + "\n"
+                        raw_text = pdf.pages[idx].extract_text() or ""
+                        cleaned_text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]', '', raw_text)
+                        full_references_text += cleaned_text + "\n"
                         
                 if not full_references_text.strip():
                     log = models.ReferenceExtractionLog(
@@ -665,7 +680,7 @@ def start_citation_parsing_pipeline(db: Session, limit_citations: int = 1500) ->
         return {"status": "error", "message": f"Falha ao iniciar o processamento em lote da OpenAI: {str(e)}"}
 
 
-def collect_citation_parsing_pipeline(db: Session, batch_id: str = None) -> dict:
+def collect_citation_parsing_pipeline(db: Session, batch_id: Optional[str] = None) -> dict:
     """
     Coleta os resultados da Fase 2, extrai as referências estruturadas pelo gpt-5.4-mini,
     realiza a resolução de entidades (desambiguação de autores) e salva os dados consolidados.
