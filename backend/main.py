@@ -1336,6 +1336,13 @@ def check_embeddings_batch_status(batch_id: str = None):
 def process_ai_analytics(mode: Optional[str] = None, db: Session = Depends(connection.get_db)):
     return admin_tasks.calculate_ai_analytics(db, mode=mode)
 
+@app.get("/api/analytics/motion-chart")
+def get_motion_chart_data(engine: str = 'ai', dataset: str = 'completo', db: Session = Depends(get_db)):
+    """
+    Retorna a série temporal acumulada por PPG de 2000 a 2026 para o gráfico de movimento de Hans Rosling.
+    """
+    return crud.get_temporal_motion_data(db, engine=engine, dataset=dataset)
+
 
 # --- CITATIONS MODULE ENDPOINTS ---
 
