@@ -1034,7 +1034,7 @@ def get_thematic_data(dataset: str = "completo", db: Session = Depends(get_db)):
     """
     Retorna todos os dados de coordenadas para a visualização 3D temática.
     """
-    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
     results = db.query(model_cls).options(
         joinedload(model_cls.publication)
     ).all()
@@ -1043,8 +1043,9 @@ def get_thematic_data(dataset: str = "completo", db: Session = Depends(get_db)):
     for r in results:
         # Extrair coordenadas TF-IDF se existirem
         coords_tfidf = [0, 0, 0]
-        if r.coordenadas_tf_idf:
-            try: coords_tfidf = json.loads(r.coordenadas_tf_idf)
+        coords_col = r.coordenadas_tf_idf_2gram if dataset == "pares" else r.coordenadas_tf_idf
+        if coords_col:
+            try: coords_tfidf = json.loads(coords_col)
             except: pass
             
         # Extrair coordenadas IA se existirem
@@ -1062,7 +1063,7 @@ def get_thematic_data(dataset: str = "completo", db: Session = Depends(get_db)):
             "regiao": r.publication.ppg.university.region if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
             "nota_capes": r.publication.ppg.nota_capes if r.publication and r.publication.ppg else "N/A",
             "tipo": r.publication.tipo_documento if r.publication else "N/A",
-            "similaridade": r.similaridade_cos_tf_idf,
+            "similaridade": r.similaridade_cos_tf_idf_2gram if dataset == "pares" else r.similaridade_cos_tf_idf,
             "similaridade_ia": r.similaridade_cos_embeddings_ia,
             "x": coords_tfidf[0], "y": coords_tfidf[1], "z": coords_tfidf[2],
             "x_ia": coords_ia[0], "y_ia": coords_ia[1], "z_ia": coords_ia[2]
@@ -1079,7 +1080,7 @@ def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: st
     if k < 2 or k > 7:
         raise HTTPException(status_code=400, detail="O número de clusters deve estar entre 2 e 7.")
         
-    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
     query = db.query(model_cls).join(models.Publication)
     
     if university:
@@ -1096,7 +1097,11 @@ def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: st
     vectors = []
     pub_ids = []
     for r in results:
-        target_field = r.vetorizacao_tf_idf if engine == 'tfidf' else r.embeddings_ia
+        if engine == 'tfidf':
+            target_field = r.vetorizacao_tf_idf_2gram if dataset == 'pares' else r.vetorizacao_tf_idf
+        else:
+            target_field = r.embeddings_ia
+            
         if target_field:
             try:
                 v = json.loads(target_field)
@@ -1127,7 +1132,7 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: s
     Calcula a Coesão Temática (Similaridade Intra-Cluster) para cada PPG.
     Média da distância de cosseno pairwise entre todos os vetores dentro do PPG.
     """
-    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
     query = db.query(model_cls).options(
         joinedload(model_cls.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
     ).join(models.Publication).join(models.PPG)
@@ -1142,7 +1147,11 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: s
     ppg_vectors = {}
     ppg_info = {}
     for r in results:
-        target_field = r.vetorizacao_tf_idf if engine == 'tfidf' else r.embeddings_ia
+        if engine == 'tfidf':
+            target_field = r.vetorizacao_tf_idf_2gram if dataset == 'pares' else r.vetorizacao_tf_idf
+        else:
+            target_field = r.embeddings_ia
+            
         if target_field and r.publication and r.publication.ppg:
             try:
                 v = json.loads(target_field)
@@ -1195,7 +1204,7 @@ def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: s
     Calcula a Proximidade Semântica (Similaridade Inter-Cluster) entre PPGs.
     Calcula o centróide por PPG e a similaridade de cosseno cruzada entre eles.
     """
-    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
     query = db.query(model_cls).options(
         joinedload(model_cls.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
     ).join(models.Publication).join(models.PPG)
@@ -1210,7 +1219,11 @@ def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: s
     ppg_vectors = {}
     ppg_info = {}
     for r in results:
-        target_field = r.vetorizacao_tf_idf if engine == 'tfidf' else r.embeddings_ia
+        if engine == 'tfidf':
+            target_field = r.vetorizacao_tf_idf_2gram if dataset == 'pares' else r.vetorizacao_tf_idf
+        else:
+            target_field = r.embeddings_ia
+            
         if target_field and r.publication and r.publication.ppg:
             try:
                 v = json.loads(target_field)
@@ -1284,7 +1297,7 @@ def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: s
 
 @app.get("/analytics/vectorization")
 def get_vectorization_summary(skip: int = 0, limit: int = 50, dataset: str = "completo", db: Session = Depends(get_db)):
-    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
     total_embeddings = db.query(model_cls).count()
     sample = db.query(model_cls).options(
         joinedload(model_cls.publication)
@@ -1300,8 +1313,8 @@ def get_vectorization_summary(skip: int = 0, limit: int = 50, dataset: str = "co
             "texto_concatenado": s.texto_concatenado[:200] + "...",
             "tokenizacao": s.tokenizacao[:200] + "...",
             "lematizacao": s.lematizacao,
-            "similaridade": s.similaridade_cos_tf_idf,
-            "coordenadas": s.coordenadas_tf_idf,
+            "similaridade": s.similaridade_cos_tf_idf_2gram if dataset == "pares" else s.similaridade_cos_tf_idf,
+            "coordenadas": s.coordenadas_tf_idf_2gram if dataset == "pares" else s.coordenadas_tf_idf,
             "similaridade_ia": s.similaridade_cos_embeddings_ia,
             "coordenadas_ia": s.coordenadas_embeddings_ia
         } for s in sample]

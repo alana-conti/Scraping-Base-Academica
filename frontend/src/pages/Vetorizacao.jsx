@@ -144,6 +144,13 @@ const Vetorizacao = () => {
                                     <Tag size={11} />
                                     <span>Reduzido</span>
                                 </button>
+                                <button
+                                    onClick={() => { setDataset('pares'); setPage(1); }}
+                                    className={`flex items-center gap-1.5 px-3.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'pares' ? 'bg-teal-600 text-white shadow-sm' : 'text-gray-400 hover:text-gray-900'}`}
+                                >
+                                    <Layers size={11} />
+                                    <span>Pares</span>
+                                </button>
                             </div>
                         </div>
                         <div className="text-xs text-gray-500 font-medium">

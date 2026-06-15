@@ -1275,7 +1275,7 @@ def get_temporal_motion_data(db: Session, engine: str = 'ai', dataset: str = 'co
     from sqlalchemy.orm import joinedload
     
     # 1. Determina a tabela correta com base no dataset
-    model_cls = models.PublicationEmbeddingReduzido if dataset == "reduzido" else models.PublicationEmbedding
+    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
     
     # 2. Carrega todos os registros com vetores e informações de publicação
     query = db.query(model_cls).options(
@@ -1285,7 +1285,8 @@ def get_temporal_motion_data(db: Session, engine: str = 'ai', dataset: str = 'co
     if engine == 'ai':
         query = query.filter(model_cls.embeddings_ia.isnot(None), model_cls.embeddings_ia != '')
     else:
-        query = query.filter(model_cls.vetorizacao_tf_idf.isnot(None), model_cls.vetorizacao_tf_idf != '')
+        tf_idf_col = model_cls.vetorizacao_tf_idf_2gram if dataset == "pares" else model_cls.vetorizacao_tf_idf
+        query = query.filter(tf_idf_col.isnot(None), tf_idf_col != '')
         
     records = query.all()
     if not records:
@@ -1307,7 +1308,7 @@ def get_temporal_motion_data(db: Session, engine: str = 'ai', dataset: str = 'co
         ppg_key = ppg.id
         
         # Extrai vetor
-        vector_str = r.embeddings_ia if engine == 'ai' else r.vetorizacao_tf_idf
+        vector_str = r.embeddings_ia if engine == 'ai' else (r.vetorizacao_tf_idf_2gram if dataset == 'pares' else r.vetorizacao_tf_idf)
         if not vector_str:
             continue
             
@@ -1320,8 +1321,8 @@ def get_temporal_motion_data(db: Session, engine: str = 'ai', dataset: str = 'co
         except:
             continue
             
-        # Extrai relevância (similaridade com centroide global pré-calculada)
-        rel_str = r.similaridade_cos_embeddings_ia if engine == 'ai' else r.similaridade_cos_tf_idf
+        # Extrai relevância
+        rel_str = r.similaridade_cos_embeddings_ia if engine == 'ai' else (r.similaridade_cos_tf_idf_2gram if dataset == 'pares' else r.similaridade_cos_tf_idf)
         try:
             relevance = float(rel_str) if rel_str else 0.0
         except:

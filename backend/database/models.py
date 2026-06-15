@@ -109,6 +109,12 @@ class PublicationEmbeddingReduzido(Base):
     vetorizacao_tf_idf = Column(Text, nullable=True) # JSON ou string serializada
     similaridade_cos_tf_idf = Column(Text, nullable=True) # Similaridade de cosseno (Relevância)
     coordenadas_tf_idf = Column(Text, nullable=True) # Coordenadas 3D (X, Y, Z) via PCA
+    
+    # Suporte a 2-grams (bi-gramas)
+    vetorizacao_tf_idf_2gram = Column(Text, nullable=True)
+    similaridade_cos_tf_idf_2gram = Column(Text, nullable=True)
+    coordenadas_tf_idf_2gram = Column(Text, nullable=True)
+
     embeddings_ia = Column(Text, nullable=True) # Reservado para OpenAI futuramente
     similaridade_cos_embeddings_ia = Column(Text, nullable=True) # Similaridade de cosseno via IA
     coordenadas_embeddings_ia = Column(Text, nullable=True) # Coordenadas 3D via IA

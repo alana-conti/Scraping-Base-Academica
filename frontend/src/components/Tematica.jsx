@@ -232,7 +232,9 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
                             <p className="text-[11px] text-indigo-700 leading-relaxed">
                                 {engine === 'ai'
                                     ? "O motor de **IA (OpenAI)** utiliza modelos de linguagem para entender o significado real das palavras, agrupando trabalhos que tratam do mesmo assunto mesmo usando termos diferentes."
-                                    : "O motor **Estatístico (TF-IDF)** baseia-se na frequência de palavras idênticas entre os documentos, sendo mais preciso para termos técnicos específicos."
+                                    : dataset === 'pares'
+                                        ? "O motor **Estatístico (TF-IDF) por Pares de Palavras (2-grams)** considera tanto as palavras isoladas quanto pares de palavras adjacentes (bi-gramas), capturando expressões compostas e o contexto local de forma mais rica."
+                                        : "O motor **Estatístico (TF-IDF)** baseia-se na frequência de palavras idênticas entre os documentos, sendo mais preciso para termos técnicos específicos."
                                 }
                                 <br />
                                 {viewMode === 'ppg' && " As cores representam cada Programa de Pós-Graduação, mostrando a dispersão temática por curso."}
