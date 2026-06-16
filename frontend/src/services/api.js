@@ -388,3 +388,8 @@ export const getCitationNetwork = async (limitNodes = 100) => {
     const response = await api.get(`/api/citations/network?limit_nodes=${limitNodes}`);
     return response.data;
 };
+
+export const getMotionChartData = async (engine = 'ai', dataset = 'completo') => {
+    const response = await api.get(`/api/analytics/motion-chart?engine=${engine}&dataset=${dataset}`);
+    return response.data;
+};

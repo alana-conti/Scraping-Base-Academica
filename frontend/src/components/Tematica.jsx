@@ -5,6 +5,7 @@ import { getThematicData, getClusters } from '../services/api';
 import Card from './Card';
 import Spinner from './Spinner';
 import MetricasLSA from './MetricasLSA';
+import RoslingChart from './RoslingChart';
 import { Share2, Info, Maximize2, Move3d, ChevronDown, ChevronUp, HelpCircle, Layers, Globe, Star, Users, Filter, Sparkles, Database } from 'lucide-react';
 
 
@@ -224,7 +225,6 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
                             <span>O que estamos analisando?</span>
                             {showExplanation ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                         </button>
-
                     </div>
 
                     {showExplanation && (
@@ -232,7 +232,9 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
                             <p className="text-[11px] text-indigo-700 leading-relaxed">
                                 {engine === 'ai'
                                     ? "O motor de **IA (OpenAI)** utiliza modelos de linguagem para entender o significado real das palavras, agrupando trabalhos que tratam do mesmo assunto mesmo usando termos diferentes."
-                                    : "O motor **Estatístico (TF-IDF)** baseia-se na frequência de palavras idênticas entre os documentos, sendo mais preciso para termos técnicos específicos."
+                                    : dataset === 'pares'
+                                        ? "O motor **Estatístico (TF-IDF) por Pares de Palavras (2-grams)** considera tanto as palavras isoladas quanto pares de palavras adjacentes (bi-gramas), capturando expressões compostas e o contexto local de forma mais rica."
+                                        : "O motor **Estatístico (TF-IDF)** baseia-se na frequência de palavras idênticas entre os documentos, sendo mais preciso para termos técnicos específicos."
                                 }
                                 <br />
                                 {viewMode === 'ppg' && " As cores representam cada Programa de Pós-Graduação, mostrando a dispersão temática por curso."}
@@ -243,115 +245,120 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
                         </div>
                     )}
 
-                    {viewMode === 'clusters' && (
-                        <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100 flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-300">
-                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                <div className="flex items-center gap-3">
-                                    <Layers size={20} className="text-emerald-600" />
-                                    <div>
-                                        <h4 className="text-sm font-bold text-emerald-900">Configuração de Agrupamento ({engine.toUpperCase()})</h4>
-                                        <p className="text-[10px] text-emerald-700 flex items-center gap-1">
-                                            <Info size={10} /> O algoritmo está analisando a proximidade vetorial baseada no motor {engine === 'ai' ? 'OpenAI' : 'TF-IDF'}.
-                                        </p>
+                    <div className="space-y-4">
+
+                        {viewMode === 'clusters' && (
+                            <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100 flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-300">
+                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                    <div className="flex items-center gap-3">
+                                        <Layers size={20} className="text-emerald-600" />
+                                        <div>
+                                            <h4 className="text-sm font-bold text-emerald-900">Configuração de Agrupamento ({engine.toUpperCase()})</h4>
+                                            <p className="text-[10px] text-emerald-700 flex items-center gap-1">
+                                                <Info size={10} /> O algoritmo está analisando a proximidade vetorial baseada no motor {engine === 'ai' ? 'OpenAI' : 'TF-IDF'}.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-4 bg-white px-4 py-2 rounded-lg shadow-sm border border-emerald-100 min-w-[300px]">
+                                        <span className="text-xs font-bold text-gray-500 whitespace-nowrap">Clusters: {clusterK}</span>
+                                        <input
+                                            type="range" min="2" max="7" value={clusterK}
+                                            onChange={(e) => setClusterK(parseInt(e.target.value))}
+                                            className="w-full h-2 bg-emerald-100 rounded-lg appearance-none cursor-pointer accent-emerald-600"
+                                        />
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-4 bg-white px-4 py-2 rounded-lg shadow-sm border border-emerald-100 min-w-[300px]">
-                                    <span className="text-xs font-bold text-gray-500 whitespace-nowrap">Clusters: {clusterK}</span>
-                                    <input
-                                        type="range" min="2" max="7" value={clusterK}
-                                        onChange={(e) => setClusterK(parseInt(e.target.value))}
-                                        className="w-full h-2 bg-emerald-100 rounded-lg appearance-none cursor-pointer accent-emerald-600"
-                                    />
-                                </div>
-                            </div>
 
-                            {/* Filtros Internos de Agrupamento */}
-                            <div className="flex flex-wrap items-center gap-4 border-t border-emerald-100 pt-4 mt-2">
-                                <div className="flex items-center gap-2">
-                                    <Filter size={14} className="text-emerald-500" />
-                                    <span className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">Refinar Amostra:</span>
-                                </div>
+                                {/* Filtros Internos de Agrupamento */}
+                                <div className="flex flex-wrap items-center gap-4 border-t border-emerald-100 pt-4 mt-2">
+                                    <div className="flex items-center gap-2">
+                                        <Filter size={14} className="text-emerald-500" />
+                                        <span className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">Refinar Amostra:</span>
+                                    </div>
 
-                                <div className="flex items-center gap-4">
-                                    <select
-                                        value={localFilters.regiao}
-                                        onChange={(e) => setLocalFilters(prev => ({ ...prev, regiao: e.target.value }))}
-                                        className="bg-white border border-emerald-100 text-emerald-800 text-[10px] font-bold rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block p-1.5 outline-none"
-                                    >
-                                        <option value="">Todas as Regiões</option>
-                                        {availableRegions.map(reg => <option key={reg} value={reg}>{reg}</option>)}
-                                    </select>
-
-                                    <select
-                                        value={localFilters.nota}
-                                        onChange={(e) => setLocalFilters(prev => ({ ...prev, nota: e.target.value }))}
-                                        className="bg-white border border-emerald-100 text-emerald-800 text-[10px] font-bold rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block p-1.5 outline-none"
-                                    >
-                                        <option value="">Todas as Notas</option>
-                                        {availableNotas.map(nota => <option key={nota} value={nota}>Nota {nota}</option>)}
-                                    </select>
-
-                                    {(localFilters.regiao || localFilters.nota) && (
-                                        <button
-                                            onClick={() => setLocalFilters({ nota: '', regiao: '' })}
-                                            className="text-[10px] font-bold text-red-500 hover:underline"
+                                    <div className="flex items-center gap-4">
+                                        <select
+                                            value={localFilters.regiao}
+                                            onChange={(e) => setLocalFilters(prev => ({ ...prev, regiao: e.target.value }))}
+                                            className="bg-white border border-emerald-100 text-emerald-800 text-[10px] font-bold rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block p-1.5 outline-none"
                                         >
-                                            Limpar Refinamento
-                                        </button>
-                                    )}
+                                            <option value="">Todas as Regiões</option>
+                                            {availableRegions.map(reg => <option key={reg} value={reg}>{reg}</option>)}
+                                        </select>
+
+                                        <select
+                                            value={localFilters.nota}
+                                            onChange={(e) => setLocalFilters(prev => ({ ...prev, nota: e.target.value }))}
+                                            className="bg-white border border-emerald-100 text-emerald-800 text-[10px] font-bold rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block p-1.5 outline-none"
+                                        >
+                                            <option value="">Todas as Notas</option>
+                                            {availableNotas.map(nota => <option key={nota} value={nota}>Nota {nota}</option>)}
+                                        </select>
+
+                                        {(localFilters.regiao || localFilters.nota) && (
+                                            <button
+                                                onClick={() => setLocalFilters({ nota: '', regiao: '' })}
+                                                className="text-[10px] font-bold text-red-500 hover:underline"
+                                            >
+                                                Limpar Refinamento
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="relative bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-inner h-[600px] flex items-center justify-center">
+                            {clusteringLoading && (
+                                <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] z-10 flex items-center justify-center">
+                                    <Spinner />
+                                </div>
+                            )}
+                            {filteredData.length > 0 ? (
+                                <Plot
+                                    data={plotData} layout={layout}
+                                    config={{ responsive: true, displayModeBar: true }}
+                                    style={{ width: '100%', height: '100%' }}
+                                    useResizeHandler={true}
+                                />
+                            ) : (
+                                <div className="text-center text-gray-400">
+                                    <Move3d size={48} className="mx-auto mb-4 opacity-20" />
+                                    <p>Nenhum dado encontrado para o motor {engine.toUpperCase()}.</p>
+                                    <p className="text-[10px] mt-2">Certifique-se de que o processamento de IA foi concluído no painel admin.</p>
+                                </div>
+                            )}
+                            <div className="absolute top-4 left-4 flex flex-col gap-2 pointer-events-none">
+                                <div className="bg-white/90 backdrop-blur-sm p-2 rounded-lg border border-gray-200 shadow-sm text-[10px] font-bold text-gray-500 flex items-center gap-2">
+                                    <Maximize2 size={12} /> Explore o mapa 3D usando as ferramentas de navegação
                                 </div>
                             </div>
                         </div>
-                    )}
 
-                    <div className="relative bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-inner h-[600px] flex items-center justify-center">
-                        {clusteringLoading && (
-                            <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] z-10 flex items-center justify-center">
-                                <Spinner />
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
+                                <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Amostra</span>
+                                <div className="text-2xl font-bold text-gray-900">{filteredData.length}</div>
+                                <p className="text-[10px] text-gray-500">Publicações renderizadas</p>
                             </div>
-                        )}
-                        {filteredData.length > 0 ? (
-                            <Plot
-                                data={plotData} layout={layout}
-                                config={{ responsive: true, displayModeBar: true }}
-                                style={{ width: '100%', height: '100%' }}
-                                useResizeHandler={true}
-                            />
-                        ) : (
-                            <div className="text-center text-gray-400">
-                                <Move3d size={48} className="mx-auto mb-4 opacity-20" />
-                                <p>Nenhum dado encontrado para o motor {engine.toUpperCase()}.</p>
-                                <p className="text-[10px] mt-2">Certifique-se de que o processamento de IA foi concluído no painel admin.</p>
+                            <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
+                                <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Segmentação</span>
+                                <div className="text-2xl font-bold text-gray-900">{viewMode.toUpperCase()}</div>
+                                <p className="text-[10px] text-gray-500">Critério atual de cores</p>
                             </div>
-                        )}
-                        <div className="absolute top-4 left-4 flex flex-col gap-2 pointer-events-none">
-                            <div className="bg-white/90 backdrop-blur-sm p-2 rounded-lg border border-gray-200 shadow-sm text-[10px] font-bold text-gray-500 flex items-center gap-2">
-                                <Maximize2 size={12} /> Explore o mapa 3D usando as ferramentas de navegação
+                            <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
+                                <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Base Lógica</span>
+                                <div className="text-2xl font-bold text-indigo-600">
+                                    {engine === 'ai' ? 'OPENAI IA' : 'TF-IDF'}
+                                </div>
+                                <p className="text-[10px] text-gray-500">{engine === 'ai' ? 'Significado semântico' : 'Frequência de termos'}</p>
                             </div>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
-                            <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Amostra</span>
-                            <div className="text-2xl font-bold text-gray-900">{filteredData.length}</div>
-                            <p className="text-[10px] text-gray-500">Publicações renderizadas</p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
-                            <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Segmentação</span>
-                            <div className="text-2xl font-bold text-gray-900">{viewMode.toUpperCase()}</div>
-                            <p className="text-[10px] text-gray-500">Critério atual de cores</p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
-                            <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Base Lógica</span>
-                            <div className="text-2xl font-bold text-indigo-600">
-                                {engine === 'ai' ? 'OPENAI IA' : 'TF-IDF'}
-                            </div>
-                            <p className="text-[10px] text-gray-500">{engine === 'ai' ? 'Significado semântico' : 'Frequência de termos'}</p>
                         </div>
                     </div>
                 </div>
             </Card>
+
+            <RoslingChart filters={filters} engine={engine} dataset={dataset} />
 
             <MetricasLSA filters={filters} engine={engine} dataset={dataset} />
         </div>

@@ -10,7 +10,7 @@ import CitationsAnalysis from '../components/CitationsAnalysis';
 import DashboardHeader from '../components/DashboardHeader';
 import GlobalFilters from '../components/GlobalFilters';
 import { getAnalysisTrackingStats, getUniversities, getPpgTypesStats } from '../services/api';
-import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2, Sparkles, BookOpen } from 'lucide-react';
+import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2, Sparkles, BookOpen, Layers } from 'lucide-react';
 
 const Analises = () => {
     const location = useLocation();
@@ -26,6 +26,13 @@ const Analises = () => {
     const [refreshKey, setRefreshKey] = useState(0);
     const [engine, setEngine] = useState('ai'); // 'ai' ou 'tfidf'
     const [dataset, setDataset] = useState('completo'); // 'completo' ou 'reduzido'
+
+    // Sincroniza dataset quando altera o motor de análise
+    useEffect(() => {
+        if (engine === 'ai' && dataset === 'pares') {
+            setDataset('completo');
+        }
+    }, [engine, dataset]);
 
     const fetchInitialData = async () => {
         setLoading(true);
@@ -258,7 +265,12 @@ const Analises = () => {
                                         </div>
                                         <div>
                                             <h3 className="text-sm font-bold text-gray-900 leading-tight">Volume do Corpus</h3>
-                                            <p className="text-[10px] text-gray-400 mt-1">Considere a análise dos textos na íntegra (título + resumo) ou reduzidos (título + palavras-chave | e no TF-IDF o resumo com redução de palavras comuns a todos os trabalhos).</p>
+                                            <p className="text-[10px] text-gray-400 mt-1">
+                                                {engine === 'tfidf'
+                                                    ? "Considere a análise dos textos na íntegra (título + resumo), reduzidos (título + palavras-chave) ou em pares de palavras (bi-gramas para capturar expressões compostas)."
+                                                    : "Considere a análise dos textos na íntegra (título + resumo) ou reduzidos (título + palavras-chave)."
+                                                }
+                                            </p>
                                         </div>
                                     </div>
                                     <div className="flex bg-gray-50 p-1 rounded-xl gap-1 w-full mt-auto border border-gray-100">
@@ -276,6 +288,15 @@ const Analises = () => {
                                             <Tag size={12} />
                                             <span>Reduzido</span>
                                         </button>
+                                        {engine === 'tfidf' && (
+                                            <button
+                                                onClick={() => setDataset('pares')}
+                                                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'pares' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
+                                            >
+                                                <Layers size={12} />
+                                                <span>Pares</span>
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             </div>

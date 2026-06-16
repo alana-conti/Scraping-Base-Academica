@@ -19,6 +19,13 @@ def populate_reduced_embeddings():
     # Initialize DB (creates the new table if it doesn't exist)
     connection.init_db()
     
+    # Run column migrations to ensure the new 2gram columns exist
+    try:
+        from backend.scripts.migrate_2gram_columns import run_migration
+        run_migration()
+    except Exception as e:
+        print(f"Erro ao rodar migração das colunas 2gram: {e}")
+
     db = connection.SessionLocal()
     print("Conectado ao banco de dados. Carregando processador NLP...")
     processor = NLPProcessor()
@@ -118,24 +125,38 @@ def populate_reduced_embeddings():
         ids = [r.id for r in records]
         print(f"Vetorizando {len(texts)} documentos...")
         
-        # TF-IDF Vectorizer
+        # TF-IDF Vectorizer (1-grams)
         vectorizer = TfidfVectorizer(max_features=5000, min_df=2)
         tfidf_matrix = vectorizer.fit_transform(texts)
-        print(f"Matriz TF-IDF criada: {tfidf_matrix.shape}")
+        print(f"Matriz TF-IDF 1-gram criada: {tfidf_matrix.shape}")
         
-        # LSA Dimensionality Reduction (Truncated SVD)
+        # TF-IDF Vectorizer (1-grams + 2-grams)
+        vectorizer_2gram = TfidfVectorizer(max_features=5000, min_df=2, ngram_range=(1, 2))
+        tfidf_matrix_2gram = vectorizer_2gram.fit_transform(texts)
+        print(f"Matriz TF-IDF 2-gram criada: {tfidf_matrix_2gram.shape}")
+        
+        # LSA Dimensionality Reduction (Truncated SVD) for 1-grams
         n_components = min(300, tfidf_matrix.shape[1] - 1)
         print(f"Reduzindo para LSA ({n_components} componentes)...")
         svd = TruncatedSVD(n_components=n_components, random_state=42)
         lsa_matrix = svd.fit_transform(tfidf_matrix)
         print(f"Redução LSA concluída: {lsa_matrix.shape}")
         
+        # LSA Dimensionality Reduction (Truncated SVD) for 2-grams
+        n_components_2gram = min(300, tfidf_matrix_2gram.shape[1] - 1)
+        print(f"Reduzindo para LSA 2-gram ({n_components_2gram} componentes)...")
+        svd_2gram = TruncatedSVD(n_components=n_components_2gram, random_state=42)
+        lsa_matrix_2gram = svd_2gram.fit_transform(tfidf_matrix_2gram)
+        print(f"Redução LSA 2-gram concluída: {lsa_matrix_2gram.shape}")
+        
         # Save LSA vectors
-        print("Salvando vetores LSA no banco...")
+        print("Salvando vetores LSA (1-gram e 2-gram) no banco...")
         for i, rec_id in enumerate(ids):
             vector = lsa_matrix[i].tolist()
+            vector_2gram = lsa_matrix_2gram[i].tolist()
             rec = db.query(models.PublicationEmbeddingReduzido).get(rec_id)
             rec.vetorizacao_tf_idf = json.dumps(vector)
+            rec.vetorizacao_tf_idf_2gram = json.dumps(vector_2gram)
             
             if (i + 1) % 500 == 0:
                 db.commit()
@@ -149,31 +170,46 @@ def populate_reduced_embeddings():
         
         # Load all updated vectors
         records = db.query(models.PublicationEmbeddingReduzido).filter(
-            models.PublicationEmbeddingReduzido.vetorizacao_tf_idf.isnot(None)
+            models.PublicationEmbeddingReduzido.vetorizacao_tf_idf.isnot(None),
+            models.PublicationEmbeddingReduzido.vetorizacao_tf_idf_2gram.isnot(None)
         ).all()
         
         print(f"Carregando {len(records)} vetores LSA...")
         vectors = [json.loads(r.vetorizacao_tf_idf) for r in records]
+        vectors_2gram = [json.loads(r.vetorizacao_tf_idf_2gram) for r in records]
         X = np.array(vectors)
-        print(f"Matriz de vetores para PCA/Similaridade: {X.shape}")
+        X_2gram = np.array(vectors_2gram)
+        print(f"Matriz de vetores 1-gram para PCA/Similaridade: {X.shape}")
+        print(f"Matriz de vetores 2-gram para PCA/Similaridade: {X_2gram.shape}")
         
         # Centroid & Cosine Similarity
         print("Calculando centroide global e similaridade de cosseno...")
         centroid = np.mean(X, axis=0).reshape(1, -1)
         similarities = cosine_similarity(X, centroid).flatten()
         
+        centroid_2gram = np.mean(X_2gram, axis=0).reshape(1, -1)
+        similarities_2gram = cosine_similarity(X_2gram, centroid_2gram).flatten()
+        
         # PCA to 3D
         print("Calculando projeção PCA para 3D...")
         pca = PCA(n_components=3, random_state=42)
         coords_3d = pca.fit_transform(X)
         explained_variance = np.sum(pca.explained_variance_ratio_)
-        print(f"Variância total explicada pelas 3 componentes PCA: {explained_variance:.2%}")
+        print(f"Variância total explicada pelas 3 componentes PCA (1-gram): {explained_variance:.2%}")
+        
+        pca_2gram = PCA(n_components=3, random_state=42)
+        coords_3d_2gram = pca_2gram.fit_transform(X_2gram)
+        explained_variance_2gram = np.sum(pca_2gram.explained_variance_ratio_)
+        print(f"Variância total explicada pelas 3 componentes PCA (2-gram): {explained_variance_2gram:.2%}")
         
         # Save similarities and coordinates
         print("Salvando coordenadas 3D e similaridades no banco...")
         for i, rec in enumerate(records):
             rec.similaridade_cos_tf_idf = str(float(similarities[i]))
             rec.coordenadas_tf_idf = json.dumps(coords_3d[i].tolist())
+            
+            rec.similaridade_cos_tf_idf_2gram = str(float(similarities_2gram[i]))
+            rec.coordenadas_tf_idf_2gram = json.dumps(coords_3d_2gram[i].tolist())
             
             if (i + 1) % 500 == 0:
                 db.commit()
