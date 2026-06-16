@@ -38,3 +38,4 @@ scraping_ppgdr_furb-main/
 *-shm
 *-wal
 run_backend_local.bat
+graphify-out/

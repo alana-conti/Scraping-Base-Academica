@@ -782,7 +782,6 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
     query = db.query(models.Publication).filter(
         models.Publication.caminho_local.isnot(None),
         models.Publication.caminho_local != "",
-        models.Publication.caminho_local.like("C:\\Users\\Premiersoft%"),
         ~models.Publication.id.in_(logs_subquery),
     )
 
