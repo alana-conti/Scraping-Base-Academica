@@ -13,7 +13,7 @@ import {
     getUniversities,
     processAIAnalytics,
     startPageDetectBatch,
-    collectPageDetectBatch,
+    collectCitationDetectionResults,
     startParsingBatch,
     collectParsingBatch,
     getPendingConflicts,
@@ -470,7 +470,7 @@ const AdminControl = () => {
                                             </div>
                                             <h4 className="text-xs font-black text-gray-800 mt-1">Identificar Páginas Bibliográficas</h4>
                                             <p className="text-[10px] text-gray-500 leading-normal max-w-sm">
-                                                Envia as últimas 20 páginas dos PDFs pendentes para identificar a faixa exata da bibliografia via OpenAI Batch.
+                                                Envia as últimas páginas dos PDFs pendentes para identificar a faixa exata da bibliografia. PDFs escaneados são processados automaticamente via vision.
                                             </p>
                                         </div>
                                         <div className="flex gap-2 w-full sm:w-auto shrink-0 justify-end">
@@ -483,7 +483,7 @@ const AdminControl = () => {
                                                 Disparar
                                             </Button>
                                             <Button 
-                                                onClick={() => runCitationsPipelineStep("Coleta Fase 1", () => collectPageDetectBatch())} 
+                                                onClick={() => runCitationsPipelineStep("Coleta Fase 1", () => collectCitationDetectionResults())} 
                                                 loading={runningCitationsJob}
                                                 variant="secondary"
                                                 className="text-xs px-4"

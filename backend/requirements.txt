@@ -19,3 +19,4 @@ spacy
 scikit-learn
 nltk
 openai
+PyMuPDF

@@ -1354,12 +1354,18 @@ def extract_pagedetect(limit: Optional[int] = None, db: Session = Depends(get_db
     return citation_parser.start_page_detection_pipeline(db, limit=limit)
 
 
-@app.post("/api/citations/collect-pagedetect", dependencies=[Depends(require_admin)])
-def collect_pagedetect(batch_id: Optional[str] = None, db: Session = Depends(get_db)):
+@app.post("/api/citations/collect-citation-detection", dependencies=[Depends(require_admin)])
+def collect_citation_detection(
+    text_batch_id: Optional[str] = None,
+    vision_batch_id: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
     """
-    Fase 1 (Coleta): Coleta as páginas de referências detectadas, abre os PDFs, extrai o texto, segmenta e insere as citações brutas.
+    Fase 1 (Coleta Consolidada): Coleta resultados do pipeline de texto E do fallback vision.
     """
-    return citation_parser.collect_page_detection_pipeline(db, batch_id=batch_id)
+    return citation_parser.collect_citation_detection_results(
+        db, text_batch_id=text_batch_id, vision_batch_id=vision_batch_id
+    )
 
 
 @app.post("/api/citations/extract-parsing", dependencies=[Depends(require_admin)])

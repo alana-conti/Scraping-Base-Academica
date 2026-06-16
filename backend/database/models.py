@@ -240,7 +240,7 @@ class ReferenceExtractionLog(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False, unique=True)
-    status = Column(String, nullable=False) # SUCCESS | FAILED_NO_HEADER | FAILED_OCR_EMPTY | FAILED_PARSING
+    status = Column(String, nullable=False) # SUCCESS | FAILED_NO_HEADER | FAILED_OCR_EMPTY | FAILED_PARSING | FAILED_VISION_EMPTY | PENDING_VISION_FALLBACK
     error_message = Column(Text, nullable=True)
     executed_at = Column(DateTime, default=datetime.utcnow)
     

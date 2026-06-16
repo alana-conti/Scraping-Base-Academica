@@ -14,22 +14,11 @@ them in SQLite via SQLAlchemy, and applies TF-IDF / OpenAI embeddings for semant
 ### Backend (Python 3.12+ / FastAPI)
 
 ```bash
-# Create venv (one-time)
-cd backend
-python -m venv .venv
 # Activate (Windows PowerShell):
 .venv\Scripts\Activate.ps1
 
-# Install dependencies
-pip install -r requirements.txt
-
-# Download spaCy model (required for NLP pipeline)
-python -m spacy download pt_core_news_sm
-
 # Run the API server (from project root)
 python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
-# Or use the batch file on Windows:
-.\run_backend.bat
 
 # Run a single test
 python -m pytest backend/tests/test_uems_scraper.py -v
@@ -218,3 +207,16 @@ ACCESS_TOKEN_EXPIRE_MINUTES=480
 - **K-Means**: Clustering algorithm used for thematic grouping
 - **Publicação**: Master or doctor thesis scraped from a postgraduate program
 - **Referência / Citação**: Reference/citation used by a given publication
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+When the user types `/graphify`, or makes codebase questions, or gives tasks that require investigating through the codebase, invoke the `skill` tool with `skill: "graphify"` before doing anything else.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).

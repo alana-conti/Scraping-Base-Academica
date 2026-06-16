@@ -4,11 +4,14 @@ Arquivo principal: `backend/utils/citation_parser.py`
 
 ## Visão Geral
 
-O pipeline de extração de referências bibliográficas é dividido em duas fases que operam em cascata:
+O pipeline de extração de referências bibliográficas é dividido em duas fases que operam em cascata, com um fallback vision para PDFs escaneados:
 
 ```
 PDF → [Fase 1] Detecção de páginas de referências → [Fase 2] Estruturação das citações
          (gpt-5.4-nano)                                 (gpt-5.4-mini)
+
+PDF escaneado → [Fallback Vision] Detecção + extração em chamada única → [Fase 2]
+                  (gpt-5.4-mini com visão)
 ```
 
 Cada fase tem um par de funções: `start_*` (envia o lote para a OpenAI) e `collect_*` (coleta e processa os resultados).
@@ -17,7 +20,7 @@ Cada fase tem um par de funções: `start_*` (envia o lote para a OpenAI) e `col
 
 ## Fase 1 — Detecção de páginas de referências
 
-**Funções:** `start_page_detection_pipeline` / `collect_page_detection_pipeline`
+**Funções:** `start_page_detection_pipeline` / `collect_citation_detection_results`
 
 **Modelo:** `gpt-5.4-nano` (linha 12)
 
@@ -49,9 +52,11 @@ Cada fase tem um par de funções: `start_*` (envia o lote para a OpenAI) e `col
    - Chama `segment_references_into_blocks()` para quebrar o texto em citações individuais
    - Salva cada citação como `CitedReference` (status `pending_parsing`)
 
-### Verificação de densidade textual
+### Verificação de densidade textual e fallback vision
 
-Antes de enviar à IA, o sistema verifica se a densidade textual extraída é suficiente. Se a média de caracteres por página for inferior a **150 chars/página**, a publicação é marcada como `FAILED_OCR_EMPTY` — indicando provável PDF escaneado sem camada de texto ou com OCR extremamente fragmentado. Isso evita falsos positivos onde a IA recebe texto ruidoso demais para processar.
+Antes de enviar à IA, o sistema verifica se a densidade textual extraída é suficiente. Se a média de caracteres por página for inferior a **150 chars/página**, a publicação é encaminhada para o **fallback vision** — conversão das mesmas páginas do tail para imagens (JPEG, DPI 72, escala de cinza) e envio para `gpt-5.4-mini` com capacidade de visão. O fallback é acionado automaticamente dentro de `start_page_detection_pipeline`.
+
+Se o fallback vision também falhar, a publicação é marcada como `FAILED_VISION_EMPTY`.
 
 ### Taxa de acerto da detecção heurística
 
@@ -65,6 +70,58 @@ Testado com 30 PDFs reais:
 ### Estratégia de fallback
 
 Se a heurística não encontrar o cabeçalho de referências, o sistema retorna as últimas 20 páginas do PDF. Isso garante que mesmo em casos onde o cabeçalho tem um formato não previsto, a IA ainda recebe conteúdo para analisar.
+
+---
+
+## Fallback Vision — PDFs escaneados
+
+**Funções:** `start_vision_fallback_pipeline` / `collect_vision_fallback_pipeline`
+
+**Modelo:** `gpt-5.4-mini` com visão (chamada única combinada)
+
+**Dependência:** `PyMuPDF` (fitz) para conversão PDF→imagem
+
+### Quando é acionado
+
+Automaticamente, dentro de `start_page_detection_pipeline`, quando a densidade textual extraída é inferior a 150 chars/página. As publicações com densidade baixa são coletadas em `vision_candidates` e processadas em batch separado ao final da função.
+
+### Fluxo
+
+1. **Conversão para imagens (`pdf_pages_to_images`):**
+   - Calcula o tail de páginas com a mesma fórmula do pipeline de texto: `max(30, ceil(total_pages * 0.30))`
+   - Converte cada página para JPEG em escala de cinza via PyMuPDF (`dpi=72`)
+   - Retorna lista de `{"page_num": int, "base64": str}`
+
+2. **Prompt combinado (`build_vision_detection_prompt`):**
+   - Envia todas as imagens com labels `--- PÁGINA X ---`
+   - Instrução dupla: identificar faixa de páginas de referências E extrair citações
+   - Texto extraído preservado original (sem correção de OCR)
+
+3. **Envio para IA:**
+   - Cria batch file com `image_url` content type para cada imagem
+   - Envia batch para OpenAI via `client.batches.create`
+   - Modelo: `gpt-5.4-mini` (mesmo modelo da Fase 2)
+
+4. **Coleta dos resultados (`collect_vision_fallback_pipeline`):**
+   - Retorna JSON com `is_valid`, `pagina_inicio`, `pagina_fim` e `citations`
+   - Citações já vêm como texto bruto do LLM — **não precisa reabrir o PDF**
+   - Insere cada citação como `CitedReference` (status `pending_parsing`)
+   - Se falha: marca `FAILED_VISION_EMPTY`
+
+### Endpoints
+
+| Endpoint | Função | Descrição |
+|---|---|---|
+| `POST /api/citations/extract-pagedetect` | `start_page_detection_pipeline` | Dispara Fase 1 + fallback vision (automático) |
+| `POST /api/citations/collect-citation-detection` | `collect_citation_detection_results` | Coleta consolidada: pipeline de texto + fallback vision |
+
+### Status do `ReferenceExtractionLog`
+
+| Status | Significado |
+|---|---|
+| `PENDING_VISION_FALLBACK` | Publicação encaminhada para fallback vision (intermediário) |
+| `FAILED_VISION_EMPTY` | Fallback vision também falhou (permanente) |
+| `SUCCESS` | Extração bem-sucedida (texto ou vision) |
 
 ---
 
@@ -107,33 +164,38 @@ A função busca por:
 | # | Descrição | Status | Severidade |
 |---|---|---|---|
 | 1 | **Limpeza de controle chars ausente na reabertura do PDF** — Em `collect_page_detection_pipeline`, o texto extraído na reabertura do PDF agora passa pelo mesmo `re.sub` de limpeza aplicado em `extract_pdf_tail`. | **Resolvido** | — |
-| 2 | **PDFs escaneados sem camada de texto** — O sistema agora verifica a densidade textual (mínimo 150 chars/página) antes de enviar à IA. PDFs abaixo do limiar são marcados `FAILED_OCR_EMPTY`. PDFs parcialmente digitalizados com texto fragmentado mas acima do limiar ainda podem gerar resultados de baixa qualidade. Integração de OCR externo (Tesseract, AWS Textract, Azure Document Intelligence) continua necessária para resolver completamente. | **Mitigado** | Média |
+| 2 | **PDFs escaneados sem camada de texto** — PDFs com densidade < 150 chars/página são automaticamente encaminhados para o fallback vision (gpt-5.4-mini com imagens). Se o fallback também falhar, status `FAILED_VISION_EMPTY`. PDFs parcialmente digitalizados com texto acima do limiar ainda podem gerar resultados de baixa qualidade. | **Mitigado (com fallback vision)** | Baixa |
 | 3 | **Fallback das últimas 20 páginas pode ser insuficiente** — Se a heurística não achar o cabeçalho e o PDF tiver mais de 20 páginas de anexos após as referências, o fallback pode entregar só anexos para a IA, gerando falso positivo. | Aberto | Baixa |
-| 4 | **Dependência sequencial das fases** — A Fase 2 depende integralmente do sucesso da Fase 1. Se a Fase 1 falha (status `FAILED_*`), aquele PDF nunca é processado pela Fase 2. Não há mecanismo de retry ou reprocessamento automático. Publicações com falha ficam excluídas permanentemente do pipeline (decisão de design confirmada — futuramente será alterada a query para permitir reprocessamento com OCR). | Aberto (design intencional) | Média |
+| 4 | **Dependência sequencial das fases** — A Fase 2 depende integralmente do sucesso da Fase 1. Se a Fase 1 falha (status `FAILED_*`), aquele PDF nunca é processado pela Fase 2. Publicações com falha ficam excluídas permanentemente do pipeline. | Aberto (design intencional) | Média |
 
 ---
 
 ## Fluxo de Dados entre as Fases
 
 ```
-                            Fase 1                                   Fase 2
+                          Fase 1 (texto)                          Fase 2
                     ┌──────────────────┐                    ┌──────────────────┐
   PDF ────────────▶ │ extract_pdf_tail │                    │  CitedReference  │
                     └────────┬─────────┘                    │ pending_parsing  │
                              │                              └────────┬─────────┘
                              ▼                                       ▼
                     ┌──────────────────┐                    ┌──────────────────┐
-                    │   IA valida a    │                    │   IA estrutura   │
-                    │ faixa de páginas │                    │  cada citação    │
+                    │ Densidade OK?    │                    │   IA estrutura   │
+                    │   >= 150 ch/pág  │── Sim ──▶ ... ──▶  │  cada citação    │
                     └────────┬─────────┘                    └────────┬─────────┘
-                             │                                       │
-                             ▼                                       ▼
-                    ┌──────────────────┐                    ┌──────────────────┐
-                    │  segment_into_   │                    │  resolve_author  │
-                    │  blocks()        │                    │  _entity()       │
-                    └────────┬─────────┘                    └────────┬─────────┘
-                             │                                       │
-                             ▼                                       ▼
+                             │ Não                                   │
+                             ▼                                       │
+                    ┌──────────────────┐                              │
+                    │ pdf_pages_to_    │                              │
+                    │ images (PyMuPDF) │                              │
+                    └────────┬─────────┘                              │
+                             ▼                                       │
+                    ┌──────────────────┐                              │
+                    │ IA vision        │                              │
+                    │ (chamada única)  │── citations ────────────────▶│
+                    └────────┬─────────┘                              │
+                             │                                        │
+                             ▼                                        ▼
                     ┌──────────────────┐                    ┌──────────────────┐
                     │  CitedReference  │                    │  approved/pending│
                     │  pending_parsing │                    │                  │

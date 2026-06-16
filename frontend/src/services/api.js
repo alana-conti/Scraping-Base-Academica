@@ -339,10 +339,8 @@ export const startPageDetectBatch = async (limit = null) => {
     return response.data;
 };
 
-export const collectPageDetectBatch = async (batchId = null) => {
-    let url = '/api/citations/collect-pagedetect';
-    if (batchId) url += `?batch_id=${batchId}`;
-    const response = await api.post(url);
+export const collectCitationDetectionResults = async () => {
+    const response = await api.post('/api/citations/collect-citation-detection');
     return response.data;
 };
 
