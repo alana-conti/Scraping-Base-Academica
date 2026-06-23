@@ -227,9 +227,14 @@ const KeywordEvolutionSection = () => {
 
     const evenYearTicks = [];
     if (minYear > 0) {
-        const start = minYear % 2 === 0 ? minYear : minYear + 1;
-        for (let y = start; y <= maxYear; y += 2) {
+        const start = Math.ceil(minYear / 5) * 5;
+        for (let y = start; y <= maxYear; y += 5) {
             evenYearTicks.push(y);
+        }
+        if (evenYearTicks.length === 0) {
+            for (let y = minYear; y <= maxYear; y++) {
+                evenYearTicks.push(y);
+            }
         }
     }
 
