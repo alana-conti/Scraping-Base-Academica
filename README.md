@@ -102,7 +102,7 @@ O sistema utiliza variáveis de ambiente geridas via arquivo `.env`. Para config
 2. Edite os parâmetros no `.env` de acordo com o seu ambiente de desenvolvimento:
    ```ini
    # Caminho local de banco de dados
-   DATABASE_URL=sqlite:///./backend/academic_data.db
+   DATABASE_URL=sqlite:///./academic_data.db
 
    # Conectividade e Geração de Vetores da OpenAI
    OPENAI_API_KEY=sua_chave_real_aqui

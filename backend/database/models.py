@@ -6,19 +6,21 @@ Base = declarative_base()
 
 # Removed association table as relationship is now 1:N (University -> PPG)
 
+
 class University(Base):
-    __tablename__ = 'universities'
+    __tablename__ = "universities"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String, unique=True, nullable=False)
     acronym = Column(String, nullable=True)
     region = Column(String, nullable=True)
-    
+
     # Relacionamento 1:N com PPG
     ppgs = relationship("PPG", back_populates="university")
 
+
 class PPG(Base):
-    __tablename__ = 'ppgs'
+    __tablename__ = "ppgs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     nome_programa = Column(String, nullable=False)
@@ -30,224 +32,295 @@ class PPG(Base):
     linhas_pesquisa = Column(Text, nullable=True)
     nota_2021_2024 = Column(String, nullable=True)
     nota_2025_2028 = Column(String, nullable=True)
-    
-    university_id = Column(Integer, ForeignKey('universities.id'), nullable=False)
-    
+
+    university_id = Column(Integer, ForeignKey("universities.id"), nullable=False)
+
     # Relacionamento N:1 com University
     university = relationship("University", back_populates="ppgs")
-    
+
     # Relacionamento 1:N com Publication (uma publicação pertence a um PPG)
     publications = relationship("Publication", back_populates="ppg")
 
+
 class Publication(Base):
-    __tablename__ = 'publications'
+    __tablename__ = "publications"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     # Colunas solicitadas (mapeamento)
-    tipo_documento = Column(String, nullable=True) # Tipo_documento
-    autor = Column(String, nullable=True) # Autor
-    titulo = Column(String, nullable=False) # Título
-    orientador = Column(String, nullable=True) # Orientador
-    coorientador = Column(String, nullable=True, default='N/A') # Coorientador
-    referencia = Column(Text, nullable=True) # Referência (Citation)
-    assuntos = Column(String, nullable=True) # Assuntos
-    autores_secundarios = Column(String, nullable=True) # Autores_Secundarios
-    link_pdf = Column(String, nullable=True) # Link_PDF
-    palavras_chave = Column(String, nullable=True) # Palavras-chave
-    fonte_url = Column(String, nullable=False) # Fonte_URL
-    ano = Column(Integer, nullable=True) # Ano
-    caminho_local = Column(String, nullable=True) # Caminho_Local
-    resumo = Column("resumo_llm", Text, nullable=True) # Resumo_LLM
-    
+    tipo_documento = Column(String, nullable=True)  # Tipo_documento
+    autor = Column(String, nullable=True)  # Autor
+    titulo = Column(String, nullable=False)  # Título
+    orientador = Column(String, nullable=True)  # Orientador
+    coorientador = Column(String, nullable=True, default="N/A")  # Coorientador
+    referencia = Column(Text, nullable=True)  # Referência (Citation)
+    assuntos = Column(String, nullable=True)  # Assuntos
+    autores_secundarios = Column(String, nullable=True)  # Autores_Secundarios
+    link_pdf = Column(String, nullable=True)  # Link_PDF
+    palavras_chave = Column(String, nullable=True)  # Palavras-chave
+    fonte_url = Column(String, nullable=False)  # Fonte_URL
+    ano = Column(Integer, nullable=True)  # Ano
+    caminho_local = Column(String, nullable=True)  # Caminho_Local
+    resumo = Column("resumo_llm", Text, nullable=True)  # Resumo_LLM
+
     # Internal usage
-    ppg_id = Column(Integer, ForeignKey('ppgs.id'))
+    ppg_id = Column(Integer, ForeignKey("ppgs.id"))
     scraped_at = Column(DateTime, default=datetime.utcnow)
 
+    # Reference extraction pipeline
+    status = Column(
+        String, nullable=False, default="REFERENCES_IDENTIFICATION"
+    )  # REFERENCES_IDENTIFICATION | REFERENCES_PARSING | REFERENCES_COMPLETED
+    pagina_inicio_ref = Column(Integer, nullable=True)
+    pagina_fim_ref = Column(Integer, nullable=True)
+
     ppg = relationship("PPG", back_populates="publications")
-    embedding = relationship("PublicationEmbedding", back_populates="publication", uselist=False)
-    embedding_reduzido = relationship("PublicationEmbeddingReduzido", back_populates="publication", uselist=False)
-    cited_references = relationship("CitedReference", back_populates="publication", cascade="all, delete-orphan")
+    embedding = relationship(
+        "PublicationEmbedding", back_populates="publication", uselist=False
+    )
+    embedding_reduzido = relationship(
+        "PublicationEmbeddingReduzido", back_populates="publication", uselist=False
+    )
+    cited_references = relationship(
+        "CitedReference", back_populates="publication", cascade="all, delete-orphan"
+    )
+
 
 class PublicationEmbedding(Base):
-    __tablename__ = 'publication_embeddings'
+    __tablename__ = "publication_embeddings"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False, unique=True)
-    
+    publication_id = Column(
+        Integer, ForeignKey("publications.id"), nullable=False, unique=True
+    )
+
     # Dados textuais e processamento
-    texto_concatenado = Column(Text, nullable=False) # 'título' + '.' + 'palavras-chave' + '.' + 'resumo'
+    texto_concatenado = Column(
+        Text, nullable=False
+    )  # 'título' + '.' + 'palavras-chave' + '.' + 'resumo'
     tokenizacao = Column(Text, nullable=True)
-    stopwords_simbolos = Column(Text, nullable=True) # Limpeza de stopwords e símbolos
-    lematizacao = Column(Text, nullable=True) # Redução à forma de dicionário
-    
+    stopwords_simbolos = Column(Text, nullable=True)  # Limpeza de stopwords e símbolos
+    lematizacao = Column(Text, nullable=True)  # Redução à forma de dicionário
+
     # Embeddings e Similaridade
-    vetorizacao_tf_idf = Column(Text, nullable=True) # JSON ou string serializada
-    similaridade_cos_tf_idf = Column(Text, nullable=True) # Similaridade de cosseno (Relevância)
-    coordenadas_tf_idf = Column(Text, nullable=True) # Coordenadas 3D (X, Y, Z) via PCA
-    embeddings_ia = Column(Text, nullable=True) # Reservado para OpenAI futuramente
-    similaridade_cos_embeddings_ia = Column(Text, nullable=True) # Similaridade de cosseno via IA
-    coordenadas_embeddings_ia = Column(Text, nullable=True) # Coordenadas 3D via IA
-    
+    vetorizacao_tf_idf = Column(Text, nullable=True)  # JSON ou string serializada
+    similaridade_cos_tf_idf = Column(
+        Text, nullable=True
+    )  # Similaridade de cosseno (Relevância)
+    coordenadas_tf_idf = Column(Text, nullable=True)  # Coordenadas 3D (X, Y, Z) via PCA
+    embeddings_ia = Column(Text, nullable=True)  # Reservado para OpenAI futuramente
+    similaridade_cos_embeddings_ia = Column(
+        Text, nullable=True
+    )  # Similaridade de cosseno via IA
+    coordenadas_embeddings_ia = Column(Text, nullable=True)  # Coordenadas 3D via IA
+
     # Relacionamento
     publication = relationship("Publication", back_populates="embedding")
 
 
 class PublicationEmbeddingReduzido(Base):
-    __tablename__ = 'publication_embeddings_reduzido'
+    __tablename__ = "publication_embeddings_reduzido"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False, unique=True)
-    
+    publication_id = Column(
+        Integer, ForeignKey("publications.id"), nullable=False, unique=True
+    )
+
     # Dados textuais e processamento
-    texto_concatenado = Column(Text, nullable=False) # 'título' + '.' + 'palavras-chave' + '.' + 'resumo'
-    texto_concatenado_simples = Column(Text, nullable=True) # 'título' + '.' + 'palavras-chave'
+    texto_concatenado = Column(
+        Text, nullable=False
+    )  # 'título' + '.' + 'palavras-chave' + '.' + 'resumo'
+    texto_concatenado_simples = Column(
+        Text, nullable=True
+    )  # 'título' + '.' + 'palavras-chave'
     tokenizacao = Column(Text, nullable=True)
-    stopwords_simbolos = Column(Text, nullable=True) # Limpeza de stopwords e símbolos
-    lematizacao = Column(Text, nullable=True) # Redução à forma de dicionário
-    
+    stopwords_simbolos = Column(Text, nullable=True)  # Limpeza de stopwords e símbolos
+    lematizacao = Column(Text, nullable=True)  # Redução à forma de dicionário
+
     # Embeddings e Similaridade
-    vetorizacao_tf_idf = Column(Text, nullable=True) # JSON ou string serializada
-    similaridade_cos_tf_idf = Column(Text, nullable=True) # Similaridade de cosseno (Relevância)
-    coordenadas_tf_idf = Column(Text, nullable=True) # Coordenadas 3D (X, Y, Z) via PCA
-    
+    vetorizacao_tf_idf = Column(Text, nullable=True)  # JSON ou string serializada
+    similaridade_cos_tf_idf = Column(
+        Text, nullable=True
+    )  # Similaridade de cosseno (Relevância)
+    coordenadas_tf_idf = Column(Text, nullable=True)  # Coordenadas 3D (X, Y, Z) via PCA
+
     # Suporte a 2-grams (bi-gramas)
     vetorizacao_tf_idf_2gram = Column(Text, nullable=True)
     similaridade_cos_tf_idf_2gram = Column(Text, nullable=True)
     coordenadas_tf_idf_2gram = Column(Text, nullable=True)
 
-    embeddings_ia = Column(Text, nullable=True) # Reservado para OpenAI futuramente
-    similaridade_cos_embeddings_ia = Column(Text, nullable=True) # Similaridade de cosseno via IA
-    coordenadas_embeddings_ia = Column(Text, nullable=True) # Coordenadas 3D via IA
-    
+    embeddings_ia = Column(Text, nullable=True)  # Reservado para OpenAI futuramente
+    similaridade_cos_embeddings_ia = Column(
+        Text, nullable=True
+    )  # Similaridade de cosseno via IA
+    coordenadas_embeddings_ia = Column(Text, nullable=True)  # Coordenadas 3D via IA
+
     # Relacionamento
     publication = relationship("Publication", back_populates="embedding_reduzido")
 
 
 class User(Base):
-    __tablename__ = 'users'
+    __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     username = Column(String, unique=True, nullable=False)
-    email = Column(String, unique=True, nullable=True) # Added for separate email
+    email = Column(String, unique=True, nullable=True)  # Added for separate email
     hashed_password = Column(String, nullable=False)
-    role = Column(String, nullable=False, default="leitor") # "admin" or "leitor"
-    
+    role = Column(String, nullable=False, default="leitor")  # "admin" or "leitor"
+
     # Perfil Expandido
     faixa_etaria = Column(String, nullable=True)
-    ocupacao = Column(String, nullable=False) # estudante, pesquisador, bolsista, etc.
+    ocupacao = Column(String, nullable=False)  # estudante, pesquisador, bolsista, etc.
     nivel_escolaridade = Column(String, nullable=False)
     universidade = Column(String, nullable=True)
     programa_pos_graduacao = Column(String, nullable=True)
-    
+
     # Metricas de Acesso
     created_at = Column(DateTime, default=datetime.utcnow)
     last_login = Column(DateTime, nullable=True)
-    
+
     # Password Recovery
     reset_code = Column(String, nullable=True)
     reset_code_expires = Column(DateTime, nullable=True)
 
+
 class SavedPublication(Base):
-    __tablename__ = 'saved_publications'
+    __tablename__ = "saved_publications"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
-    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    publication_id = Column(Integer, ForeignKey("publications.id"), nullable=False)
     saved_at = Column(DateTime, default=datetime.utcnow)
-    
+
     user = relationship("User")
     publication = relationship("Publication")
+
 
 class SavedAnalysis(Base):
-    __tablename__ = 'saved_analyses'
+    __tablename__ = "saved_analyses"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     title = Column(String, nullable=False)
-    basket_ids = Column(Text, nullable=False) # JSON list of publication IDs
+    basket_ids = Column(Text, nullable=False)  # JSON list of publication IDs
     saved_at = Column(DateTime, default=datetime.utcnow)
-    
+
     user = relationship("User")
+
 
 class SearchLog(Base):
-    __tablename__ = 'search_logs'
+    __tablename__ = "search_logs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     query = Column(String, nullable=False)
     timestamp = Column(DateTime, default=datetime.utcnow)
-    
+
     user = relationship("User")
 
+
 class AccessLog(Base):
-    __tablename__ = 'access_logs'
+    __tablename__ = "access_logs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
-    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    publication_id = Column(Integer, ForeignKey("publications.id"), nullable=False)
     timestamp = Column(DateTime, default=datetime.utcnow)
-    
+
     user = relationship("User")
     publication = relationship("Publication")
 
+
 class AnalysisLog(Base):
-    __tablename__ = 'analysis_logs'
+    __tablename__ = "analysis_logs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
-    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    publication_id = Column(Integer, ForeignKey("publications.id"), nullable=False)
     timestamp = Column(DateTime, default=datetime.utcnow)
-    
+
     user = relationship("User")
     publication = relationship("Publication")
 
 
 class CitedReference(Base):
-    __tablename__ = 'cited_references'
+    __tablename__ = "cited_references"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False)
-    raw_text = Column(Text, nullable=False) # Texto bruto na íntegra
+    publication_id = Column(Integer, ForeignKey("publications.id"), nullable=False)
+    raw_text = Column(Text, nullable=False)  # Texto bruto na íntegra
     parsed_title = Column(String, nullable=True)
     parsed_year = Column(Integer, nullable=True)
     publication_type = Column(String, nullable=True)
     university = Column(String, nullable=True)
-    
-    canonical_author_id = Column(Integer, ForeignKey('canonical_authors.id'), nullable=True)
-    validation_status = Column(String, nullable=False, default='approved') # 'pending' | 'approved' | 'edited'
-    
+
+    canonical_author_id = Column(
+        Integer, ForeignKey("canonical_authors.id"), nullable=True
+    )
+    validation_status = Column(
+        String, nullable=False, default="pending"
+    )  # 'pending' | 'approved'
+
     publication = relationship("Publication", back_populates="cited_references")
     canonical_author = relationship("CanonicalAuthor", back_populates="references")
 
 
 class CanonicalAuthor(Base):
-    __tablename__ = 'canonical_authors'
+    __tablename__ = "canonical_authors"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    canonical_name = Column(String, unique=True, nullable=False) # ex: CONTI, Alana
-    validation_need = Column(Integer, nullable=False, default=0) # boolean (0 ou 1)
-    
+    canonical_name = Column(String, unique=True, nullable=False)  # ex: CONTI, Alana
+    validation_need = Column(Integer, nullable=False, default=0)  # boolean (0 ou 1)
+
     references = relationship("CitedReference", back_populates="canonical_author")
-    aliases = relationship("AuthorAlias", back_populates="canonical_author", cascade="all, delete-orphan")
+    aliases = relationship(
+        "AuthorAlias", back_populates="canonical_author", cascade="all, delete-orphan"
+    )
 
 
 class AuthorAlias(Base):
-    __tablename__ = 'author_aliases'
+    __tablename__ = "author_aliases"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    canonical_author_id = Column(Integer, ForeignKey('canonical_authors.id'), nullable=False)
-    alias_name = Column(String, unique=True, nullable=False) # ex: CONTI, A. C.
-    
+    canonical_author_id = Column(
+        Integer, ForeignKey("canonical_authors.id"), nullable=False
+    )
+    alias_name = Column(String, unique=True, nullable=False)  # ex: CONTI, A. C.
+
     canonical_author = relationship("CanonicalAuthor", back_populates="aliases")
 
 
 class ReferenceExtractionLog(Base):
-    __tablename__ = 'reference_extraction_logs'
+    __tablename__ = "reference_extraction_logs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    publication_id = Column(Integer, ForeignKey('publications.id'), nullable=False, unique=True)
-    status = Column(String, nullable=False) # SUCCESS | FAILED_NO_HEADER | FAILED_OCR_EMPTY | FAILED_PARSING | FAILED_VISION_EMPTY | PENDING_VISION_FALLBACK
+    publication_id = Column(
+        Integer, ForeignKey("publications.id"), nullable=False, unique=True
+    )
+    status = Column(
+        String, nullable=False
+    )  # SUCCESS | FAILED_NO_HEADER | FAILED_OCR_EMPTY | FAILED_PARSING | FAILED_VISION_EMPTY | PENDING_VISION_FALLBACK
     error_message = Column(Text, nullable=True)
     executed_at = Column(DateTime, default=datetime.utcnow)
-    
+
     publication = relationship("Publication")
+
+
+class BatchJob(Base):
+    __tablename__ = "batch_jobs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    openai_batch_id = Column(String, nullable=True)
+    job_type = Column(
+        String, nullable=False
+    )  # embeddings | page_detection | citation_parsing | vision_fallback
+    status = Column(
+        String, nullable=False, default="pending"
+    )  # pending | in_progress | completed | failed | expired | cancelled
+    model_used = Column(String, nullable=True)
+    request_count_total = Column(Integer, default=0)
+    request_count_completed = Column(Integer, default=0)
+    request_count_failed = Column(Integer, default=0)
+    batch_file_path = Column(String, nullable=True)
+    submitted_at = Column(DateTime, default=datetime.utcnow)
+    completed_at = Column(DateTime, nullable=True)
+    error_message = Column(Text, nullable=True)

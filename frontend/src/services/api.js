@@ -303,11 +303,12 @@ export const startEmbeddingsBatch = async (university = null, limit = null, mode
     return response.data;
 };
 
-export const collectEmbeddingsBatch = async (batchId = null, mode = null) => {
+export const collectEmbeddingsBatch = async (batchId = null, mode = null, batchJobId = null) => {
     let url = '/admin/embeddings/batch/collect';
     const params = [];
     if (batchId) params.push(`batch_id=${batchId}`);
     if (mode) params.push(`mode=${mode}`);
+    if (batchJobId) params.push(`batch_job_id=${batchJobId}`);
     
     if (params.length > 0) {
         url += `?${params.join('&')}`;
@@ -339,8 +340,10 @@ export const startPageDetectBatch = async (limit = null) => {
     return response.data;
 };
 
-export const collectCitationDetectionResults = async () => {
-    const response = await api.post('/api/citations/collect-citation-detection');
+export const collectCitationDetectionResults = async (batchJobId = null) => {
+    let url = '/api/citations/collect-citation-detection';
+    if (batchJobId) url += `?batch_job_id=${batchJobId}`;
+    const response = await api.post(url);
     return response.data;
 };
 
@@ -350,9 +353,12 @@ export const startParsingBatch = async (limit = 1500) => {
     return response.data;
 };
 
-export const collectParsingBatch = async (batchId = null) => {
+export const collectParsingBatch = async (batchId = null, batchJobId = null) => {
     let url = '/api/citations/collect-parsing';
-    if (batchId) url += `?batch_id=${batchId}`;
+    const params = [];
+    if (batchId) params.push(`batch_id=${batchId}`);
+    if (batchJobId) params.push(`batch_job_id=${batchJobId}`);
+    if (params.length > 0) url += `?${params.join('&')}`;
     const response = await api.post(url);
     return response.data;
 };
@@ -391,5 +397,17 @@ export const getCitationNetwork = async (limitNodes = 100) => {
 
 export const getMotionChartData = async (engine = 'ai', dataset = 'completo') => {
     const response = await api.get(`/api/analytics/motion-chart?engine=${engine}&dataset=${dataset}`);
+    return response.data;
+};
+
+// --- BATCH JOBS API ---
+
+export const getBatchJobs = async (limit = 20) => {
+    const response = await api.get(`/api/batch-jobs?limit=${limit}`);
+    return response.data;
+};
+
+export const checkBatchJobStatus = async (batchJobId) => {
+    const response = await api.post(`/api/batch-jobs/check-status?batch_job_id=${batchJobId}`);
     return response.data;
 };

@@ -8,7 +8,7 @@ import fitz
 from math import ceil
 from datetime import datetime
 from sqlalchemy.orm import Session
-from ..database import models
+from ..database import models, crud
 from .ai_handler import AIHandler
 
 # Modelos recomendados na proposta e aprovados pelo usuário
@@ -136,109 +136,44 @@ def build_page_detection_prompt(pages_data: list) -> str:
     return prompt
 
 
-def build_citation_extraction_prompt(raw_references_block: list) -> str:
+def build_citation_extraction_prompt(raw_references_text: str) -> str:
     """
-    Gera o prompt para o gpt-5.4-mini estruturar um bloco de referências.
+    Gera o prompt para o gpt-5.4-mini segmentar e estruturar um bloco de texto cru
+    de referências bibliográficas numa única passada.
     """
-    block_size = len(raw_references_block)
-    formatted_refs = []
-    for idx, ref in enumerate(raw_references_block):
-        formatted_refs.append(f"[{idx + 1}] {ref}")
-
-    refs_text_block = "\n".join(formatted_refs)
-
     prompt = (
         "Você é um minerador de referências acadêmicas especializado na norma ABNT.\n"
-        "Abaixo está uma lista de referências bibliográficas extraídas de forma ruidosa (OCR).\n"
-        "Sua tarefa é estruturar os campos de cada referência individual e corrigir quaisquer pequenas falhas gramaticais ou "
-        "de digitalização ruidosa que encontrar (como letras trocadas por números ou quebras bruscas no meio das palavras).\n\n"
+        "Abaixo está o texto bruto extraído das páginas de referências bibliográficas de uma tese/dissertação.\n"
+        "O texto pode conter múltiplas referências misturadas, com quebras de linha, erros de OCR "
+        "e formatação irregular.\n\n"
+        "Sua tarefa é DUPLA:\n"
+        "1. SEGMENTAR o texto bruto em referências bibliográficas individuais.\n"
+        "2. ESTRUTURAR os campos de cada referência segmentada.\n\n"
+        "REGRAS DE SEGMENTAÇÃO:\n"
+        "- Cada referência geralmente começa com o nome do autor em caixa alta (ex: 'SILVA, J.') "
+        "ou numeração (ex: '[1]', '1.').\n"
+        "- Referências que começam com '__' indicam repetição do autor da referência anterior "
+        "- segmente normalmente, mas copie o campo 'author' da referência anterior.\n"
+        "- Junte linhas quebradas de uma mesma referência (uma referência pode ocupar múltiplas linhas).\n"
+        "- Preserve o texto original de cada referência no campo 'raw_text'.\n\n"
         "REGRAS IMPORTANTES SOBRE O AUTOR:\n"
         "- Algumas referências começam com '__' (ex: '__, A. C. Some title...'). Isto significa que o autor é o MESMO da referência anterior.\n"
         "- Ao processar uma referência com '__', copie o campo 'author' da referência imediatamente anterior para esta referência.\n\n"
         "CAMPOS A EXTRAIR POR REFERÊNCIA:\n"
-        f"- index: o número correspondente (1 a {block_size})\n"
-        "- author: O nome do autor principal ou autores listados na referência original em caixa alta (ex: 'SOBRENOME, Prenome' ou 'SOBRENOME, P. C.'). Se a referência começar com '__', repita o author da referência anterior.\n"
-        "- title: O título principal da obra citada (artigo, livro, tese, capítulo).\n"
-        "- year: O ano de publicação citado (inteiro). Se não houver, use null.\n"
-        "- type: Classificação exata da citação ('Artigo de Periódico', 'Livro', 'Capítulo de Livro', 'Dissertação/Tese', 'Trabalho em Congresso/Anais', 'Outros').\n"
-        "- university: Se for dissertação ou tese, extraia a universidade/instituição mencionada (ex: 'Universidade Federal do Rio de Janeiro'). Se não declarada, use null.\n\n"
+        "- raw_text: O texto bruto original da referência segmentada (preservado tal qual).\n"
+        "- author: O nome do autor principal em caixa alta (ex: 'SOBRENOME, Prenome' ou 'SOBRENOME, P. C.'). Se '__', repita o author anterior.\n"
+        "- title: O título principal da obra citada.\n"
+        "- year: O ano de publicação (inteiro). Se não houver, use null.\n"
+        "- type: Classificação ('Artigo de Periódico', 'Livro', 'Capítulo de Livro', 'Dissertação/Tese', 'Trabalho em Congresso/Anais', 'Outros').\n"
+        "- university: Se for dissertação ou tese, a universidade mencionada. Se não, null.\n\n"
         "REGRAS DE RETORNO:\n"
-        "1. Retorne as respostas estritamente como um array JSON de objetos contendo os campos listados.\n"
+        "1. Retorne estritamente um array JSON de objetos.\n"
         "2. Não invente informações. Se o campo for ausente, retorne null.\n"
-        "3. Preserve a ordem de envio.\n\n"
-        f"REFERÊNCIAS BRUTAS A PROCESSAR:\n{refs_text_block}\n\n"
+        "3. Preserve a ordem de leitura do texto.\n\n"
+        f"TEXTO BRUTO DAS REFERÊNCIAS:\n{raw_references_text}\n\n"
         "RETORNE APENAS O ARRAY JSON."
     )
     return prompt
-
-
-def segment_references_into_blocks(raw_text: str) -> list:
-    """
-    Heurística local otimizada para segmentar o bloco de referências em strings de citações
-    individuais (para empacotamento de 30 em 30).
-    Suporta ampla variedade de marcadores tradicionais e antigos (anos 1970), incluindo
-    numerações, traços de repetição de autor, algarismos romanos, parênteses e marcadores de lista.
-    """
-    if not raw_text or not raw_text.strip():
-        return []
-
-    # Limpeza primária de quebras de linha ruidosas dentro de uma mesma referência
-    text_clean = re.sub(
-        r"(?<!\n)\n(?!\n)", " ", raw_text
-    )  # Junta linhas adjacentes soltas
-
-    lines = text_clean.split("\n")
-    citations = []
-    current_cit = ""
-
-    for line in lines:
-        line_strip = line.strip()
-        if not line_strip:
-            continue
-
-        is_new_cit = False
-
-        # 1. Autor em Caixa Alta (Padrão ABNT Moderno): ex "SILVA, J." ou "SILVA, Joao" ou "SOUZA-FILHO, A."
-        if re.match(r"^[A-ZÀ-Ú]{3,}(?:\-[A-ZÀ-Ú]+)?\s*,", line_strip):
-            is_new_cit = True
-
-        # 2. Autor em Caixa Mista (Padrão Clássico/Antigo): ex "Silva, J." ou "De Souza, A." ou "Melo, Antonio"
-        elif re.match(r"^[A-ZÀ-Ú][a-zà-ú]+(?:\s+[A-ZÀ-Úa-zà-ú]+)*\s*,", line_strip):
-            is_new_cit = True
-
-        # 3. Marcador de Repetição de Autor (muito comum em docs antigos): ex "______." ou "------." ou "___"
-        elif re.match(r"^[\-_]{3,}", line_strip):
-            is_new_cit = True
-
-        # 4. Numeração em colchetes ou parênteses: ex "[1]", "[01]", "(1)", "(01)"
-        elif re.match(r"^[\(\[]\s*\d+\s*[\)\]]", line_strip):
-            is_new_cit = True
-
-        # 5. Numeração simples seguida de ponto, parêntese ou traço: ex "1.", "01.", "1)", "1 -"
-        elif re.match(r"^\d+\s*[\.\)\-]\s*[A-ZÀ-Úa-zà-ú]", line_strip):
-            is_new_cit = True
-
-        # 6. Algarismos Romanos seguidos de ponto (comum em listas antigas estruturadas): ex "I.", "II.", "IV."
-        elif re.match(r"^(?:[IVXLCDMivxlcdm]+)\.\s+[A-ZÀ-Úa-zà-ú]", line_strip):
-            is_new_cit = True
-
-        # 7. Marcadores de lista física/bullet: ex "- ", "* ", "• " seguido de uma provável referência
-        elif re.match(r"^(?:\*|\-|•)\s+[A-ZÀ-Úa-zà-ú]", line_strip):
-            is_new_cit = True
-
-        if is_new_cit and current_cit:
-            citations.append(current_cit.strip())
-            current_cit = line_strip
-        else:
-            if current_cit:
-                current_cit = current_cit + " " + line_strip
-            else:
-                current_cit = line_strip
-
-    if current_cit:
-        citations.append(current_cit.strip())
-
-    return citations
 
 
 def pdf_pages_to_images(pdf_path: str, page_indices: list, dpi: int = 72) -> list:
@@ -426,13 +361,20 @@ def start_vision_fallback_pipeline(db: Session, vision_candidates: list) -> dict
             completion_window="24h",
         )
 
-        with open("last_batch_visionfallback_id.txt", "w") as f:
-            f.write(batch_job.id)
+        db_job = crud.create_batch_job(
+            db,
+            job_type="vision_fallback",
+            openai_batch_id=batch_job.id,
+            model_used=MODEL_CITATION_PARSER,
+            request_count_total=len(data_list),
+            batch_file_path=file_path,
+        )
 
         return {
             "status": "success",
             "message": "Job de fallback vision enviado.",
             "batch_id": batch_job.id,
+            "batch_job_id": db_job.id,
             "submitted_count": len(data_list),
             "skipped_count": skipped_count,
         }
@@ -444,21 +386,24 @@ def start_vision_fallback_pipeline(db: Session, vision_candidates: list) -> dict
 
 
 def collect_vision_fallback_pipeline(
-    db: Session, batch_id: Optional[str] = None
+    db: Session, batch_id: Optional[str] = None, batch_job_id: Optional[int] = None
 ) -> dict:
     """
     Coleta os resultados do fallback vision, insere CitedReference direto
     (sem re-leitura do PDF, pois as citações já vêm do LLM).
     """
+    if not batch_id and batch_job_id:
+        job_row = (
+            db.query(models.BatchJob).filter(models.BatchJob.id == batch_job_id).first()
+        )
+        if job_row:
+            batch_id = job_row.openai_batch_id
+
     if not batch_id:
-        if os.path.exists("last_batch_visionfallback_id.txt"):
-            with open("last_batch_visionfallback_id.txt", "r") as f:
-                batch_id = f.read().strip()
-        else:
-            return {
-                "status": "error",
-                "message": "Nenhum ID de lote vision fallback encontrado.",
-            }
+        return {
+            "status": "error",
+            "message": "Nenhum ID de lote vision fallback encontrado.",
+        }
 
     ai = AIHandler()
     if not ai.client:
@@ -540,7 +485,7 @@ def collect_vision_fallback_pipeline(
                 new_ref = models.CitedReference(
                     publication_id=pub_id,
                     raw_text=ref_text.strip(),
-                    validation_status="pending_parsing",
+                    validation_status="approved",
                 )
                 db.add(new_ref)
                 total_references_inserted += 1
@@ -552,12 +497,18 @@ def collect_vision_fallback_pipeline(
             success_count += 1
 
         db.commit()
+        if batch_job_id:
+            crud.update_batch_job_status(db, batch_job_id, "completed")
         return {
             "status": "success",
             "message": f"Fallback vision concluído: {success_count} PDFs processados. {total_references_inserted} referências inseridas.",
         }
     except Exception as e:
         db.rollback()
+        if batch_job_id:
+            crud.update_batch_job_status(
+                db, batch_job_id, "failed", error_message=str(e)
+            )
         return {
             "status": "error",
             "message": f"Erro grave ao coletar fallback vision: {str(e)}",
@@ -602,17 +553,17 @@ def create_citation_parser_batch_file(
     data_list: list, filename: str = "batch_citation_parser.jsonl"
 ) -> str:
     """
-    Cria o arquivo JSONL para a fase 2 (gpt-5.4-mini)
-    data_list: [{"publication_id": int, "start_offset": int, "citations_block": list}]
+    Cria o arquivo JSONL para a fase 2 (gpt-5.4-mini).
+    data_list: [{"publication_id": int, "page_start": int, "page_end": int, "raw_references_text": str}]
     """
     with open(filename, "w", encoding="utf-8") as f:
         for item in data_list:
             pub_id = item["publication_id"]
-            start_offset = item["start_offset"]
-            prompt = build_citation_extraction_prompt(item["citations_block"])
+            page_start = item["page_start"]
+            prompt = build_citation_extraction_prompt(item["raw_references_text"])
 
             request = {
-                "custom_id": f"citparse_{pub_id}_{start_offset}",
+                "custom_id": f"citparse_{pub_id}_p{page_start}",
                 "method": "POST",
                 "url": "/v1/chat/completions",
                 "body": {
@@ -730,19 +681,36 @@ def collect_citation_detection_results(
     db: Session,
     text_batch_id: Optional[str] = None,
     vision_batch_id: Optional[str] = None,
+    batch_job_id: Optional[int] = None,
 ) -> dict:
     """
     Coleta consolidada da Fase 1: resultados do pipeline de texto E do fallback vision.
     Retorna um único resposta com os dois resultados.
     """
-    # 1. Coleta do pipeline de texto
-    text_result = collect_page_detection_pipeline(db, batch_id=text_batch_id)
+    text_batch_job_id = None
+    vision_batch_job_id = None
 
-    # 2. Coleta do fallback vision (se existir batch)
+    if batch_job_id and not text_batch_id and not vision_batch_id:
+        job_row = (
+            db.query(models.BatchJob).filter(models.BatchJob.id == batch_job_id).first()
+        )
+        if job_row:
+            if job_row.job_type == "page_detection":
+                text_batch_id = job_row.openai_batch_id
+                text_batch_job_id = batch_job_id
+            elif job_row.job_type == "vision_fallback":
+                vision_batch_id = job_row.openai_batch_id
+                vision_batch_job_id = batch_job_id
+
+    text_result = collect_page_detection_pipeline(
+        db, batch_id=text_batch_id, batch_job_id=text_batch_job_id
+    )
+
     vision_result = None
-    vision_file = "last_batch_visionfallback_id.txt"
-    if vision_batch_id or os.path.exists(vision_file):
-        vision_result = collect_vision_fallback_pipeline(db, batch_id=vision_batch_id)
+    if vision_batch_id:
+        vision_result = collect_vision_fallback_pipeline(
+            db, batch_id=vision_batch_id, batch_job_id=vision_batch_job_id
+        )
 
     # 3. Consolidação
     statuses = [text_result.get("status")]
@@ -900,14 +868,20 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
             completion_window="24h",
         )
 
-        # Salva o ID do lote de detecção
-        with open("last_batch_pagedetect_id.txt", "w") as f:
-            f.write(batch_job.id)
+        db_job = crud.create_batch_job(
+            db,
+            job_type="page_detection",
+            openai_batch_id=batch_job.id,
+            model_used=MODEL_PAGE_DETECTOR,
+            request_count_total=len(data_list),
+            batch_file_path=file_path,
+        )
 
         return {
             "status": "success",
             "message": "Job de lote para detecção de páginas de referências enviado.",
             "batch_id": batch_job.id,
+            "batch_job_id": db_job.id,
             "submitted_count": len(data_list),
             "skipped_count": skipped_count,
             "vision_fallback": vision_result,
@@ -920,21 +894,24 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
 
 
 def collect_page_detection_pipeline(
-    db: Session, batch_id: Optional[str] = None
+    db: Session, batch_id: Optional[str] = None, batch_job_id: Optional[int] = None
 ) -> dict:
     """
-    Coleta os resultados da Fase 1, lê a faixa de páginas detectada de cada PDF,
-    e divide-as em referências brutas salvas no banco (CitedReference) prontas para a Fase 2.
+    Coleta os resultados da Fase 1, salva a faixa de páginas detectada na Publication
+    e atualiza seu status para REFERENCES_PARSING (pronto para a Fase 2).
     """
+    if not batch_id and batch_job_id:
+        job_row = (
+            db.query(models.BatchJob).filter(models.BatchJob.id == batch_job_id).first()
+        )
+        if job_row:
+            batch_id = job_row.openai_batch_id
+
     if not batch_id:
-        if os.path.exists("last_batch_pagedetect_id.txt"):
-            with open("last_batch_pagedetect_id.txt", "r") as f:
-                batch_id = f.read().strip()
-        else:
-            return {
-                "status": "error",
-                "message": "Nenhum ID de lote ativo de detecção de páginas encontrado.",
-            }
+        return {
+            "status": "error",
+            "message": "Nenhum ID de lote ativo de detecção de páginas encontrado.",
+        }
 
     ai = AIHandler()
     if not ai.client:
@@ -952,11 +929,9 @@ def collect_page_detection_pipeline(
         }
 
     try:
-        # Baixa os resultados
         results_jsonl = ai.get_batch_results(job.output_file_id)
 
         success_count = 0
-        total_references_inserted = 0
 
         for line in results_jsonl:
             if not line.strip():
@@ -1005,155 +980,119 @@ def collect_page_detection_pipeline(
                 .filter(models.Publication.id == pub_id)
                 .first()
             )
-            if not pub or not os.path.exists(pub.caminho_local):
+            if not pub or not pub.caminho_local:
                 continue
 
-            # Abre o PDF e lê a faixa exata
-            try:
-                full_references_text = ""
-                with pdfplumber.open(pub.caminho_local) as pdf:
-                    total_pages = len(pdf.pages)
-                    # Ajusta as páginas aos limites reais do PDF por segurança
-                    start_idx = max(0, min(start_p - 1, total_pages - 1))
-                    end_idx = max(0, min(end_p - 1, total_pages - 1))
+            pub.pagina_inicio_ref = start_p
+            pub.pagina_fim_ref = end_p
+            pub.status = "REFERENCES_PARSING"
 
-                    for idx in range(start_idx, end_idx + 1):
-                        raw_text = pdf.pages[idx].extract_text() or ""
-                        cleaned_text = re.sub(
-                            r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", "", raw_text
-                        )
-                        full_references_text += cleaned_text + "\n"
-
-                if not full_references_text.strip():
-                    log = models.ReferenceExtractionLog(
-                        publication_id=pub_id,
-                        status="FAILED_OCR_EMPTY",
-                        error_message="A faixa de páginas detectada está textualmente vazia.",
-                    )
-                    db.add(log)
-                    continue
-
-                # Divide o bloco de referências em citações brutas individuais
-                raw_citations = segment_references_into_blocks(full_references_text)
-
-                if not raw_citations:
-                    log = models.ReferenceExtractionLog(
-                        publication_id=pub_id,
-                        status="FAILED_NO_HEADER",
-                        error_message="Nenhuma citação bibliográfica foi segmentada no bloco de páginas.",
-                    )
-                    db.add(log)
-                    continue
-
-                # Insere cada citação bruta na tabela, pendente de estruturação
-                for ref_text in raw_citations:
-                    if (
-                        len(ref_text.strip()) < 15
-                    ):  # Filtra ruídos de rodapés ou números órfãos
-                        continue
-                    new_ref = models.CitedReference(
-                        publication_id=pub_id,
-                        raw_text=ref_text.strip(),
-                        validation_status="pending_parsing",  # Pronta para a Fase 2!
-                    )
-                    db.add(new_ref)
-                    total_references_inserted += 1
-
-                # Loga o sucesso da extração
-                log = models.ReferenceExtractionLog(
-                    publication_id=pub_id, status="SUCCESS", error_message=None
-                )
-                db.add(log)
-                success_count += 1
-
-            except Exception as e:
-                log = models.ReferenceExtractionLog(
-                    publication_id=pub_id,
-                    status="FAILED_PARSING",
-                    error_message=f"Erro interno de leitura durante a extração física: {str(e)}",
-                )
-                db.add(log)
+            log = models.ReferenceExtractionLog(
+                publication_id=pub_id, status="SUCCESS", error_message=None
+            )
+            db.add(log)
+            success_count += 1
 
         db.commit()
+        if batch_job_id:
+            crud.update_batch_job_status(db, batch_job_id, "completed")
         return {
             "status": "success",
-            "message": f"Fase 1 concluída com sucesso para {success_count} PDFs. {total_references_inserted} referências brutas inseridas.",
+            "message": f"Fase 1 concluída com sucesso para {success_count} PDFs.",
         }
     except Exception as e:
         db.rollback()
+        if batch_job_id:
+            crud.update_batch_job_status(
+                db, batch_job_id, "failed", error_message=str(e)
+            )
         return {
             "status": "error",
             "message": f"Erro grave ao processar resultados da Fase 1: {str(e)}",
         }
 
 
-CHUNK_SIZE = 30
+PAGES_PER_BATCH = 4
 
 
 def start_citation_parsing_pipeline(db: Session, limit_citations: int = 1500) -> dict:
     """
-    Inicia a Fase 2: Estruturação das citações bibliográficas brutas em blocos de até 30
-    via gpt-5.4-mini. Citações com autor '__' (repetição do autor anterior) são absorvidas
-    pelo bloco anterior para não quebrar a referência de autor.
+    Inicia a Fase 2: para cada publicação com status REFERENCES_PARSING,
+    lê o PDF nas páginas identificadas e cria batch items de 4 páginas cada.
+    A LLM segmenta + estrutura as referências numa única passada.
     """
-    # Busca citações com status "pending_parsing", ordenadas por id
-    pending = (
-        db.query(models.CitedReference)
-        .filter(models.CitedReference.validation_status == "pending_parsing")
-        .order_by(models.CitedReference.id)
+    pending_pubs = (
+        db.query(models.Publication)
+        .filter(
+            models.Publication.status == "REFERENCES_PARSING",
+            models.Publication.pagina_inicio_ref.isnot(None),
+            models.Publication.pagina_fim_ref.isnot(None),
+            models.Publication.caminho_local.isnot(None),
+            models.Publication.caminho_local != "",
+        )
         .limit(limit_citations)
         .all()
     )
 
-    if not pending:
+    if not pending_pubs:
         return {
             "status": "info",
-            "message": "Nenhuma referência com status 'pending_parsing' no banco de dados.",
+            "message": "Nenhuma publicação com status 'REFERENCES_PARSING' no banco de dados.",
         }
 
-    # Agrupa referências por publicação
-    citations_by_pub = {}
-    for ref in pending:
-        if ref.publication_id not in citations_by_pub:
-            citations_by_pub[ref.publication_id] = []
-        citations_by_pub[ref.publication_id].append(ref)
-
-    # Cria lotes com lógica de absorção de '__'
     data_list = []
-    for pub_id, refs in citations_by_pub.items():
-        i = 0
-        while i < len(refs):
-            # Inicia um novo chunk com a citação atual
-            chunk = [refs[i]]
-            i += 1
+    skipped_count = 0
 
-            # Preenche até CHUNK_SIZE, mas para se a próxima citação começa com "__"
-            while len(chunk) < CHUNK_SIZE and i < len(refs):
-                next_text = refs[i].raw_text.strip()
-                if next_text.startswith("__"):
-                    # Citação "__" pertence ao chunk atual (herda o autor)
-                    chunk.append(refs[i])
-                    i += 1
-                else:
-                    break
+    for pub in pending_pubs:
+        try:
+            with pdfplumber.open(pub.caminho_local) as pdf:
+                total_pdf_pages = len(pdf.pages)
+                start_p = max(0, min(pub.pagina_inicio_ref - 1, total_pdf_pages - 1))
+                end_p = max(0, min(pub.pagina_fim_ref - 1, total_pdf_pages - 1))
+                ref_page_count = end_p - start_p + 1
 
-            # Se a próxima citação começa com "__", absorve ela e todas as
-            # citações "__" subsequentes para não quebrar a referência de autor
-            while i < len(refs) and refs[i].raw_text.strip().startswith("__"):
-                chunk.append(refs[i])
-                i += 1
+                num_batches = ceil(ref_page_count / PAGES_PER_BATCH)
 
-            start_offset = i - len(chunk)
-            raw_texts = [r.raw_text for r in chunk]
-            data_list.append(
-                {
-                    "publication_id": pub_id,
-                    "start_offset": start_offset,
-                    "citations_block": raw_texts,
-                }
+                for i in range(num_batches):
+                    page_start = start_p + (i * PAGES_PER_BATCH)
+                    page_end = min(page_start + PAGES_PER_BATCH - 1, end_p)
+
+                    full_text = ""
+                    for idx in range(page_start, page_end + 1):
+                        raw_text = pdf.pages[idx].extract_text() or ""
+                        cleaned_text = re.sub(
+                            r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", "", raw_text
+                        )
+                        full_text += cleaned_text + "\n"
+
+                    if not full_text.strip():
+                        continue
+
+                    data_list.append(
+                        {
+                            "publication_id": pub.id,
+                            "page_start": page_start + 1,
+                            "page_end": page_end + 1,
+                            "raw_references_text": full_text,
+                        }
+                    )
+        except Exception as e:
+            log = models.ReferenceExtractionLog(
+                publication_id=pub.id,
+                status="FAILED_PARSING",
+                error_message=f"Erro ao ler PDF para Fase 2: {str(e)}",
             )
+            db.add(log)
+            skipped_count += 1
 
-    # Salva o arquivo de lote JSONL
+    db.commit()
+
+    if not data_list:
+        return {
+            "status": "info",
+            "message": f"Nenhum batch item gerado. {skipped_count} publicações com falha.",
+        }
+
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"batch_citparse_{timestamp}.jsonl"
     file_path = create_citation_parser_batch_file(data_list, filename=filename)
@@ -1163,7 +1102,6 @@ def start_citation_parsing_pipeline(db: Session, limit_citations: int = 1500) ->
         return {"status": "error", "message": "Cliente OpenAI não configurado."}
 
     try:
-        # Faz upload e inicia o Batch Job no endpoint de Chat
         with open(file_path, "rb") as f:
             openai_file = ai.client.files.create(file=f, purpose="batch")
 
@@ -1173,27 +1111,24 @@ def start_citation_parsing_pipeline(db: Session, limit_citations: int = 1500) ->
             completion_window="24h",
         )
 
-        # Salva o ID do lote de parsing
-        with open("last_batch_citparse_id.txt", "w") as f:
-            f.write(batch_job.id)
-
-        # Marcamos as referências enviadas temporariamente
-        for ref in pending:
-            ref.validation_status = "processing_batch"
-        db.commit()
+        db_job = crud.create_batch_job(
+            db,
+            job_type="citation_parsing",
+            openai_batch_id=batch_job.id,
+            model_used=MODEL_CITATION_PARSER,
+            request_count_total=len(data_list),
+            batch_file_path=file_path,
+        )
 
         return {
             "status": "success",
             "message": "Job de lote para estruturação de citações enviado.",
             "batch_id": batch_job.id,
+            "batch_job_id": db_job.id,
             "submitted_blocks": len(data_list),
-            "submitted_citations": len(pending),
+            "skipped_count": skipped_count,
         }
     except Exception as e:
-        # Reverte status das citações
-        for ref in pending:
-            ref.validation_status = "pending_parsing"
-        db.commit()
         return {
             "status": "error",
             "message": f"Falha ao iniciar o processamento em lote da OpenAI: {str(e)}",
@@ -1201,21 +1136,24 @@ def start_citation_parsing_pipeline(db: Session, limit_citations: int = 1500) ->
 
 
 def collect_citation_parsing_pipeline(
-    db: Session, batch_id: Optional[str] = None
+    db: Session, batch_id: Optional[str] = None, batch_job_id: Optional[int] = None
 ) -> dict:
     """
-    Coleta os resultados da Fase 2, extrai as referências estruturadas pelo gpt-5.4-mini,
-    realiza a resolução de entidades (desambiguação de autores) e salva os dados consolidados.
+    Coleta os resultados da Fase 2, cria CitedReference individuais já estruturados,
+    resolve autores canônicos e atualiza Publication.status = REFERENCES_COMPLETED.
     """
+    if not batch_id and batch_job_id:
+        job_row = (
+            db.query(models.BatchJob).filter(models.BatchJob.id == batch_job_id).first()
+        )
+        if job_row:
+            batch_id = job_row.openai_batch_id
+
     if not batch_id:
-        if os.path.exists("last_batch_citparse_id.txt"):
-            with open("last_batch_citparse_id.txt", "r") as f:
-                batch_id = f.read().strip()
-        else:
-            return {
-                "status": "error",
-                "message": "Nenhum ID de lote ativo de parsing de citações encontrado.",
-            }
+        return {
+            "status": "error",
+            "message": "Nenhum ID de lote ativo de parsing de citações encontrado.",
+        }
 
     ai = AIHandler()
     if not ai.client:
@@ -1237,6 +1175,7 @@ def collect_citation_parsing_pipeline(
 
         success_count = 0
         ambiguity_count = 0
+        pub_ids_processed = set()
 
         for line in results_jsonl:
             if not line.strip():
@@ -1248,7 +1187,6 @@ def collect_citation_parsing_pipeline(
 
             parts = custom_id.split("_")
             pub_id = int(parts[1])
-            start_offset = int(parts[2])
 
             response_body = res["response"].get("body", {})
 
@@ -1267,60 +1205,61 @@ def collect_citation_parsing_pipeline(
                         structured_block = block_dict
             except Exception as e:
                 print(
-                    f"Erro ao ler JSON de citações estruturadas para pub {pub_id}, offset {start_offset}: {e}"
+                    f"Erro ao ler JSON de citações estruturadas para pub {pub_id}: {e}"
                 )
                 continue
 
-            db_references = (
-                db.query(models.CitedReference)
-                .filter(
-                    models.CitedReference.publication_id == pub_id,
-                    models.CitedReference.validation_status == "processing_batch",
-                )
-                .all()
-            )
-
             for item in structured_block:
                 try:
-                    idx_in_block = int(item.get("index", 1)) - 1
-                    overall_idx = start_offset + idx_in_block
+                    raw_text = item.get("raw_text", "")
+                    if not raw_text or len(raw_text.strip()) < 15:
+                        continue
 
-                    if overall_idx < len(db_references):
-                        ref_record = db_references[overall_idx]
+                    raw_author = item.get("author")
+                    author_id, is_ambiguous = resolve_author_entity(db, raw_author)
 
-                        ref_record.parsed_title = item.get("title")
-                        ref_record.parsed_year = item.get("year")
-                        ref_record.publication_type = item.get("type", "Outros")
-                        ref_record.university = item.get("university")
+                    validation = "pending" if is_ambiguous else "approved"
+                    if is_ambiguous:
+                        ambiguity_count += 1
 
-                        raw_author = item.get("author")
-                        author_id, is_ambiguous = resolve_author_entity(db, raw_author)
-
-                        ref_record.canonical_author_id = author_id
-                        if is_ambiguous:
-                            ref_record.validation_status = "pending"
-                            ambiguity_count += 1
-                        else:
-                            ref_record.validation_status = "approved"
-
-                        success_count += 1
+                    new_ref = models.CitedReference(
+                        publication_id=pub_id,
+                        raw_text=raw_text.strip(),
+                        parsed_title=item.get("title"),
+                        parsed_year=item.get("year"),
+                        publication_type=item.get("type", "Outros"),
+                        university=item.get("university"),
+                        canonical_author_id=author_id,
+                        validation_status=validation,
+                    )
+                    db.add(new_ref)
+                    success_count += 1
                 except Exception as e:
-                    print(f"Erro ao atualizar citação individual no banco: {e}")
+                    print(f"Erro ao criar CitedReference para pub {pub_id}: {e}")
                     continue
 
-        leftovers = (
-            db.query(models.CitedReference)
-            .filter(models.CitedReference.validation_status == "processing_batch")
-            .all()
-        )
-        for ref in leftovers:
-            ref.validation_status = "pending_parsing"
+            pub_ids_processed.add(pub_id)
+
+        for pub_id in pub_ids_processed:
+            pub = (
+                db.query(models.Publication)
+                .filter(models.Publication.id == pub_id)
+                .first()
+            )
+            if pub:
+                pub.status = "REFERENCES_COMPLETED"
 
         db.commit()
+        if batch_job_id:
+            crud.update_batch_job_status(db, batch_job_id, "completed")
         return {
             "status": "success",
             "message": f"Processamento concluído. {success_count} citações estruturadas. {ambiguity_count} ambiguidades detectadas.",
         }
     except Exception as e:
         db.rollback()
+        if batch_job_id:
+            crud.update_batch_job_status(
+                db, batch_job_id, "failed", error_message=str(e)
+            )
         return {"status": "error", "message": f"Erro grave ao coletar Fase 2: {str(e)}"}

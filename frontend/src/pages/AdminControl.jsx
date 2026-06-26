@@ -17,7 +17,9 @@ import {
     startParsingBatch,
     collectParsingBatch,
     getPendingConflicts,
-    resolveConflict
+    resolveConflict,
+    getBatchJobs,
+    checkBatchJobStatus
 } from '../services/api';
 
 const StatCard = ({ title, value, icon: Icon, colorClass, loading = false, isId = false }) => (
@@ -68,6 +70,11 @@ const AdminControl = () => {
     const [resolvingId, setResolvingId] = useState(null);
     const [curateActions, setCurateActions] = useState({});
 
+    // Batch Jobs State
+    const [batchJobs, setBatchJobs] = useState([]);
+    const [checkingJobId, setCheckingJobId] = useState(null);
+    const [collectingJobId, setCollectingJobId] = useState(null);
+
     const fetchConflicts = async () => {
         setLoadingConflicts(true);
         try {
@@ -89,6 +96,55 @@ const AdminControl = () => {
             setMessage({ type: 'error', text: "Erro ao buscar conflitos de autor." });
         } finally {
             setLoadingConflicts(false);
+        }
+    };
+
+    const fetchBatchJobs = async () => {
+        try {
+            const data = await getBatchJobs(20);
+            setBatchJobs(data || []);
+        } catch (error) {
+            console.error("Erro ao buscar batch jobs:", error);
+        }
+    };
+
+    const handleCheckJobStatus = async (jobId) => {
+        setCheckingJobId(jobId);
+        try {
+            const updated = await checkBatchJobStatus(jobId);
+            setBatchJobs(prev => prev.map(j => j.id === jobId ? { ...j, ...updated } : j));
+            setMessage({ type: 'success', text: `Status atualizado: ${updated.status}` });
+        } catch (error) {
+            console.error("Erro ao verificar status:", error);
+            setMessage({ type: 'error', text: "Erro ao verificar status do batch." });
+        } finally {
+            setCheckingJobId(null);
+        }
+    };
+
+    const handleCollectFromBatchJob = async (job) => {
+        setCollectingJobId(job.id);
+        try {
+            let res;
+            if (job.job_type === 'embeddings') {
+                res = await collectEmbeddingsBatch(null, null, job.id);
+            } else if (job.job_type === 'page_detection' || job.job_type === 'vision_fallback') {
+                res = await collectCitationDetectionResults(job.id);
+            } else if (job.job_type === 'citation_parsing') {
+                res = await collectParsingBatch(null, job.id);
+            }
+            if (res?.status === 'success') {
+                setMessage({ type: 'success', text: res.message });
+                await fetchBatchJobs();
+            } else {
+                setMessage({ type: 'info', text: res?.message || 'Coleta concluída.' });
+                await fetchBatchJobs();
+            }
+        } catch (error) {
+            console.error("Erro ao coletar batch:", error);
+            setMessage({ type: 'error', text: "Erro ao coletar resultados do batch." });
+        } finally {
+            setCollectingJobId(null);
         }
     };
 
@@ -140,6 +196,7 @@ const AdminControl = () => {
             setBatchStatus(statusData);
             setUniversitiesList(univsData);
             await fetchConflicts();
+            await fetchBatchJobs();
         } catch (error) {
             console.error("Erro ao buscar dados iniciais", error);
         } finally {
@@ -185,6 +242,7 @@ const AdminControl = () => {
             if (res.status === 'success') {
                 setMessage({ type: 'success', text: `Lote iniciado: ${res.batch_id} (${res.count} registros)` });
                 fetchInitialData();
+                fetchBatchJobs();
             } else {
                 setMessage({ type: 'info', text: res.message });
             }
@@ -202,6 +260,7 @@ const AdminControl = () => {
             if (res.status === 'success') {
                 setMessage({ type: 'success', text: res.message });
                 fetchInitialData();
+                fetchBatchJobs();
             } else {
                 setMessage({ type: 'info', text: res.message });
             }
@@ -241,12 +300,14 @@ const AdminControl = () => {
                     ...prev
                 ]);
                 setMessage({ type: 'success', text: `Citações: ${res.message}` });
+                fetchBatchJobs();
             } else {
                 setCitationsLog(prev => [
                     `[${logTimestamp}] [Resultado] ${res.status?.toUpperCase() || 'INFO'}: ${res.message || 'Sem retorno de mensagem.'}`,
                     ...prev
                 ]);
                 setMessage({ type: 'info', text: res.message });
+                fetchBatchJobs();
             }
         } catch (error) {
             const errTimestamp = new Date().toLocaleTimeString();
@@ -545,6 +606,108 @@ const AdminControl = () => {
                                     )}
                                 </div>
                             </div>
+                        </div>
+                    </Card>
+
+                    {/* GERENCIAR BATCHES */}
+                    <Card title="Gerenciar Batches" className="lg:col-span-2 text-left">
+                        <div className="p-4">
+                            {batchJobs.length === 0 ? (
+                                <p className="text-sm text-gray-400 italic">Nenhum batch job registrado.</p>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-xs">
+                                        <thead>
+                                            <tr className="border-b border-gray-200">
+                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Tipo</th>
+                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Status</th>
+                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Modelo</th>
+                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Requests</th>
+                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Enviado</th>
+                                                <th className="text-right py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Ações</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {batchJobs.map((job) => {
+                                                const typeBadge = {
+                                                    embeddings: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Embeddings' },
+                                                    page_detection: { bg: 'bg-indigo-100', text: 'text-indigo-700', label: 'Fase 1' },
+                                                    citation_parsing: { bg: 'bg-purple-100', text: 'text-purple-700', label: 'Fase 2' },
+                                                    vision_fallback: { bg: 'bg-amber-100', text: 'text-amber-700', label: 'Vision' },
+                                                }[job.job_type] || { bg: 'bg-gray-100', text: 'text-gray-700', label: job.job_type };
+
+                                                const statusBadge = {
+                                                    completed: { bg: 'bg-emerald-100', text: 'text-emerald-700' },
+                                                    in_progress: { bg: 'bg-blue-100', text: 'text-blue-700' },
+                                                    pending: { bg: 'bg-yellow-100', text: 'text-yellow-700' },
+                                                    failed: { bg: 'bg-rose-100', text: 'text-rose-700' },
+                                                    expired: { bg: 'bg-rose-100', text: 'text-rose-700' },
+                                                    cancelled: { bg: 'bg-gray-100', text: 'text-gray-500' },
+                                                }[job.status] || { bg: 'bg-gray-100', text: 'text-gray-700' };
+
+                                                const isCompleted = job.status === 'completed';
+
+                                                return (
+                                                    <tr key={job.id} className="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+                                                        <td className="py-2.5 px-3">
+                                                            <span className={`${typeBadge.bg} ${typeBadge.text} font-extrabold text-[9px] uppercase px-2 py-0.5 rounded`}>
+                                                                {typeBadge.label}
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-2.5 px-3">
+                                                            <span className={`${statusBadge.bg} ${statusBadge.text} font-bold text-[10px] uppercase px-2 py-0.5 rounded`}>
+                                                                {job.status}
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-2.5 px-3 text-gray-600 font-medium">{job.model_used || '-'}</td>
+                                                        <td className="py-2.5 px-3 text-gray-600 font-mono">
+                                                            {job.request_count_completed}/{job.request_count_total}
+                                                            {job.request_count_failed > 0 && (
+                                                                <span className="text-rose-500 ml-1">({job.request_count_failed} falha)</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2.5 px-3 text-gray-400 text-[10px]">
+                                                            {job.submitted_at ? new Date(job.submitted_at).toLocaleString('pt-BR') : '-'}
+                                                        </td>
+                                                        <td className="py-2.5 px-3">
+                                                            <div className="flex gap-1.5 justify-end">
+                                                                <button
+                                                                    onClick={() => handleCheckJobStatus(job.id)}
+                                                                    disabled={checkingJobId === job.id}
+                                                                    className="px-2.5 py-1 rounded border text-[10px] font-bold transition-all bg-white border-gray-200 text-gray-600 hover:bg-slate-50 hover:text-gray-900 disabled:opacity-50 flex items-center gap-1"
+                                                                >
+                                                                    {checkingJobId === job.id ? (
+                                                                        <RefreshCw size={10} className="animate-spin" />
+                                                                    ) : (
+                                                                        <Cpu size={10} />
+                                                                    )}
+                                                                    Verificar
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => handleCollectFromBatchJob(job)}
+                                                                    disabled={collectingJobId === job.id || isCompleted}
+                                                                    className={`px-2.5 py-1 rounded border text-[10px] font-bold transition-all flex items-center gap-1 ${
+                                                                        isCompleted
+                                                                            ? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
+                                                                            : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50'
+                                                                    }`}
+                                                                >
+                                                                    {collectingJobId === job.id ? (
+                                                                        <RefreshCw size={10} className="animate-spin" />
+                                                                    ) : (
+                                                                        <CheckCircle size={10} />
+                                                                    )}
+                                                                    Coletar
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
                         </div>
                     </Card>
 

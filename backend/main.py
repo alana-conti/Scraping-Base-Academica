@@ -7,7 +7,15 @@ from sqlalchemy.orm import Session, joinedload
 from fastapi.security import OAuth2PasswordRequestForm
 from .database import models, connection, crud, dtos
 import json
-from .auth import authenticate_user, create_access_token, get_current_user, require_admin, get_password_hash, ACCESS_TOKEN_EXPIRE_MINUTES, get_current_user_optional
+from .auth import (
+    authenticate_user,
+    create_access_token,
+    get_current_user,
+    require_admin,
+    get_password_hash,
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    get_current_user_optional,
+)
 from sqlalchemy.exc import IntegrityError
 from datetime import timedelta, datetime
 import random
@@ -51,12 +59,14 @@ load_dotenv()
 
 import re
 
+
 def sanitize_for_excel(text):
     if not isinstance(text, str):
         return text
     # Remove characters that are not allowed in XML 1.0 (Excel format)
     # This includes control characters that often appear in PDFs or botched scrapes
-    return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]', '', text)
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]", "", text)
+
 
 app = FastAPI(title="Academic Scraper API")
 
@@ -70,32 +80,32 @@ app.add_middleware(
 
 # Scraper registry: maps university key to its scraper class
 SCRAPERS: dict[str, type[BaseScraper]] = {
-    #"furb": FurbScraper,
-    #"unisc": UniscScraper,
-    #"utfpr": UtfprScraper,
-    #"uft": UftScraper,
-    #"unifacs": UnifacsScraper,
-    #"unioeste": UnioesteScraper,
-    #"ufnt": UfntScraper,
-    #"cefet": CefetScraper,
-    #"ufrj_pre": UFRJScraper,
-    #"uema": UemaScraper,
-    #"uems": UemsScraper,
-    #"faccat": FaccatScraper,
-    #"uff": UffScraper,
-    #"ufrgs": UfrgsScraper,
-    #"unijui": UnijuiScraper,
-    #"unialfa": UnialfaScraper,
-    #"univap": UnivapScraper,
-    #"pucgoias": PucGoiasScraper,
-    #"ufrn": UfrnScraper,
-    #"uepb": UepbScraper,
-    #"unc": UncScraper,
-    #"ucam": UcamScraper,
-    #"unifesspa": UnifesspaScraper,
-    #"uemg": UemgScraper,
-    #"unitau": UnitauScraper,
-    #"ufrj_pos": UFRJPantheonScraper,
+    # "furb": FurbScraper,
+    # "unisc": UniscScraper,
+    # "utfpr": UtfprScraper,
+    # "uft": UftScraper,
+    # "unifacs": UnifacsScraper,
+    # "unioeste": UnioesteScraper,
+    # "ufnt": UfntScraper,
+    # "cefet": CefetScraper,
+    # "ufrj_pre": UFRJScraper,
+    # "uema": UemaScraper,
+    # "uems": UemsScraper,
+    # "faccat": FaccatScraper,
+    # "uff": UffScraper,
+    # "ufrgs": UfrgsScraper,
+    # "unijui": UnijuiScraper,
+    # "unialfa": UnialfaScraper,
+    # "univap": UnivapScraper,
+    # "pucgoias": PucGoiasScraper,
+    # "ufrn": UfrnScraper,
+    # "uepb": UepbScraper,
+    # "unc": UncScraper,
+    # "ucam": UcamScraper,
+    # "unifesspa": UnifesspaScraper,
+    # "uemg": UemgScraper,
+    # "unitau": UnitauScraper,
+    # "ufrj_pos": UFRJPantheonScraper,
 }
 
 # Initialize DB
@@ -110,12 +120,13 @@ try:
             hashed_password=get_password_hash("admin123"),
             role="admin",
             ocupacao="Administrador",
-            nivel_escolaridade="Pós-Doutorado"
+            nivel_escolaridade="Pós-Doutorado",
         )
         db_init.add(new_admin)
         db_init.commit()
 finally:
     db_init.close()
+
 
 def get_db():
     db = connection.SessionLocal()
@@ -124,12 +135,16 @@ def get_db():
     finally:
         db.close()
 
+
 @app.get("/")
 def read_root():
     return {"message": "Academic Scraper API is running"}
 
+
 @app.post("/token")
-def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login_for_access_token(
+    form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
+):
     user = authenticate_user(db, form_data.username, form_data.password)
     if not user:
         raise HTTPException(
@@ -137,15 +152,26 @@ def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(), db:
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
     user.last_login = datetime.utcnow()
     db.commit()
-    
+
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        data={"sub": user.username, "role": user.role}, expires_delta=access_token_expires
+        data={"sub": user.username, "role": user.role},
+        expires_delta=access_token_expires,
     )
-    return {"access_token": access_token, "token_type": "bearer", "user": {"id": user.id, "username": user.username, "email": user.email, "role": user.role}}
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "role": user.role,
+        },
+    }
+
 
 class UserCreate(BaseModel):
     username: str
@@ -158,13 +184,16 @@ class UserCreate(BaseModel):
     universidade: Optional[str] = None
     programa_pos_graduacao: Optional[str] = None
 
+
 class ForgotPasswordRequest(BaseModel):
     email: str
+
 
 class ResetPasswordRequest(BaseModel):
     email: str
     code: str
     new_password: str
+
 
 class UserUpdate(BaseModel):
     username: Optional[str] = None
@@ -176,19 +205,22 @@ class UserUpdate(BaseModel):
     universidade: Optional[str] = None
     programa_pos_graduacao: Optional[str] = None
 
+
 class SavedPublicationCreate(BaseModel):
     publication_id: int
+
 
 class SavedAnalysisCreate(BaseModel):
     title: str
     basket_ids: List[int]
+
 
 @app.post("/register")
 def register_user(user: UserCreate, db: Session = Depends(get_db)):
     # 1. Email validation
     if "@" not in user.email or "." not in user.email:
         raise HTTPException(status_code=400, detail="O e-mail fornecido é inválido.")
-        
+
     # 2. Password confirmation check
     if user.password_confirm and user.password != user.password_confirm:
         raise HTTPException(status_code=400, detail="As senhas não coincidem.")
@@ -203,41 +235,41 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
         ocupacao=user.ocupacao,
         nivel_escolaridade=user.nivel_escolaridade,
         universidade=user.universidade,
-        programa_pos_graduacao=user.programa_pos_graduacao
+        programa_pos_graduacao=user.programa_pos_graduacao,
     )
     try:
         db.add(db_user)
         db.commit()
         db.refresh(db_user)
-        
+
         # Logar automaticamente
         access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         access_token = create_access_token(
             data={"sub": db_user.username}, expires_delta=access_token_expires
         )
-        
+
         return {
-            "access_token": access_token, 
-            "token_type": "bearer", 
+            "access_token": access_token,
+            "token_type": "bearer",
             "user": {
-                "id": db_user.id, 
-                "username": db_user.username, 
-                "email": db_user.email, 
-                "role": db_user.role
-            }
+                "id": db_user.id,
+                "username": db_user.username,
+                "email": db_user.email,
+                "role": db_user.role,
+            },
         }
     except IntegrityError:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Username or email already exists"
+            detail="Username or email already exists",
         )
     except Exception as e:
         db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e)
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)
         )
+
 
 @app.post("/auth/forgot-password")
 def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
@@ -245,89 +277,119 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.email == req.email).first()
     if not user:
         return {"message": "Se o e-mail existir, um código de recuperação foi enviado."}
-    
+
     # Generate 6-digit code
-    code = ''.join(random.choices(string.digits, k=6))
+    code = "".join(random.choices(string.digits, k=6))
     user.reset_code = code
     user.reset_code_expires = datetime.utcnow() + timedelta(minutes=15)
     db.commit()
-    
+
     # Simulate email sending
-    print("\n" + "="*50)
+    print("\n" + "=" * 50)
     print(f"EMAIL DE RECUPERAÇÃO PARA: {req.email}")
     print(f"CÓDIGO: {code}")
-    print("="*50 + "\n")
-    
+    print("=" * 50 + "\n")
+
     return {"message": "Código de recuperação enviado para o seu e-mail."}
+
 
 @app.post("/auth/reset-password")
 def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(
-        models.User.email == req.email,
-        models.User.reset_code == req.code
-    ).first()
-    
+    user = (
+        db.query(models.User)
+        .filter(models.User.email == req.email, models.User.reset_code == req.code)
+        .first()
+    )
+
     if not user:
-        raise HTTPException(status_code=400, detail="Código de recuperação inválido ou e-mail incorreto.")
-    
+        raise HTTPException(
+            status_code=400,
+            detail="Código de recuperação inválido ou e-mail incorreto.",
+        )
+
     if datetime.utcnow() > user.reset_code_expires:
-        raise HTTPException(status_code=400, detail="Este código expirou. Solicite um novo.")
-    
+        raise HTTPException(
+            status_code=400, detail="Este código expirou. Solicite um novo."
+        )
+
     # Reset password
     user.hashed_password = get_password_hash(req.new_password)
     user.reset_code = None
     user.reset_code_expires = None
     db.commit()
-    
+
     return {"message": "Senha alterada com sucesso!"}
 
+
 @app.get("/users")
-def get_users(db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
+def get_users(
+    db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)
+):
     users = db.query(models.User).all()
-    return [{
-        "id": u.id, 
-        "username": u.username, 
-        "email": u.email,
-        "role": u.role, 
-        "ocupacao": u.ocupacao, 
-        "nivel_escolaridade": u.nivel_escolaridade, 
-        "universidade": u.universidade, 
-        "faixa_etaria": u.faixa_etaria, 
-        "programa_pos_graduacao": u.programa_pos_graduacao,
-        "created_at": u.created_at.isoformat() if u.created_at else None,
-        "last_login": u.last_login.isoformat() if u.last_login else None
-    } for u in users]
+    return [
+        {
+            "id": u.id,
+            "username": u.username,
+            "email": u.email,
+            "role": u.role,
+            "ocupacao": u.ocupacao,
+            "nivel_escolaridade": u.nivel_escolaridade,
+            "universidade": u.universidade,
+            "faixa_etaria": u.faixa_etaria,
+            "programa_pos_graduacao": u.programa_pos_graduacao,
+            "created_at": u.created_at.isoformat() if u.created_at else None,
+            "last_login": u.last_login.isoformat() if u.last_login else None,
+        }
+        for u in users
+    ]
+
 
 @app.delete("/users/{user_id}")
-def delete_user(user_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
+def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if user.role == "admin":
         raise HTTPException(status_code=400, detail="Cannot delete admin user")
-    
+
     # Manually handle cascade deletion since sqlite/sqlalchemy might not have it configured
     try:
-        db.query(models.SavedPublication).filter(models.SavedPublication.user_id == user_id).delete()
-        db.query(models.SavedAnalysis).filter(models.SavedAnalysis.user_id == user_id).delete()
+        db.query(models.SavedPublication).filter(
+            models.SavedPublication.user_id == user_id
+        ).delete()
+        db.query(models.SavedAnalysis).filter(
+            models.SavedAnalysis.user_id == user_id
+        ).delete()
         db.query(models.SearchLog).filter(models.SearchLog.user_id == user_id).delete()
         db.query(models.AccessLog).filter(models.AccessLog.user_id == user_id).delete()
-        db.query(models.AnalysisLog).filter(models.AnalysisLog.user_id == user_id).delete()
-        
+        db.query(models.AnalysisLog).filter(
+            models.AnalysisLog.user_id == user_id
+        ).delete()
+
         db.delete(user)
         db.commit()
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Error deleting user: {str(e)}")
-        
+
     return {"message": "User deleted successfully"}
 
+
 @app.put("/users/{user_id}")
-def update_user(user_id: int, user_update: UserUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
+def update_user(
+    user_id: int,
+    user_update: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    
+
     if user_update.username is not None:
         user.username = user_update.username
     if user_update.email is not None:
@@ -344,83 +406,126 @@ def update_user(user_id: int, user_update: UserUpdate, db: Session = Depends(get
         user.universidade = user_update.universidade
     if user_update.programa_pos_graduacao is not None:
         user.programa_pos_graduacao = user_update.programa_pos_graduacao
-        
+
     try:
         db.commit()
         db.refresh(user)
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=400, detail="Username or email already taken")
-        
+
     return {"message": "User updated successfully"}
 
+
 @app.get("/users/me/saved-publications")
-def get_saved_publications(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    saved = db.query(models.SavedPublication).options(
-        joinedload(models.SavedPublication.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
-    ).filter(models.SavedPublication.user_id == current_user.id).order_by(models.SavedPublication.saved_at.desc()).all()
-    
+def get_saved_publications(
+    db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)
+):
+    saved = (
+        db.query(models.SavedPublication)
+        .options(
+            joinedload(models.SavedPublication.publication)
+            .joinedload(models.Publication.ppg)
+            .joinedload(models.PPG.university)
+        )
+        .filter(models.SavedPublication.user_id == current_user.id)
+        .order_by(models.SavedPublication.saved_at.desc())
+        .all()
+    )
+
     result = []
     for s in saved:
         pub = s.publication
         if not pub:
             continue
-        result.append({
-            "saved_id": s.id,
-            "saved_at": s.saved_at.isoformat(),
-            "publication_id": pub.id,
-            "id": pub.id,
-            "tipo_documento": pub.tipo_documento,
-            "autor": pub.autor,
-            "titulo": pub.titulo,
-            "orientador": pub.orientador,
-            "coorientador": pub.coorientador,
-            "referencia": pub.referencia,
-            "assuntos": pub.assuntos,
-            "autores_secundarios": pub.autores_secundarios,
-            "link_pdf": pub.link_pdf,
-            "palavras_chave": pub.palavras_chave,
-            "fonte_url": pub.fonte_url,
-            "ano": pub.ano,
-            "caminho_local": pub.caminho_local,
-            "resumo": pub.resumo,
-            "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
-            "sigla": pub.ppg.sigla if pub.ppg else "N/A",
-            "universidade": pub.ppg.university.name if pub.ppg and pub.ppg.university else "N/A"
-        })
+        result.append(
+            {
+                "saved_id": s.id,
+                "saved_at": s.saved_at.isoformat(),
+                "publication_id": pub.id,
+                "id": pub.id,
+                "tipo_documento": pub.tipo_documento,
+                "autor": pub.autor,
+                "titulo": pub.titulo,
+                "orientador": pub.orientador,
+                "coorientador": pub.coorientador,
+                "referencia": pub.referencia,
+                "assuntos": pub.assuntos,
+                "autores_secundarios": pub.autores_secundarios,
+                "link_pdf": pub.link_pdf,
+                "palavras_chave": pub.palavras_chave,
+                "fonte_url": pub.fonte_url,
+                "ano": pub.ano,
+                "caminho_local": pub.caminho_local,
+                "resumo": pub.resumo,
+                "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
+                "sigla": pub.ppg.sigla if pub.ppg else "N/A",
+                "universidade": pub.ppg.university.name
+                if pub.ppg and pub.ppg.university
+                else "N/A",
+            }
+        )
     return result
 
+
 @app.post("/users/me/saved-publications")
-def save_publication(req: SavedPublicationCreate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    existing = db.query(models.SavedPublication).filter(
-        models.SavedPublication.user_id == current_user.id,
-        models.SavedPublication.publication_id == req.publication_id
-    ).first()
+def save_publication(
+    req: SavedPublicationCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    existing = (
+        db.query(models.SavedPublication)
+        .filter(
+            models.SavedPublication.user_id == current_user.id,
+            models.SavedPublication.publication_id == req.publication_id,
+        )
+        .first()
+    )
     if existing:
         return {"message": "Already saved", "id": existing.id}
-        
-    new_saved = models.SavedPublication(user_id=current_user.id, publication_id=req.publication_id)
+
+    new_saved = models.SavedPublication(
+        user_id=current_user.id, publication_id=req.publication_id
+    )
     db.add(new_saved)
     db.commit()
     db.refresh(new_saved)
     return {"message": "Publication saved successfully", "id": new_saved.id}
 
+
 @app.delete("/users/me/saved-publications/{pub_id}")
-def delete_saved_publication(pub_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    saved = db.query(models.SavedPublication).filter(
-        models.SavedPublication.user_id == current_user.id,
-        models.SavedPublication.publication_id == pub_id
-    ).first()
+def delete_saved_publication(
+    pub_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    saved = (
+        db.query(models.SavedPublication)
+        .filter(
+            models.SavedPublication.user_id == current_user.id,
+            models.SavedPublication.publication_id == pub_id,
+        )
+        .first()
+    )
     if not saved:
         raise HTTPException(status_code=404, detail="Saved publication not found")
-        
+
     db.delete(saved)
     db.commit()
     return {"message": "Saved publication removed"}
 
+
 @app.get("/users/me/saved-analyses")
-def get_saved_analyses(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    analyses = db.query(models.SavedAnalysis).filter(models.SavedAnalysis.user_id == current_user.id).order_by(models.SavedAnalysis.saved_at.desc()).all()
+def get_saved_analyses(
+    db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)
+):
+    analyses = (
+        db.query(models.SavedAnalysis)
+        .filter(models.SavedAnalysis.user_id == current_user.id)
+        .order_by(models.SavedAnalysis.saved_at.desc())
+        .all()
+    )
     result = []
     for a in analyses:
         basket = []
@@ -428,38 +533,53 @@ def get_saved_analyses(db: Session = Depends(get_db), current_user: models.User 
             basket = json.loads(a.basket_ids)
         except:
             pass
-        result.append({
-            "id": a.id,
-            "title": a.title,
-            "basket_ids": basket,
-            "saved_at": a.saved_at.isoformat()
-        })
+        result.append(
+            {
+                "id": a.id,
+                "title": a.title,
+                "basket_ids": basket,
+                "saved_at": a.saved_at.isoformat(),
+            }
+        )
     return result
 
+
 @app.post("/users/me/saved-analyses")
-def save_analysis(req: SavedAnalysisCreate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+def save_analysis(
+    req: SavedAnalysisCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     new_analysis = models.SavedAnalysis(
-        user_id=current_user.id,
-        title=req.title,
-        basket_ids=json.dumps(req.basket_ids)
+        user_id=current_user.id, title=req.title, basket_ids=json.dumps(req.basket_ids)
     )
     db.add(new_analysis)
     db.commit()
     db.refresh(new_analysis)
     return {"message": "Analysis saved successfully", "id": new_analysis.id}
 
+
 @app.delete("/users/me/saved-analyses/{analysis_id}")
-def delete_saved_analysis(analysis_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    analysis = db.query(models.SavedAnalysis).filter(
-        models.SavedAnalysis.id == analysis_id,
-        models.SavedAnalysis.user_id == current_user.id
-    ).first()
+def delete_saved_analysis(
+    analysis_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    analysis = (
+        db.query(models.SavedAnalysis)
+        .filter(
+            models.SavedAnalysis.id == analysis_id,
+            models.SavedAnalysis.user_id == current_user.id,
+        )
+        .first()
+    )
     if not analysis:
         raise HTTPException(status_code=404, detail="Saved analysis not found")
-        
+
     db.delete(analysis)
     db.commit()
     return {"message": "Saved analysis removed"}
+
 
 def run_scraper_task(scraper: BaseScraper):
     university_name = scraper.university_name
@@ -468,58 +588,77 @@ def run_scraper_task(scraper: BaseScraper):
     try:
         # Global title-based de-duplication
         existing_data = set(crud.get_all_publication_titles(db))
-        print(f"Loaded {len(existing_data)} titles for de-duplication. New titles will be processed.")
+        print(
+            f"Loaded {len(existing_data)} titles for de-duplication. New titles will be processed."
+        )
 
         data = scraper.run(existing_urls=existing_data)
         print(f"DEBUG: Scraper returned {len(data)} items")
-        
+
         # 1. Get/Create University
-        uni = crud.get_or_create_university(db, name=university_name.upper(), region=scraper.region or "Sul")
-        
+        uni = crud.get_or_create_university(
+            db, name=university_name.upper(), region=scraper.region or "Sul"
+        )
+
         # 2. Get/Create PPG (Associated with this specific University). Can be overridden per-item.
         default_ppg = None
         if scraper.ppg_name and scraper.ppg_name.lower() != "unknown":
-            default_ppg = crud.get_or_create_ppg(db, name=scraper.ppg_name, university_id=uni.id)
+            default_ppg = crud.get_or_create_ppg(
+                db, name=scraper.ppg_name, university_id=uni.id
+            )
         count = 0
         for item in data:
-            print(f"DEBUG: Saving record {count+1}/{len(data)}: {item.get('titulo', 'No Title')}")
+            print(
+                f"DEBUG: Saving record {count + 1}/{len(data)}: {item.get('titulo', 'No Title')}"
+            )
             # Get the ppg_name from item if it exists and remove it so it doesn't crash SQLAlchemy
             item_ppg_name = item.pop("ppg_name", scraper.ppg_name)
-            current_ppg = crud.get_or_create_ppg(db, name=item_ppg_name, university_id=uni.id)
-            
+            current_ppg = crud.get_or_create_ppg(
+                db, name=item_ppg_name, university_id=uni.id
+            )
+
             # Defensive check: Filter out any keys that are not in the Publication model
             valid_columns = [c.name for c in models.Publication.__table__.columns]
             filtered_item = {k: v for k, v in item.items() if k in valid_columns}
-            
+
             # 4. Create Publication associated with PPG
             crud.create_publication(db, filtered_item, current_ppg.id)
             count += 1
-        
+
         print(f"Finished {university_name} scraping. Saved {count} records.")
     except Exception as e:
         print(f"Error during scraping: {e}")
     finally:
         db.close()
 
+
 class ScrapeRequest(BaseModel):
     universities: Optional[List[str]] = None
+
 
 @app.get("/scrapers")
 def get_scrapers():
     # Retorna a lista de scrapers disponíveis (chaves do dicionário)
     result = []
     for key in SCRAPERS.keys():
-        if key == "ufrj_pre": name = "UFRJ (Pré-2018)"
-        elif key == "ufrj_pos": name = "UFRJ (Pós-2018)"
-        elif key == "pucgoias": name = "PUC GOIÁS"
-        else: name = key.upper()
+        if key == "ufrj_pre":
+            name = "UFRJ (Pré-2018)"
+        elif key == "ufrj_pos":
+            name = "UFRJ (Pós-2018)"
+        elif key == "pucgoias":
+            name = "PUC GOIÁS"
+        else:
+            name = key.upper()
         result.append({"id": key, "name": name})
     return result
 
+
 @app.post("/scrape")
-def trigger_scrape_multiple(request: ScrapeRequest = None, current_user: models.User = Depends(require_admin)):
+def trigger_scrape_multiple(
+    request: ScrapeRequest = None, current_user: models.User = Depends(require_admin)
+):
     results = {}
-    
+
     # Se a lista de universidades for fornecida e não for vazia, usamos ela. Caso contrário, usamos todas.
     target_scrapers = {}
     if request and request.universities:
@@ -528,7 +667,7 @@ def trigger_scrape_multiple(request: ScrapeRequest = None, current_user: models.
                 target_scrapers[u.lower()] = SCRAPERS[u.lower()]
     else:
         target_scrapers = SCRAPERS
-        
+
     for key, scraper_class in target_scrapers.items():
         try:
             scraper = scraper_class()
@@ -538,13 +677,14 @@ def trigger_scrape_multiple(request: ScrapeRequest = None, current_user: models.
             results[key] = f"failed: {str(e)}"
     return {"message": "Scraping finished", "results": results}
 
+
 @app.post("/scrape/{university}")
 def trigger_scrape(university: str, current_user: models.User = Depends(require_admin)):
     scraper_class = SCRAPERS.get(university.lower())
     if not scraper_class:
         raise HTTPException(
             status_code=404,
-            detail=f"Scraper '{university}' not found. Available: {list(SCRAPERS.keys())}"
+            detail=f"Scraper '{university}' not found. Available: {list(SCRAPERS.keys())}",
         )
     try:
         scraper = scraper_class()
@@ -553,18 +693,19 @@ def trigger_scrape(university: str, current_user: models.User = Depends(require_
     except Exception as e:
         return {"message": f"Scraping failed: {str(e)}"}
 
+
 @app.get("/publications/")
 def read_publications(
-    skip: int = 0, 
-    limit: int = 100, 
-    type: str = None, 
-    sort_by: str = 'id',
-    order: str = 'asc',
+    skip: int = 0,
+    limit: int = 100,
+    type: str = None,
+    sort_by: str = "id",
+    order: str = "asc",
     filters: str = None,
     search: str = None,
     ids: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional)
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
 ):
     filters_dict = {}
     if filters:
@@ -572,17 +713,26 @@ def read_publications(
             filters_dict = json.loads(filters)
         except json.JSONDecodeError:
             pass
-            
+
     if ids:
         try:
             ids_list = json.loads(ids)
             if isinstance(ids_list, list):
-                filters_dict['ids'] = ids_list
+                filters_dict["ids"] = ids_list
         except json.JSONDecodeError:
             pass
-    
-    result = crud.get_publications(db, skip=skip, limit=limit, type_filter=type, sort_by=sort_by, order=order, filters=filters_dict, search=search)
-    
+
+    result = crud.get_publications(
+        db,
+        skip=skip,
+        limit=limit,
+        type_filter=type,
+        sort_by=sort_by,
+        order=order,
+        filters=filters_dict,
+        search=search,
+    )
+
     # Map to DTO
     publications_dto = []
     for pub in result["data"]:
@@ -605,56 +755,68 @@ def read_publications(
             "scraped_at": pub.scraped_at,
             "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
             "sigla": pub.ppg.sigla if pub.ppg else "N/A",
-            "universidade": pub.ppg.university.name if pub.ppg and pub.ppg.university else "N/A"
+            "universidade": pub.ppg.university.name
+            if pub.ppg and pub.ppg.university
+            else "N/A",
         }
         publications_dto.append(dtos.PublicationDTO(**pub_data))
-    
+
     return {"data": publications_dto, "total": result["total"]}
+
 
 @app.get("/search/semantic")
 def semantic_search(
-    query: str, 
+    query: str,
     skip: int = 0,
-    limit: int = 50, 
-    type: str = 'all',
-    university: str = None, 
-    ppg: str = None, 
-    db: Session = Depends(get_db)
+    limit: int = 50,
+    type: str = "all",
+    university: str = None,
+    ppg: str = None,
+    db: Session = Depends(get_db),
 ):
     """
     Realiza busca vetorial (semântica) usando embeddings da OpenAI com paginação e threshold de relevância.
     """
     if not query:
         return {"data": [], "total": 0}
-        
+
     from .utils.ai_handler import AIHandler
     from sklearn.metrics.pairwise import cosine_similarity
     import numpy as np
     import json
-    
+
     try:
         ai = AIHandler()
         query_vector = ai.get_embedding(query)
-        
+
         # Filtrar publicações que possuem embeddings
-        stmt = db.query(models.PublicationEmbedding).options(
-            joinedload(models.PublicationEmbedding.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
-        ).join(models.Publication).join(models.PPG)
-        
+        stmt = (
+            db.query(models.PublicationEmbedding)
+            .options(
+                joinedload(models.PublicationEmbedding.publication)
+                .joinedload(models.Publication.ppg)
+                .joinedload(models.PPG.university)
+            )
+            .join(models.Publication)
+            .join(models.PPG)
+        )
+
         if university:
-            stmt = stmt.join(models.University, models.PPG.university_id == models.University.id).filter(models.University.name == university)
+            stmt = stmt.join(
+                models.University, models.PPG.university_id == models.University.id
+            ).filter(models.University.name == university)
         if ppg:
             stmt = stmt.filter(models.PPG.nome_programa == ppg)
-        if type and type != 'all':
+        if type and type != "all":
             stmt = stmt.filter(models.Publication.tipo_documento == type)
-            
+
         stmt = stmt.filter(models.PublicationEmbedding.embeddings_ia != None)
-        
+
         results = stmt.all()
-        
+
         if not results:
             return {"data": [], "total": 0}
-            
+
         vectors = []
         pub_records = []
         for r in results:
@@ -665,100 +827,112 @@ def semantic_search(
                     pub_records.append(r.publication)
             except:
                 continue
-                
+
         if not vectors:
             return {"data": [], "total": 0}
-            
+
         # Cálculo de similaridade
         X = np.array(vectors)
         Q = np.array([query_vector])
         similarities = cosine_similarity(X, Q).flatten()
-        
+
         # Filtragem por relevância (Threshold)
         # 0.35 garante resultados mais focados
-        threshold = 0.35 
+        threshold = 0.35
         relevant_indices = np.where(similarities >= threshold)[0]
-        
+
         if len(relevant_indices) == 0:
             return {"data": [], "total": 0}
-            
+
         # Ordenar por similaridade (apenas os relevantes)
         relevant_similarities = similarities[relevant_indices]
         sorted_rel_indices = relevant_indices[np.argsort(relevant_similarities)[::-1]]
-        
+
         total_relevant = len(sorted_rel_indices)
-        
+
         # Aplicar paginação (skip/limit)
         paginated_indices = sorted_rel_indices[skip : skip + limit]
-        
+
         final_pubs = []
         for idx in paginated_indices:
             pub = pub_records[idx]
             sim = float(similarities[idx])
-            
-            final_pubs.append({
-                "id": pub.id,
-                "titulo": pub.titulo,
-                "autor": pub.autor,
-                "orientador": pub.orientador,
-                "coorientador": pub.coorientador,
-                "ano": pub.ano,
-                "tipo_documento": pub.tipo_documento,
-                "resumo": pub.resumo,
-                "palavras_chave": pub.palavras_chave,
-                "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
-                "sigla": pub.ppg.sigla if pub.ppg else "N/A",
-                "universidade": pub.ppg.university.name if pub.ppg and pub.ppg.university else "N/A",
-                "link_pdf": pub.link_pdf,
-                "caminho_local": pub.caminho_local,
-                "fonte_url": pub.fonte_url,
-                "similarity": sim
-            })
-            
+
+            final_pubs.append(
+                {
+                    "id": pub.id,
+                    "titulo": pub.titulo,
+                    "autor": pub.autor,
+                    "orientador": pub.orientador,
+                    "coorientador": pub.coorientador,
+                    "ano": pub.ano,
+                    "tipo_documento": pub.tipo_documento,
+                    "resumo": pub.resumo,
+                    "palavras_chave": pub.palavras_chave,
+                    "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
+                    "sigla": pub.ppg.sigla if pub.ppg else "N/A",
+                    "universidade": pub.ppg.university.name
+                    if pub.ppg and pub.ppg.university
+                    else "N/A",
+                    "link_pdf": pub.link_pdf,
+                    "caminho_local": pub.caminho_local,
+                    "fonte_url": pub.fonte_url,
+                    "similarity": sim,
+                }
+            )
+
         return {"data": final_pubs, "total": total_relevant}
-        
+
     except Exception as e:
         print(f"Erro na busca semântica: {e}")
-        raise HTTPException(status_code=500, detail="Erro ao processar busca semântica.")
+        raise HTTPException(
+            status_code=500, detail="Erro ao processar busca semântica."
+        )
+
 
 @app.get("/publications/{pub_id}/pdf")
 def get_pdf(pub_id: int, part: int = 1, db: Session = Depends(get_db)):
     pub = crud.get_publication(db, pub_id)
     if not pub or not pub.caminho_local:
         raise HTTPException(status_code=404, detail="PDF não encontrado no Drive")
-    
-    paths = [p.strip() for p in pub.caminho_local.split('|')]
+
+    paths = [p.strip() for p in pub.caminho_local.split("|")]
     if part < 1 or part > len(paths):
         raise HTTPException(status_code=404, detail=f"Parte {part} não encontrada")
-    
-    filepath = paths[part-1]
-    
+
+    filepath = paths[part - 1]
+
     if not os.path.exists(filepath):
         # Tenta sanitizar o caminho se for Windows
-        filepath = filepath.replace('\\', '/')
+        filepath = filepath.replace("\\", "/")
         if not os.path.exists(filepath):
-             raise HTTPException(status_code=404, detail=f"Arquivo não encontrado no disco: {filepath}")
-             
-    return FileResponse(filepath, media_type='application/pdf')
+            raise HTTPException(
+                status_code=404, detail=f"Arquivo não encontrado no disco: {filepath}"
+            )
+
+    return FileResponse(filepath, media_type="application/pdf")
+
 
 @app.get("/stats")
 def read_stats(db: Session = Depends(get_db)):
     return crud.get_publication_stats(db)
+
 
 @app.get("/universities/")
 def read_universities(db: Session = Depends(get_db)):
     universities = db.query(models.University).all()
     return [{"id": u.id, "name": u.name, "region": u.region} for u in universities]
 
+
 @app.get("/export/csv")
 def export_csv(
-    type: str = None, 
-    sort_by: str = 'id',
-    order: str = 'asc',
+    type: str = None,
+    sort_by: str = "id",
+    order: str = "asc",
     filters: str = None,
     ids: str = None,
     search: str = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     ids_list = None
     if ids:
@@ -769,9 +943,14 @@ def export_csv(
 
     if ids_list:
         # If specific IDs are selected, ignore other filters
-        pubs = db.query(models.Publication).options(
-            joinedload(models.Publication.ppg).joinedload(models.PPG.university)
-        ).filter(models.Publication.id.in_(ids_list)).all()
+        pubs = (
+            db.query(models.Publication)
+            .options(
+                joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+            )
+            .filter(models.Publication.id.in_(ids_list))
+            .all()
+        )
     else:
         filters_dict = None
         if filters:
@@ -779,50 +958,63 @@ def export_csv(
                 filters_dict = json.loads(filters)
             except json.JSONDecodeError:
                 pass
-                
+
         # Use crud.get_publications but without limit to get all filtered data
-        result = crud.get_publications(db, limit=None, type_filter=type, sort_by=sort_by, order=order, filters=filters_dict, search=search)
+        result = crud.get_publications(
+            db,
+            limit=None,
+            type_filter=type,
+            sort_by=sort_by,
+            order=order,
+            filters=filters_dict,
+            search=search,
+        )
         pubs = result["data"]
-    
+
     # Convert to list of dicts
     data = []
     for p in pubs:
-        data.append({
-            "ID": p.id,
-            "Universidade": p.ppg.university.name if p.ppg and p.ppg.university else "N/A",
-            "PPG": p.ppg.nome_programa if p.ppg else "N/A",
-            "Sigla": p.ppg.sigla if p.ppg else "N/A",
-            "Tipo_documento": p.tipo_documento,
-            "Autor": p.autor,
-            "Título": p.titulo,
-            "Orientador": p.orientador,
-            "Coorientador": p.coorientador,
-            "Referência": p.referencia,
-            "Assuntos": p.assuntos,
-            "Palavras_Chave": p.palavras_chave,
-            "Link_PDF": p.link_pdf,
-            "Fonte_URL": p.fonte_url,
-            "Ano": p.ano,
-            "Caminho_Local": p.caminho_local,
-            "Resumo": p.resumo
-        })
-    
+        data.append(
+            {
+                "ID": p.id,
+                "Universidade": p.ppg.university.name
+                if p.ppg and p.ppg.university
+                else "N/A",
+                "PPG": p.ppg.nome_programa if p.ppg else "N/A",
+                "Sigla": p.ppg.sigla if p.ppg else "N/A",
+                "Tipo_documento": p.tipo_documento,
+                "Autor": p.autor,
+                "Título": p.titulo,
+                "Orientador": p.orientador,
+                "Coorientador": p.coorientador,
+                "Referência": p.referencia,
+                "Assuntos": p.assuntos,
+                "Palavras_Chave": p.palavras_chave,
+                "Link_PDF": p.link_pdf,
+                "Fonte_URL": p.fonte_url,
+                "Ano": p.ano,
+                "Caminho_Local": p.caminho_local,
+                "Resumo": p.resumo,
+            }
+        )
+
     df = pd.DataFrame(data)
     filename = f"export_academic_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
     filepath = os.path.join(os.getcwd(), filename)
-    df.to_csv(filepath, index=False, encoding='utf-8-sig')
-    
-    return FileResponse(filepath, media_type='text/csv', filename=filename)
+    df.to_csv(filepath, index=False, encoding="utf-8-sig")
+
+    return FileResponse(filepath, media_type="text/csv", filename=filename)
+
 
 @app.get("/export/excel")
 def export_excel(
-    type: str = None, 
-    sort_by: str = 'id',
-    order: str = 'asc',
+    type: str = None,
+    sort_by: str = "id",
+    order: str = "asc",
     filters: str = None,
     ids: str = None,
     search: str = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     ids_list = None
     if ids:
@@ -832,9 +1024,14 @@ def export_excel(
             pass
 
     if ids_list:
-        pubs = db.query(models.Publication).options(
-            joinedload(models.Publication.ppg).joinedload(models.PPG.university)
-        ).filter(models.Publication.id.in_(ids_list)).all()
+        pubs = (
+            db.query(models.Publication)
+            .options(
+                joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+            )
+            .filter(models.Publication.id.in_(ids_list))
+            .all()
+        )
     else:
         filters_dict = None
         if filters:
@@ -842,116 +1039,160 @@ def export_excel(
                 filters_dict = json.loads(filters)
             except json.JSONDecodeError:
                 pass
-                
+
         # Use crud.get_publications but without limit to get all filtered data
-        result = crud.get_publications(db, limit=None, type_filter=type, sort_by=sort_by, order=order, filters=filters_dict, search=search)
+        result = crud.get_publications(
+            db,
+            limit=None,
+            type_filter=type,
+            sort_by=sort_by,
+            order=order,
+            filters=filters_dict,
+            search=search,
+        )
         pubs = result["data"]
-    
+
     data = []
     for p in pubs:
-        data.append({
-            "ID": p.id,
-            "Universidade": sanitize_for_excel(p.ppg.university.name if p.ppg and p.ppg.university else "N/A"),
-            "PPG": sanitize_for_excel(p.ppg.nome_programa if p.ppg else "N/A"),
-            "Sigla": sanitize_for_excel(p.ppg.sigla if p.ppg else "N/A"),
-            "Tipo_documento": sanitize_for_excel(p.tipo_documento),
-            "Autor": sanitize_for_excel(p.autor),
-            "Título": sanitize_for_excel(p.titulo),
-            "Orientador": sanitize_for_excel(p.orientador),
-            "Coorientador": sanitize_for_excel(p.coorientador),
-            "Referência": sanitize_for_excel(p.referencia),
-            "Assuntos": sanitize_for_excel(p.assuntos),
-            "Palavras_Chave": sanitize_for_excel(p.palavras_chave),
-            "Link_PDF": p.link_pdf,
-            "Fonte_URL": p.fonte_url,
-            "Ano": p.ano,
-            "Caminho_Local": p.caminho_local,
-            "Resumo": sanitize_for_excel(p.resumo)
-        })
-    
+        data.append(
+            {
+                "ID": p.id,
+                "Universidade": sanitize_for_excel(
+                    p.ppg.university.name if p.ppg and p.ppg.university else "N/A"
+                ),
+                "PPG": sanitize_for_excel(p.ppg.nome_programa if p.ppg else "N/A"),
+                "Sigla": sanitize_for_excel(p.ppg.sigla if p.ppg else "N/A"),
+                "Tipo_documento": sanitize_for_excel(p.tipo_documento),
+                "Autor": sanitize_for_excel(p.autor),
+                "Título": sanitize_for_excel(p.titulo),
+                "Orientador": sanitize_for_excel(p.orientador),
+                "Coorientador": sanitize_for_excel(p.coorientador),
+                "Referência": sanitize_for_excel(p.referencia),
+                "Assuntos": sanitize_for_excel(p.assuntos),
+                "Palavras_Chave": sanitize_for_excel(p.palavras_chave),
+                "Link_PDF": p.link_pdf,
+                "Fonte_URL": p.fonte_url,
+                "Ano": p.ano,
+                "Caminho_Local": p.caminho_local,
+                "Resumo": sanitize_for_excel(p.resumo),
+            }
+        )
+
     try:
         df = pd.DataFrame(data)
-        filename = f"export_academic_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+        filename = (
+            f"export_academic_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+        )
         filepath = os.path.join(os.getcwd(), filename)
-        df.to_excel(filepath, index=False, engine='openpyxl')
-        return FileResponse(filepath, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename=filename)
+        df.to_excel(filepath, index=False, engine="openpyxl")
+        return FileResponse(
+            filepath,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            filename=filename,
+        )
     except Exception as e:
         log_path = r"c:\Users\vande\Documents\Mestrado Alana\Maiko-dissertação\Scraping Teses e Dissertações\backend\export_error.log"
         with open(log_path, "a") as f:
             f.write(f"{datetime.now()}: Error exporting to Excel: {str(e)}\n")
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.get("/analytics/ppg-types")
 def analytics_ppg_types(db: Session = Depends(get_db)):
     return crud.get_analytics_ppg_types(db)
+
 
 @app.get("/analytics/ppg-years")
 def analytics_ppg_years(db: Session = Depends(get_db)):
     return crud.get_analytics_ppg_years(db)
 
+
 @app.get("/analytics/ppg-missing")
 def analytics_ppg_missing(db: Session = Depends(get_db)):
     return crud.get_analytics_ppg_missing(db)
+
 
 @app.get("/analytics/keywords")
 def analytics_keywords(limit: int = 50, db: Session = Depends(get_db)):
     return crud.get_analytics_keywords(db, limit)
 
+
 @app.get("/analytics/keywords-by-ppg")
 def analytics_keywords_by_ppg(db: Session = Depends(get_db)):
     return crud.get_analytics_keywords_by_ppg(db)
+
 
 @app.get("/analytics/keywords-by-year")
 def analytics_keywords_by_year(db: Session = Depends(get_db)):
     return crud.get_analytics_keywords_by_year(db)
 
+
 @app.get("/analytics/keywords-by-grade")
-def analytics_keywords_by_grade(year: Optional[int] = None, db: Session = Depends(get_db)):
+def analytics_keywords_by_grade(
+    year: Optional[int] = None, db: Session = Depends(get_db)
+):
     return crud.get_analytics_keywords_by_grade(db, year)
 
+
 @app.get("/analytics/keywords-by-region")
-def analytics_keywords_by_region(year: Optional[int] = None, db: Session = Depends(get_db)):
+def analytics_keywords_by_region(
+    year: Optional[int] = None, db: Session = Depends(get_db)
+):
     return crud.get_analytics_keywords_by_region(db, year)
+
 
 @app.get("/analytics/stats-by-grade")
 def analytics_stats_by_grade(db: Session = Depends(get_db)):
     return crud.get_analytics_stats_by_grade(db)
 
+
 @app.get("/analytics/stats-by-region")
 def analytics_stats_by_region(db: Session = Depends(get_db)):
     return crud.get_analytics_stats_by_region(db)
 
+
 @app.get("/analytics/keywords-evolution")
-def analytics_keywords_evolution(keywords: List[str] = Query(default=[]), db: Session = Depends(get_db)):
+def analytics_keywords_evolution(
+    keywords: List[str] = Query(default=[]), db: Session = Depends(get_db)
+):
     return crud.get_analytics_keyword_evolution(db, keywords)
-    
+
+
 @app.get("/analytics/sample")
 def analytics_sample(db: Session = Depends(get_db)):
     return crud.get_analytics_sample(db)
+
 
 @app.get("/analytics/capes-pyramid")
 def read_capes_pyramid(db: Session = Depends(get_db)):
     return crud.get_capes_stats(db)
 
+
 @app.get("/analytics/programs-by-grade")
 def read_programs_by_grade(grade: str, period: str, db: Session = Depends(get_db)):
     return crud.get_programs_by_grade(db, grade, period)
+
 
 @app.get("/analytics/tracking")
 def read_analysis_tracking(db: Session = Depends(get_db)):
     return crud.get_analysis_tracking_stats(db)
 
+
 class CustomTopicRequest(BaseModel):
     publication_ids: List[int]
 
+
 @app.post("/analytics/custom-topic")
-def analytics_custom_topic(request: CustomTopicRequest, db: Session = Depends(get_db), current_user: Optional[models.User] = Depends(get_current_user_optional)):
+def analytics_custom_topic(
+    request: CustomTopicRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
     try:
         # Log analysis for each publication
         for pub_id in request.publication_ids:
             new_log = models.AnalysisLog(
-                publication_id=pub_id,
-                user_id=current_user.id if current_user else None
+                publication_id=pub_id, user_id=current_user.id if current_user else None
             )
             db.add(new_log)
         db.commit()
@@ -959,132 +1200,219 @@ def analytics_custom_topic(request: CustomTopicRequest, db: Session = Depends(ge
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.post("/analytics/log-search")
-def log_search(query: str = Query(...), db: Session = Depends(get_db), current_user: Optional[models.User] = Depends(get_current_user_optional)):
+def log_search(
+    query: str = Query(...),
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
     if not query or len(query.strip()) < 3:
         return {"message": "Query too short"}
-    
+
     new_search = models.SearchLog(
-        query=query.strip(),
-        user_id=current_user.id if current_user else None
+        query=query.strip(), user_id=current_user.id if current_user else None
     )
     db.add(new_search)
     db.commit()
     return {"message": "Search logged"}
 
+
 @app.post("/publications/{pub_id}/view")
-def track_publication_view(pub_id: int, db: Session = Depends(get_db), current_user: Optional[models.User] = Depends(get_current_user_optional)):
+def track_publication_view(
+    pub_id: int,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
     new_access = models.AccessLog(
-        publication_id=pub_id,
-        user_id=current_user.id if current_user else None
+        publication_id=pub_id, user_id=current_user.id if current_user else None
     )
     db.add(new_access)
     db.commit()
     return {"message": "Access tracked"}
 
+
 @app.get("/analytics/popular-searches")
-def get_popular_searches(db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
-    results = db.query(
-        models.SearchLog.query,
-        func.count(models.SearchLog.id).label('count')
-    ).group_by(models.SearchLog.query).order_by(func.count(models.SearchLog.id).desc()).limit(10).all()
-    
+def get_popular_searches(
+    db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)
+):
+    results = (
+        db.query(models.SearchLog.query, func.count(models.SearchLog.id).label("count"))
+        .group_by(models.SearchLog.query)
+        .order_by(func.count(models.SearchLog.id).desc())
+        .limit(10)
+        .all()
+    )
+
     return [{"term": r[0], "count": r[1]} for r in results]
 
+
 @app.get("/analytics/popular-publications")
-def get_popular_publications(db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)):
+def get_popular_publications(
+    db: Session = Depends(get_db), current_user: models.User = Depends(require_admin)
+):
     # Combine AccessLogs, SavedPublications and AnalysisLogs counts
-    accesses = db.query(
-        models.AccessLog.publication_id,
-        func.count(models.AccessLog.id).label('access_count')
-    ).group_by(models.AccessLog.publication_id).subquery()
+    accesses = (
+        db.query(
+            models.AccessLog.publication_id,
+            func.count(models.AccessLog.id).label("access_count"),
+        )
+        .group_by(models.AccessLog.publication_id)
+        .subquery()
+    )
 
-    saves = db.query(
-        models.SavedPublication.publication_id,
-        func.count(models.SavedPublication.id).label('save_count')
-    ).group_by(models.SavedPublication.publication_id).subquery()
+    saves = (
+        db.query(
+            models.SavedPublication.publication_id,
+            func.count(models.SavedPublication.id).label("save_count"),
+        )
+        .group_by(models.SavedPublication.publication_id)
+        .subquery()
+    )
 
-    analyses = db.query(
-        models.AnalysisLog.publication_id,
-        func.count(models.AnalysisLog.id).label('analysis_count')
-    ).group_by(models.AnalysisLog.publication_id).subquery()
+    analyses = (
+        db.query(
+            models.AnalysisLog.publication_id,
+            func.count(models.AnalysisLog.id).label("analysis_count"),
+        )
+        .group_by(models.AnalysisLog.publication_id)
+        .subquery()
+    )
 
-    results = db.query(
-        models.Publication,
-        func.coalesce(accesses.c.access_count, 0).label('access_count'),
-        func.coalesce(saves.c.save_count, 0).label('save_count'),
-        func.coalesce(analyses.c.analysis_count, 0).label('analysis_count')
-    ).outerjoin(accesses, models.Publication.id == accesses.c.publication_id)\
-     .outerjoin(saves, models.Publication.id == saves.c.publication_id)\
-     .outerjoin(analyses, models.Publication.id == analyses.c.publication_id)\
-     .order_by((func.coalesce(accesses.c.access_count, 0) + func.coalesce(saves.c.save_count, 0) + func.coalesce(analyses.c.analysis_count, 0)).desc())\
-     .limit(10).all()
+    results = (
+        db.query(
+            models.Publication,
+            func.coalesce(accesses.c.access_count, 0).label("access_count"),
+            func.coalesce(saves.c.save_count, 0).label("save_count"),
+            func.coalesce(analyses.c.analysis_count, 0).label("analysis_count"),
+        )
+        .outerjoin(accesses, models.Publication.id == accesses.c.publication_id)
+        .outerjoin(saves, models.Publication.id == saves.c.publication_id)
+        .outerjoin(analyses, models.Publication.id == analyses.c.publication_id)
+        .order_by(
+            (
+                func.coalesce(accesses.c.access_count, 0)
+                + func.coalesce(saves.c.save_count, 0)
+                + func.coalesce(analyses.c.analysis_count, 0)
+            ).desc()
+        )
+        .limit(10)
+        .all()
+    )
 
-    return [{
-        "id": r[0].id,
-        "titulo": r[0].titulo,
-        "access_count": r[1],
-        "save_count": r[2],
-        "analysis_count": r[3],
-        "total_score": r[1] + r[2] + r[3]
-    } for r in results]
+    return [
+        {
+            "id": r[0].id,
+            "titulo": r[0].titulo,
+            "access_count": r[1],
+            "save_count": r[2],
+            "analysis_count": r[3],
+            "total_score": r[1] + r[2] + r[3],
+        }
+        for r in results
+    ]
+
 
 @app.get("/analytics/thematic-data")
 def get_thematic_data(dataset: str = "completo", db: Session = Depends(get_db)):
     """
     Retorna todos os dados de coordenadas para a visualização 3D temática.
     """
-    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
-    results = db.query(model_cls).options(
-        joinedload(model_cls.publication)
-    ).all()
-    
+    model_cls = (
+        models.PublicationEmbeddingReduzido
+        if dataset in ("reduzido", "pares")
+        else models.PublicationEmbedding
+    )
+    results = db.query(model_cls).options(joinedload(model_cls.publication)).all()
+
     data = []
     for r in results:
         # Extrair coordenadas TF-IDF se existirem
         coords_tfidf = [0, 0, 0]
-        coords_col = r.coordenadas_tf_idf_2gram if dataset == "pares" else r.coordenadas_tf_idf
+        coords_col = (
+            r.coordenadas_tf_idf_2gram if dataset == "pares" else r.coordenadas_tf_idf
+        )
         if coords_col:
-            try: coords_tfidf = json.loads(coords_col)
-            except: pass
-            
+            try:
+                coords_tfidf = json.loads(coords_col)
+            except:
+                pass
+
         # Extrair coordenadas IA se existirem
         coords_ia = [0, 0, 0]
         if r.coordenadas_embeddings_ia:
-            try: coords_ia = json.loads(r.coordenadas_embeddings_ia)
-            except: pass
+            try:
+                coords_ia = json.loads(r.coordenadas_embeddings_ia)
+            except:
+                pass
 
-        data.append({
-            "id": r.publication_id,
-            "titulo": r.publication.titulo if r.publication else "N/A",
-            "universidade": r.publication.ppg.university.name if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
-            "programa": r.publication.ppg.nome_programa if r.publication and r.publication.ppg else "N/A",
-            "sigla": r.publication.ppg.sigla if r.publication and r.publication.ppg else "N/A",
-            "regiao": r.publication.ppg.university.region if r.publication and r.publication.ppg and r.publication.ppg.university else "N/A",
-            "nota_capes": r.publication.ppg.nota_capes if r.publication and r.publication.ppg else "N/A",
-            "tipo": r.publication.tipo_documento if r.publication else "N/A",
-            "similaridade": r.similaridade_cos_tf_idf_2gram if dataset == "pares" else r.similaridade_cos_tf_idf,
-            "similaridade_ia": r.similaridade_cos_embeddings_ia,
-            "x": coords_tfidf[0], "y": coords_tfidf[1], "z": coords_tfidf[2],
-            "x_ia": coords_ia[0], "y_ia": coords_ia[1], "z_ia": coords_ia[2]
-        })
-                
+        data.append(
+            {
+                "id": r.publication_id,
+                "titulo": r.publication.titulo if r.publication else "N/A",
+                "universidade": r.publication.ppg.university.name
+                if r.publication and r.publication.ppg and r.publication.ppg.university
+                else "N/A",
+                "programa": r.publication.ppg.nome_programa
+                if r.publication and r.publication.ppg
+                else "N/A",
+                "sigla": r.publication.ppg.sigla
+                if r.publication and r.publication.ppg
+                else "N/A",
+                "regiao": r.publication.ppg.university.region
+                if r.publication and r.publication.ppg and r.publication.ppg.university
+                else "N/A",
+                "nota_capes": r.publication.ppg.nota_capes
+                if r.publication and r.publication.ppg
+                else "N/A",
+                "tipo": r.publication.tipo_documento if r.publication else "N/A",
+                "similaridade": r.similaridade_cos_tf_idf_2gram
+                if dataset == "pares"
+                else r.similaridade_cos_tf_idf,
+                "similaridade_ia": r.similaridade_cos_embeddings_ia,
+                "x": coords_tfidf[0],
+                "y": coords_tfidf[1],
+                "z": coords_tfidf[2],
+                "x_ia": coords_ia[0],
+                "y_ia": coords_ia[1],
+                "z_ia": coords_ia[2],
+            }
+        )
+
     return data
 
+
 @app.get("/analytics/clusters")
-def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: str = 'tfidf', dataset: str = "completo", db: Session = Depends(get_db)):
+def get_clusters(
+    k: int = 5,
+    university: str = None,
+    ppg: str = None,
+    engine: str = "tfidf",
+    dataset: str = "completo",
+    db: Session = Depends(get_db),
+):
     """
     Realiza o agrupamento (clustering) das publicações usando K-Means.
     Permite filtrar por universidade ou programa para análise local.
     """
     if k < 2 or k > 7:
-        raise HTTPException(status_code=400, detail="O número de clusters deve estar entre 2 e 7.")
-        
-    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
+        raise HTTPException(
+            status_code=400, detail="O número de clusters deve estar entre 2 e 7."
+        )
+
+    model_cls = (
+        models.PublicationEmbeddingReduzido
+        if dataset in ("reduzido", "pares")
+        else models.PublicationEmbedding
+    )
     query = db.query(model_cls).join(models.Publication)
-    
+
     if university:
-        query = query.join(models.PPG).join(models.University).filter(models.University.name == university)
+        query = (
+            query.join(models.PPG)
+            .join(models.University)
+            .filter(models.University.name == university)
+        )
     if ppg:
         # Se ppg for fornecido, garantir que estamos no join do PPG
         if not university:
@@ -1092,16 +1420,20 @@ def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: st
         query = query.filter(models.PPG.nome_programa == ppg)
 
     results = query.all()
-    
+
     # Extrair vetores (Engine-dependent)
     vectors = []
     pub_ids = []
     for r in results:
-        if engine == 'tfidf':
-            target_field = r.vetorizacao_tf_idf_2gram if dataset == 'pares' else r.vetorizacao_tf_idf
+        if engine == "tfidf":
+            target_field = (
+                r.vetorizacao_tf_idf_2gram
+                if dataset == "pares"
+                else r.vetorizacao_tf_idf
+            )
         else:
             target_field = r.embeddings_ia
-            
+
         if target_field:
             try:
                 v = json.loads(target_field)
@@ -1109,69 +1441,110 @@ def get_clusters(k: int = 5, university: str = None, ppg: str = None, engine: st
                 pub_ids.append(r.publication_id)
             except:
                 continue
-                
+
     if not vectors:
         return {}
 
     # Executar K-Means
     from sklearn.cluster import KMeans
     import numpy as np
-    
+
     X = np.array(vectors)
-    kmeans = KMeans(n_clusters=k, random_state=42, n_init='auto')
+    kmeans = KMeans(n_clusters=k, random_state=42, n_init="auto")
     labels = kmeans.fit_predict(X)
-    
+
     # Mapear IDs para labels
     cluster_mapping = {int(pub_ids[i]): int(labels[i]) for i in range(len(pub_ids))}
-    
+
     return cluster_mapping
 
+
 @app.get("/analytics/metrics/intra-cluster")
-def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: str = 'tfidf', dataset: str = "completo", db: Session = Depends(get_db)):
+def get_intra_cluster_metrics(
+    university: str = None,
+    ppg: str = None,
+    engine: str = "tfidf",
+    dataset: str = "completo",
+    db: Session = Depends(get_db),
+):
     """
     Calcula a Coesão Temática (Similaridade Intra-Cluster) para cada PPG.
     Média da distância de cosseno pairwise entre todos os vetores dentro do PPG.
     """
-    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
-    query = db.query(model_cls).options(
-        joinedload(model_cls.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
-    ).join(models.Publication).join(models.PPG)
-    
+    model_cls = (
+        models.PublicationEmbeddingReduzido
+        if dataset in ("reduzido", "pares")
+        else models.PublicationEmbedding
+    )
+    query = (
+        db.query(model_cls)
+        .options(
+            joinedload(model_cls.publication)
+            .joinedload(models.Publication.ppg)
+            .joinedload(models.PPG.university)
+        )
+        .join(models.Publication)
+        .join(models.PPG)
+    )
+
     if university:
-        query = query.join(models.University).filter(models.University.name == university)
+        query = query.join(models.University).filter(
+            models.University.name == university
+        )
     if ppg:
         query = query.filter(models.PPG.nome_programa == ppg)
-    
+
     results = query.all()
-    
+
     ppg_vectors = {}
     ppg_info = {}
     for r in results:
-        if engine == 'tfidf':
-            target_field = r.vetorizacao_tf_idf_2gram if dataset == 'pares' else r.vetorizacao_tf_idf
+        if engine == "tfidf":
+            target_field = (
+                r.vetorizacao_tf_idf_2gram
+                if dataset == "pares"
+                else r.vetorizacao_tf_idf
+            )
         else:
             target_field = r.embeddings_ia
-            
+
         if target_field and r.publication and r.publication.ppg:
             try:
                 v = json.loads(target_field)
-                uni_name = r.publication.ppg.university.acronym if r.publication.ppg.university and r.publication.ppg.university.acronym else (r.publication.ppg.university.name if r.publication.ppg.university else "N/A")
-                ppg_sigla = r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
+                uni_name = (
+                    r.publication.ppg.university.acronym
+                    if r.publication.ppg.university
+                    and r.publication.ppg.university.acronym
+                    else (
+                        r.publication.ppg.university.name
+                        if r.publication.ppg.university
+                        else "N/A"
+                    )
+                )
+                ppg_sigla = (
+                    r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
+                )
                 ppg_name = f"{ppg_sigla}/{uni_name}"
                 if ppg_name not in ppg_vectors:
                     ppg_vectors[ppg_name] = []
                     ppg_info[ppg_name] = {
-                        "regiao": r.publication.ppg.university.region if r.publication.ppg.university else "N/A",
-                        "nota": str(r.publication.ppg.nota_capes) if r.publication.ppg.nota_capes else "N/A",
-                        "ano_criacao": r.publication.ppg.ano_criacao if r.publication.ppg.ano_criacao else None
+                        "regiao": r.publication.ppg.university.region
+                        if r.publication.ppg.university
+                        else "N/A",
+                        "nota": str(r.publication.ppg.nota_capes)
+                        if r.publication.ppg.nota_capes
+                        else "N/A",
+                        "ano_criacao": r.publication.ppg.ano_criacao
+                        if r.publication.ppg.ano_criacao
+                        else None,
                     }
                 ppg_vectors[ppg_name].append(v)
             except:
                 continue
-                
+
     from sklearn.metrics.pairwise import cosine_similarity
     import numpy as np
-    
+
     metrics = []
     for ppg, vectors in ppg_vectors.items():
         size = len(vectors)
@@ -1182,53 +1555,90 @@ def get_intra_cluster_metrics(university: str = None, ppg: str = None, engine: s
             num_pairs = size * (size - 1) / 2
             cohesion = float(sum_upper / num_pairs)
         elif size == 1:
-            cohesion = 1.0 # Perfeita coesão para 1 doc
+            cohesion = 1.0  # Perfeita coesão para 1 doc
         else:
             continue
-            
-        metrics.append({
-            "ppg": ppg,
-            "cohesion": cohesion,
-            "size": size,
-            "regiao": ppg_info[ppg]["regiao"],
-            "nota": ppg_info[ppg]["nota"],
-            "ano_criacao": ppg_info[ppg]["ano_criacao"]
-        })
-        
+
+        metrics.append(
+            {
+                "ppg": ppg,
+                "cohesion": cohesion,
+                "size": size,
+                "regiao": ppg_info[ppg]["regiao"],
+                "nota": ppg_info[ppg]["nota"],
+                "ano_criacao": ppg_info[ppg]["ano_criacao"],
+            }
+        )
+
     metrics.sort(key=lambda x: x["cohesion"], reverse=True)
     return metrics
 
+
 @app.get("/analytics/metrics/inter-cluster")
-def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: str = 'tfidf', dataset: str = "completo", db: Session = Depends(get_db)):
+def get_inter_cluster_metrics(
+    university: str = None,
+    ppg: str = None,
+    engine: str = "tfidf",
+    dataset: str = "completo",
+    db: Session = Depends(get_db),
+):
     """
     Calcula a Proximidade Semântica (Similaridade Inter-Cluster) entre PPGs.
     Calcula o centróide por PPG e a similaridade de cosseno cruzada entre eles.
     """
-    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
-    query = db.query(model_cls).options(
-        joinedload(model_cls.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
-    ).join(models.Publication).join(models.PPG)
-    
+    model_cls = (
+        models.PublicationEmbeddingReduzido
+        if dataset in ("reduzido", "pares")
+        else models.PublicationEmbedding
+    )
+    query = (
+        db.query(model_cls)
+        .options(
+            joinedload(model_cls.publication)
+            .joinedload(models.Publication.ppg)
+            .joinedload(models.PPG.university)
+        )
+        .join(models.Publication)
+        .join(models.PPG)
+    )
+
     if university:
-        query = query.join(models.University, models.PPG.university_id == models.University.id).filter(models.University.name == university)
+        query = query.join(
+            models.University, models.PPG.university_id == models.University.id
+        ).filter(models.University.name == university)
     if ppg:
         query = query.filter(models.PPG.nome_programa == ppg)
-    
+
     results = query.all()
-    
+
     ppg_vectors = {}
     ppg_info = {}
     for r in results:
-        if engine == 'tfidf':
-            target_field = r.vetorizacao_tf_idf_2gram if dataset == 'pares' else r.vetorizacao_tf_idf
+        if engine == "tfidf":
+            target_field = (
+                r.vetorizacao_tf_idf_2gram
+                if dataset == "pares"
+                else r.vetorizacao_tf_idf
+            )
         else:
             target_field = r.embeddings_ia
-            
+
         if target_field and r.publication and r.publication.ppg:
             try:
                 v = json.loads(target_field)
-                uni_name = r.publication.ppg.university.acronym if r.publication.ppg.university and r.publication.ppg.university.acronym else (r.publication.ppg.university.name if r.publication.ppg.university else "N/A")
-                ppg_sigla = r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
+                uni_name = (
+                    r.publication.ppg.university.acronym
+                    if r.publication.ppg.university
+                    and r.publication.ppg.university.acronym
+                    else (
+                        r.publication.ppg.university.name
+                        if r.publication.ppg.university
+                        else "N/A"
+                    )
+                )
+                ppg_sigla = (
+                    r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
+                )
                 ppg_name = f"{ppg_sigla}/{uni_name}"
                 if ppg_name not in ppg_vectors:
                     ppg_vectors[ppg_name] = []
@@ -1236,121 +1646,172 @@ def get_inter_cluster_metrics(university: str = None, ppg: str = None, engine: s
                         "name": ppg_name,
                         "full_name": r.publication.ppg.nome_programa,
                         "universidade": uni_name,
-                        "nota": str(r.publication.ppg.nota_capes) if r.publication.ppg.nota_capes else "N/A",
-                        "regiao": r.publication.ppg.university.region if r.publication.ppg.university else "N/A"
+                        "nota": str(r.publication.ppg.nota_capes)
+                        if r.publication.ppg.nota_capes
+                        else "N/A",
+                        "regiao": r.publication.ppg.university.region
+                        if r.publication.ppg.university
+                        else "N/A",
                     }
                 ppg_vectors[ppg_name].append(v)
             except:
                 continue
-                
+
     import numpy as np
     from sklearn.metrics.pairwise import cosine_similarity
-    
+
     centroids = []
     ppg_names = []
     ppg_sizes = []
-    
+
     for ppg, vectors in ppg_vectors.items():
         X = np.array(vectors)
         centroid = np.mean(X, axis=0)
         centroids.append(centroid)
         ppg_names.append(ppg)
         ppg_sizes.append(len(vectors))
-        
+
     if not centroids:
         return {"nodes": [], "links": [], "matrix": [], "labels": []}
-        
+
     centroids_matrix = np.array(centroids)
     sim_matrix = cosine_similarity(centroids_matrix)
-    
+
     nodes = []
     for i, name in enumerate(ppg_names):
-        nodes.append({
-            "id": name,
-            "name": name,
-            "full_name": ppg_info[name]["full_name"],
-            "group": ppg_info[name]["universidade"],
-            "count": ppg_sizes[i],
-            "val": max(2, np.log(ppg_sizes[i] + 1) * 3), # Fator visual pro Node
-            "nota": ppg_info[name]["nota"],
-            "regiao": ppg_info[name]["regiao"]
-        })
-        
+        nodes.append(
+            {
+                "id": name,
+                "name": name,
+                "full_name": ppg_info[name]["full_name"],
+                "group": ppg_info[name]["universidade"],
+                "count": ppg_sizes[i],
+                "val": max(2, np.log(ppg_sizes[i] + 1) * 3),  # Fator visual pro Node
+                "nota": ppg_info[name]["nota"],
+                "regiao": ppg_info[name]["regiao"],
+            }
+        )
+
     links = []
-    threshold = 0.5 # Arestas formadas apenas para similaridade > 0.5
+    threshold = 0.5  # Arestas formadas apenas para similaridade > 0.5
     for i in range(len(ppg_names)):
         for j in range(i + 1, len(ppg_names)):
             sim = float(sim_matrix[i][j])
             if sim > threshold:
-                links.append({
-                    "source": ppg_names[i],
-                    "target": ppg_names[j],
-                    "weight": sim
-                })
-                
+                links.append(
+                    {"source": ppg_names[i], "target": ppg_names[j], "weight": sim}
+                )
+
     return {
         "nodes": nodes,
         "links": links,
         "matrix": sim_matrix.tolist(),
-        "labels": ppg_names
+        "labels": ppg_names,
     }
 
+
 @app.get("/analytics/vectorization")
-def get_vectorization_summary(skip: int = 0, limit: int = 50, dataset: str = "completo", db: Session = Depends(get_db)):
-    model_cls = models.PublicationEmbeddingReduzido if dataset in ("reduzido", "pares") else models.PublicationEmbedding
+def get_vectorization_summary(
+    skip: int = 0,
+    limit: int = 50,
+    dataset: str = "completo",
+    db: Session = Depends(get_db),
+):
+    model_cls = (
+        models.PublicationEmbeddingReduzido
+        if dataset in ("reduzido", "pares")
+        else models.PublicationEmbedding
+    )
     total_embeddings = db.query(model_cls).count()
-    sample = db.query(model_cls).options(
-        joinedload(model_cls.publication)
-    ).offset(skip).limit(limit).all()
-    
+    sample = (
+        db.query(model_cls)
+        .options(joinedload(model_cls.publication))
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
     return {
         "total": total_embeddings,
-        "sample": [{
-            "id": s.id,
-            "publication_id": s.publication_id,
-            "titulo": s.publication.titulo if s.publication else "N/A",
-            "tipo_documento": s.publication.tipo_documento if s.publication else "N/A",
-            "texto_concatenado": s.texto_concatenado[:200] + "...",
-            "tokenizacao": s.tokenizacao[:200] + "...",
-            "lematizacao": s.lematizacao,
-            "similaridade": s.similaridade_cos_tf_idf_2gram if dataset == "pares" else s.similaridade_cos_tf_idf,
-            "coordenadas": s.coordenadas_tf_idf_2gram if dataset == "pares" else s.coordenadas_tf_idf,
-            "similaridade_ia": s.similaridade_cos_embeddings_ia,
-            "coordenadas_ia": s.coordenadas_embeddings_ia
-        } for s in sample]
+        "sample": [
+            {
+                "id": s.id,
+                "publication_id": s.publication_id,
+                "titulo": s.publication.titulo if s.publication else "N/A",
+                "tipo_documento": s.publication.tipo_documento
+                if s.publication
+                else "N/A",
+                "texto_concatenado": s.texto_concatenado[:200] + "...",
+                "tokenizacao": s.tokenizacao[:200] + "...",
+                "lematizacao": s.lematizacao,
+                "similaridade": s.similaridade_cos_tf_idf_2gram
+                if dataset == "pares"
+                else s.similaridade_cos_tf_idf,
+                "coordenadas": s.coordenadas_tf_idf_2gram
+                if dataset == "pares"
+                else s.coordenadas_tf_idf,
+                "similaridade_ia": s.similaridade_cos_embeddings_ia,
+                "coordenadas_ia": s.coordenadas_embeddings_ia,
+            }
+            for s in sample
+        ],
     }
+
 
 # --- ADMIN ENDPOINTS ---
 
+
 @app.post("/admin/scraping/run", dependencies=[Depends(require_admin)])
-async def run_scraping(background_tasks: BackgroundTasks, db: Session = Depends(connection.get_db)):
+async def run_scraping(
+    background_tasks: BackgroundTasks, db: Session = Depends(connection.get_db)
+):
     # Em um cenário real, dispararíamos os scrapers aqui
     # admin_tasks.run_scraping_task(db)
     return {"message": "Tarefa de scraping adicionada à fila (simulado)."}
 
+
 @app.post("/admin/embeddings/batch/start", dependencies=[Depends(require_admin)])
 def start_embeddings_batch(
-    university: Optional[str] = None, 
-    limit: Optional[int] = None, 
+    university: Optional[str] = None,
+    limit: Optional[int] = None,
     mode: str = "completo",
-    db: Session = Depends(connection.get_db)
+    db: Session = Depends(connection.get_db),
 ):
-    return admin_tasks.start_openai_batch(db, university_name=university, limit=limit, mode=mode)
+    return admin_tasks.start_openai_batch(
+        db, university_name=university, limit=limit, mode=mode
+    )
+
 
 @app.post("/admin/embeddings/batch/collect", dependencies=[Depends(require_admin)])
-def collect_embeddings_batch(db: Session = Depends(connection.get_db), batch_id: str = None, mode: Optional[str] = None):
-    return admin_tasks.collect_openai_batch(db, batch_id, mode=mode)
+def collect_embeddings_batch(
+    db: Session = Depends(connection.get_db),
+    batch_id: str = None,
+    mode: Optional[str] = None,
+    batch_job_id: Optional[int] = None,
+):
+    return admin_tasks.collect_openai_batch(
+        db, batch_id, mode=mode, batch_job_id=batch_job_id
+    )
+
 
 @app.get("/admin/embeddings/batch/status", dependencies=[Depends(require_admin)])
 def check_embeddings_batch_status(batch_id: str = None):
     return admin_tasks.get_batch_status(batch_id)
 
-@app.post("/admin/embeddings/batch/process-analytics", dependencies=[Depends(require_admin)])
-def process_ai_analytics(mode: Optional[str] = None, db: Session = Depends(connection.get_db)):
+
+@app.post(
+    "/admin/embeddings/batch/process-analytics", dependencies=[Depends(require_admin)]
+)
+def process_ai_analytics(
+    mode: Optional[str] = None, db: Session = Depends(connection.get_db)
+):
     return admin_tasks.calculate_ai_analytics(db, mode=mode)
 
+
 @app.get("/api/analytics/motion-chart")
-def get_motion_chart_data(engine: str = 'ai', dataset: str = 'completo', db: Session = Depends(get_db)):
+def get_motion_chart_data(
+    engine: str = "ai", dataset: str = "completo", db: Session = Depends(get_db)
+):
     """
     Retorna a série temporal acumulada por PPG de 2000 a 2026 para o gráfico de movimento de Hans Rosling.
     """
@@ -1358,6 +1819,7 @@ def get_motion_chart_data(engine: str = 'ai', dataset: str = 'completo', db: Ses
 
 
 # --- CITATIONS MODULE ENDPOINTS ---
+
 
 class ResolveConflictDTO(BaseModel):
     reference_id: int
@@ -1374,17 +1836,23 @@ def extract_pagedetect(limit: Optional[int] = None, db: Session = Depends(get_db
     return citation_parser.start_page_detection_pipeline(db, limit=limit)
 
 
-@app.post("/api/citations/collect-citation-detection", dependencies=[Depends(require_admin)])
+@app.post(
+    "/api/citations/collect-citation-detection", dependencies=[Depends(require_admin)]
+)
 def collect_citation_detection(
     text_batch_id: Optional[str] = None,
     vision_batch_id: Optional[str] = None,
-    db: Session = Depends(get_db)
+    batch_job_id: Optional[int] = None,
+    db: Session = Depends(get_db),
 ):
     """
     Fase 1 (Coleta Consolidada): Coleta resultados do pipeline de texto E do fallback vision.
     """
     return citation_parser.collect_citation_detection_results(
-        db, text_batch_id=text_batch_id, vision_batch_id=vision_batch_id
+        db,
+        text_batch_id=text_batch_id,
+        vision_batch_id=vision_batch_id,
+        batch_job_id=batch_job_id,
     )
 
 
@@ -1397,11 +1865,93 @@ def extract_parsing(limit: Optional[int] = 1500, db: Session = Depends(get_db)):
 
 
 @app.post("/api/citations/collect-parsing", dependencies=[Depends(require_admin)])
-def collect_parsing(batch_id: Optional[str] = None, db: Session = Depends(get_db)):
+def collect_parsing(
+    batch_id: Optional[str] = None,
+    batch_job_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+):
     """
     Fase 2 (Coleta): Coleta as citações estruturadas, executa o algoritmo de resolução de entidades e lida com ambiguidades.
     """
-    return citation_parser.collect_citation_parsing_pipeline(db, batch_id=batch_id)
+    return citation_parser.collect_citation_parsing_pipeline(
+        db, batch_id=batch_id, batch_job_id=batch_job_id
+    )
+
+
+@app.get("/api/batch-jobs", dependencies=[Depends(require_admin)])
+def list_batch_jobs(limit: int = 20, db: Session = Depends(get_db)):
+    jobs = crud.get_batch_jobs(db, limit=limit)
+    return [
+        {
+            "id": j.id,
+            "openai_batch_id": j.openai_batch_id,
+            "job_type": j.job_type,
+            "status": j.status,
+            "model_used": j.model_used,
+            "request_count_total": j.request_count_total,
+            "request_count_completed": j.request_count_completed,
+            "request_count_failed": j.request_count_failed,
+            "batch_file_path": j.batch_file_path,
+            "submitted_at": j.submitted_at.isoformat() if j.submitted_at else None,
+            "completed_at": j.completed_at.isoformat() if j.completed_at else None,
+            "error_message": j.error_message,
+        }
+        for j in jobs
+    ]
+
+
+@app.post("/api/batch-jobs/check-status", dependencies=[Depends(require_admin)])
+def check_batch_job_status(batch_job_id: int, db: Session = Depends(get_db)):
+    from .utils.ai_handler import AIHandler
+
+    job_row = (
+        db.query(models.BatchJob).filter(models.BatchJob.id == batch_job_id).first()
+    )
+    if not job_row:
+        raise HTTPException(status_code=404, detail="Batch job not found")
+
+    if not job_row.openai_batch_id:
+        raise HTTPException(status_code=400, detail="Batch job has no OpenAI batch ID")
+
+    ai = AIHandler()
+    try:
+        job = ai.client.batches.retrieve(job_row.openai_batch_id)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to query OpenAI: {str(e)}")
+
+    request_counts = job.request_counts
+    completed = request_counts.completed if request_counts else 0
+    failed = request_counts.failed if request_counts else 0
+    total = request_counts.total if request_counts else 0
+
+    job_row.status = job.status
+    job_row.request_count_total = total
+    job_row.request_count_completed = completed
+    job_row.request_count_failed = failed
+    if job.status in ("completed", "failed", "expired", "cancelled"):
+        job_row.completed_at = datetime.utcnow()
+    if job.status == "failed" and hasattr(job, "errors") and job.errors:
+        job_row.error_message = str(job.errors)
+    db.commit()
+    db.refresh(job_row)
+
+    return {
+        "id": job_row.id,
+        "openai_batch_id": job_row.openai_batch_id,
+        "job_type": job_row.job_type,
+        "status": job_row.status,
+        "model_used": job_row.model_used,
+        "request_count_total": job_row.request_count_total,
+        "request_count_completed": job_row.request_count_completed,
+        "request_count_failed": job_row.request_count_failed,
+        "submitted_at": job_row.submitted_at.isoformat()
+        if job_row.submitted_at
+        else None,
+        "completed_at": job_row.completed_at.isoformat()
+        if job_row.completed_at
+        else None,
+        "error_message": job_row.error_message,
+    }
 
 
 @app.get("/api/citations/pending-conflicts")
@@ -1409,51 +1959,65 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
     """
     Retorna as citações pendentes de validação manual devido a homônimos ou iniciais parecidas.
     """
-    pending_refs = db.query(models.CitedReference).options(
-        joinedload(models.CitedReference.canonical_author),
-        joinedload(models.CitedReference.publication)
-    ).filter(models.CitedReference.validation_status == 'pending').all()
-    
+    pending_refs = (
+        db.query(models.CitedReference)
+        .options(
+            joinedload(models.CitedReference.canonical_author),
+            joinedload(models.CitedReference.publication),
+        )
+        .filter(models.CitedReference.validation_status == "pending")
+        .all()
+    )
+
     results = []
     for ref in pending_refs:
         candidates = []
         if ref.canonical_author:
             name = ref.canonical_author.canonical_name.upper()
-            match = re.match(r'^([A-Z\-\s]+),\s+([A-Z])', name)
+            match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])", name)
             if match:
                 surname = match.group(1).strip()
                 initial = match.group(2)
-                
+
                 # Procura autores completos canônicos com mesmo sobrenome e inicial
                 all_authors = db.query(models.CanonicalAuthor).all()
                 for c in all_authors:
                     c_upper = c.canonical_name.upper()
-                    c_match = re.match(r'^([A-Z\-\s]+),\s+([A-Z])', c_upper)
+                    c_match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])", c_upper)
                     if c_match:
                         c_surname = c_match.group(1).strip()
                         c_initial = c_match.group(2)
                         # Descarta o próprio autor de teste da citação
-                        if c_surname == surname and c_initial == initial and c.id != ref.canonical_author.id:
-                            candidates.append({
-                                "id": c.id,
-                                "canonical_name": c.canonical_name
-                            })
-                            
-        results.append({
-            "id": ref.id,
-            "raw_text": ref.raw_text,
-            "parsed_title": ref.parsed_title,
-            "parsed_year": ref.parsed_year,
-            "publication_type": ref.publication_type,
-            "university": ref.university,
-            "publication_id": ref.publication_id,
-            "publication_title": ref.publication.titulo if ref.publication else "N/A",
-            "current_author": {
-                "id": ref.canonical_author_id,
-                "canonical_name": ref.canonical_author.canonical_name if ref.canonical_author else "N/A"
-            },
-            "candidates": candidates
-        })
+                        if (
+                            c_surname == surname
+                            and c_initial == initial
+                            and c.id != ref.canonical_author.id
+                        ):
+                            candidates.append(
+                                {"id": c.id, "canonical_name": c.canonical_name}
+                            )
+
+        results.append(
+            {
+                "id": ref.id,
+                "raw_text": ref.raw_text,
+                "parsed_title": ref.parsed_title,
+                "parsed_year": ref.parsed_year,
+                "publication_type": ref.publication_type,
+                "university": ref.university,
+                "publication_id": ref.publication_id,
+                "publication_title": ref.publication.titulo
+                if ref.publication
+                else "N/A",
+                "current_author": {
+                    "id": ref.canonical_author_id,
+                    "canonical_name": ref.canonical_author.canonical_name
+                    if ref.canonical_author
+                    else "N/A",
+                },
+                "candidates": candidates,
+            }
+        )
     return results
 
 
@@ -1462,52 +2026,77 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
     """
     Curadoria manual de homônimos de autor citado.
     """
-    ref = db.query(models.CitedReference).filter(models.CitedReference.id == dto.reference_id).first()
+    ref = (
+        db.query(models.CitedReference)
+        .filter(models.CitedReference.id == dto.reference_id)
+        .first()
+    )
     if not ref:
         raise HTTPException(status_code=404, detail="Referência citada não encontrada.")
-        
+
     if dto.action == "associate":
         if not dto.candidate_author_id:
-            raise HTTPException(status_code=400, detail="candidate_author_id é necessário para associar.")
-        candidate = db.query(models.CanonicalAuthor).filter(models.CanonicalAuthor.id == dto.candidate_author_id).first()
+            raise HTTPException(
+                status_code=400,
+                detail="candidate_author_id é necessário para associar.",
+            )
+        candidate = (
+            db.query(models.CanonicalAuthor)
+            .filter(models.CanonicalAuthor.id == dto.candidate_author_id)
+            .first()
+        )
         if not candidate:
-            raise HTTPException(status_code=404, detail="Autor candidato não encontrado.")
-            
+            raise HTTPException(
+                status_code=404, detail="Autor candidato não encontrado."
+            )
+
         ref.canonical_author_id = candidate.id
         ref.validation_status = "approved"
-        
+
         # Cria alias para associar a grafia antiga à nova
         alias_name = ref.raw_text.split(",")[0]
-        existing_alias = db.query(models.AuthorAlias).filter(
-            models.AuthorAlias.canonical_author_id == candidate.id,
-            models.AuthorAlias.alias_name == ref.raw_text
-        ).first()
+        existing_alias = (
+            db.query(models.AuthorAlias)
+            .filter(
+                models.AuthorAlias.canonical_author_id == candidate.id,
+                models.AuthorAlias.alias_name == ref.raw_text,
+            )
+            .first()
+        )
         if not existing_alias:
             try:
-                new_alias = models.AuthorAlias(canonical_author_id=candidate.id, alias_name=ref.raw_text[:100])
+                new_alias = models.AuthorAlias(
+                    canonical_author_id=candidate.id, alias_name=ref.raw_text[:100]
+                )
                 db.add(new_alias)
             except Exception:
                 db.rollback()
-                
+
     elif dto.action == "create_new":
         if not dto.new_author_name:
-            raise HTTPException(status_code=400, detail="new_author_name é necessário para criar.")
-            
-        new_author = models.CanonicalAuthor(canonical_name=dto.new_author_name, validation_need=0)
+            raise HTTPException(
+                status_code=400, detail="new_author_name é necessário para criar."
+            )
+
+        new_author = models.CanonicalAuthor(
+            canonical_name=dto.new_author_name, validation_need=0
+        )
         db.add(new_author)
         db.commit()
-        
+
         ref.canonical_author_id = new_author.id
         ref.validation_status = "approved"
-        
-        new_alias = models.AuthorAlias(canonical_author_id=new_author.id, alias_name=dto.new_author_name)
+
+        new_alias = models.AuthorAlias(
+            canonical_author_id=new_author.id, alias_name=dto.new_author_name
+        )
         db.add(new_alias)
-        
+
     elif dto.action == "keep_current":
         ref.validation_status = "approved"
         if ref.canonical_author:
             ref.canonical_author.validation_need = 0
-            
+
     db.commit()
     return {"status": "success", "message": "Conflito resolvido com sucesso."}
 
@@ -1521,45 +2110,54 @@ def list_citations(
     pub_type: Optional[str] = None,
     year: Optional[int] = None,
     university: Optional[str] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     Busca paginada e estruturada das referências bibliográficas do acervo.
     """
     query = db.query(models.CitedReference).options(
         joinedload(models.CitedReference.canonical_author),
-        joinedload(models.CitedReference.publication)
+        joinedload(models.CitedReference.publication),
     )
-    
+
     if search_author:
         query = query.join(models.CanonicalAuthor).filter(
             models.CanonicalAuthor.canonical_name.ilike(f"%{search_author}%")
         )
     if search_title:
-        query = query.filter(models.CitedReference.parsed_title.ilike(f"%{search_title}%"))
+        query = query.filter(
+            models.CitedReference.parsed_title.ilike(f"%{search_title}%")
+        )
     if pub_type:
         query = query.filter(models.CitedReference.publication_type == pub_type)
     if year:
         query = query.filter(models.CitedReference.parsed_year == year)
     if university:
         query = query.filter(models.CitedReference.university.ilike(f"%{university}%"))
-        
+
     total = query.count()
     items = query.offset(skip).limit(limit).all()
-    
+
     return {
         "total": total,
-        "items": [{
-            "id": item.id,
-            "raw_text": item.raw_text,
-            "parsed_title": item.parsed_title or "N/A",
-            "parsed_year": item.parsed_year or "N/A",
-            "publication_type": item.publication_type or "Outros",
-            "university": item.university or "N/A",
-            "validation_status": item.validation_status,
-            "publication_title": item.publication.titulo if item.publication else "N/A",
-            "author_name": item.canonical_author.canonical_name if item.canonical_author else "N/A"
-        } for item in items]
+        "items": [
+            {
+                "id": item.id,
+                "raw_text": item.raw_text,
+                "parsed_title": item.parsed_title or "N/A",
+                "parsed_year": item.parsed_year or "N/A",
+                "publication_type": item.publication_type or "Outros",
+                "university": item.university or "N/A",
+                "validation_status": item.validation_status,
+                "publication_title": item.publication.titulo
+                if item.publication
+                else "N/A",
+                "author_name": item.canonical_author.canonical_name
+                if item.canonical_author
+                else "N/A",
+            }
+            for item in items
+        ],
     }
 
 
@@ -1568,17 +2166,20 @@ def get_citation_network(limit_nodes: int = 100, db: Session = Depends(get_db)):
     """
     Gera a rede de co-citação e as métricas cientométricas (Degree e Betweenness).
     """
-    refs = db.query(models.CitedReference).options(
-        joinedload(models.CitedReference.canonical_author)
-    ).filter(
-        models.CitedReference.canonical_author_id.isnot(None),
-        models.CitedReference.validation_status == 'approved'
-    ).all()
-    
+    refs = (
+        db.query(models.CitedReference)
+        .options(joinedload(models.CitedReference.canonical_author))
+        .filter(
+            models.CitedReference.canonical_author_id.isnot(None),
+            models.CitedReference.validation_status == "approved",
+        )
+        .all()
+    )
+
     pub_to_authors = {}
     author_counts = {}
     author_id_to_name = {}
-    
+
     for r in refs:
         if not r.canonical_author:
             continue
@@ -1586,11 +2187,11 @@ def get_citation_network(limit_nodes: int = 100, db: Session = Depends(get_db)):
         auth_name = r.canonical_author.canonical_name
         author_id_to_name[auth_id] = auth_name
         author_counts[auth_id] = author_counts.get(auth_id, 0) + 1
-        
+
         if r.publication_id not in pub_to_authors:
             pub_to_authors[r.publication_id] = set()
         pub_to_authors[r.publication_id].add(auth_id)
-        
+
     co_citations = {}
     for pub_id, auth_set in pub_to_authors.items():
         auth_list = list(auth_set)
@@ -1600,76 +2201,74 @@ def get_citation_network(limit_nodes: int = 100, db: Session = Depends(get_db)):
                 if a1 > a2:
                     a1, a2 = a2, a1
                 co_citations[(a1, a2)] = co_citations.get((a1, a2), 0) + 1
-                
+
     nodes = []
     links = []
-    
-    top_author_ids = sorted(author_counts.keys(), key=lambda x: author_counts[x], reverse=True)[:limit_nodes]
+
+    top_author_ids = sorted(
+        author_counts.keys(), key=lambda x: author_counts[x], reverse=True
+    )[:limit_nodes]
     top_author_set = set(top_author_ids)
-    
+
     if not top_author_ids:
         return {"nodes": [], "links": []}
-        
+
     try:
         import networkx as nx
+
         G = nx.Graph()
-        
+
         for (a1, a2), weight in co_citations.items():
             if a1 in top_author_set and a2 in top_author_set:
                 G.add_edge(a1, a2, weight=weight)
-                
+
         degree_centrality = nx.degree_centrality(G)
         try:
-            betweenness_centrality = nx.betweenness_centrality(G, weight='weight')
+            betweenness_centrality = nx.betweenness_centrality(G, weight="weight")
         except:
             betweenness_centrality = {}
-            
+
         for auth_id in top_author_ids:
-            nodes.append({
-                "id": str(auth_id),
-                "name": author_id_to_name[auth_id],
-                "citations": author_counts[auth_id],
-                "degree": float(degree_centrality.get(auth_id, 0.0)),
-                "betweenness": float(betweenness_centrality.get(auth_id, 0.0))
-            })
-            
+            nodes.append(
+                {
+                    "id": str(auth_id),
+                    "name": author_id_to_name[auth_id],
+                    "citations": author_counts[auth_id],
+                    "degree": float(degree_centrality.get(auth_id, 0.0)),
+                    "betweenness": float(betweenness_centrality.get(auth_id, 0.0)),
+                }
+            )
+
         for (a1, a2), weight in co_citations.items():
             if a1 in top_author_set and a2 in top_author_set:
-                links.append({
-                    "source": str(a1),
-                    "target": str(a2),
-                    "weight": weight
-                })
+                links.append({"source": str(a1), "target": str(a2), "weight": weight})
     except ImportError:
         neighbors = {}
         for (a1, a2), weight in co_citations.items():
             if a1 in top_author_set and a2 in top_author_set:
-                if a1 not in neighbors: neighbors[a1] = set()
-                if a2 not in neighbors: neighbors[a2] = set()
+                if a1 not in neighbors:
+                    neighbors[a1] = set()
+                if a2 not in neighbors:
+                    neighbors[a2] = set()
                 neighbors[a1].add(a2)
                 neighbors[a2].add(a1)
-                
+
         for auth_id in top_author_ids:
             num_neighbors = len(neighbors.get(auth_id, []))
             max_possible = len(top_author_set) - 1
             deg = float(num_neighbors / max_possible) if max_possible > 0 else 0.0
-            nodes.append({
-                "id": str(auth_id),
-                "name": author_id_to_name[auth_id],
-                "citations": author_counts[auth_id],
-                "degree": deg,
-                "betweenness": 0.0
-            })
-            
+            nodes.append(
+                {
+                    "id": str(auth_id),
+                    "name": author_id_to_name[auth_id],
+                    "citations": author_counts[auth_id],
+                    "degree": deg,
+                    "betweenness": 0.0,
+                }
+            )
+
         for (a1, a2), weight in co_citations.items():
             if a1 in top_author_set and a2 in top_author_set:
-                links.append({
-                    "source": str(a1),
-                    "target": str(a2),
-                    "weight": weight
-                })
-                
-    return {
-        "nodes": nodes,
-        "links": links
-    }
+                links.append({"source": str(a1), "target": str(a2), "weight": weight})
+
+    return {"nodes": nodes, "links": links}
