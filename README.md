@@ -17,7 +17,7 @@ Construído em **Python 3.12+** utilizando o framework **FastAPI**. É responsá
 *   **SQLAlchemy & SQLite**: ORM para persistência local (banco relacional `academic_data.db` gerenciado com Git LFS).
 *   **spaCy & NLTK**: Pré-processamento linguístico (tokenização, remoção de stopwords/símbolos e lematização).
 *   **Scikit-Learn**: Cálculo estatístico de representação vetorial (**TF-IDF**), redução de dimensionalidade (**PCA** para 3D) e algoritmo de agrupamento **K-Means**.
-*   **OpenAI API**: Geração de embeddings semânticos de alta qualidade (1536 dimensões) via processamento em Batch.
+*   **OpenAI API**: Geração de embeddings semânticos de alta qualidade (1536 dimensões) via processamento em Batch. *(Nota: O envio de lotes para a API do Vision Fallback de extração de referências em PDFs escaneados/imagem está temporariamente suspenso para otimização de custos; as publicações correspondentes são apenas registradas com o status `PENDING_VISION_FALLBACK` para futuro processamento).*
 *   **Segurança (JWT & Bcrypt)**: Autenticação baseada em JWT (`python-jose`) com criptografia de senhas (`bcrypt`).
 
 ### 🖥 Frontend (`/frontend`)
@@ -101,9 +101,6 @@ O sistema utiliza variáveis de ambiente geridas via arquivo `.env`. Para config
    ```
 2. Edite os parâmetros no `.env` de acordo com o seu ambiente de desenvolvimento:
    ```ini
-   # Caminho local de banco de dados
-   DATABASE_URL=sqlite:///./academic_data.db
-
    # Conectividade e Geração de Vetores da OpenAI
    OPENAI_API_KEY=sua_chave_real_aqui
    OPENAI_MODEL=text-embedding-3-large

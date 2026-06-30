@@ -87,7 +87,6 @@ npm run preview    # Preview production build
 Required in `.env` (copy from `.env.example`):
 
 ```ini
-DATABASE_URL=sqlite:///./academic_data.db
 OPENAI_API_KEY=your_key_here
 OPENAI_MODEL=text-embedding-3-large
 SECRET_KEY=your_secret_key
@@ -207,6 +206,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES=480
 - **K-Means**: Clustering algorithm used for thematic grouping
 - **Publicação**: Master or doctor thesis scraped from a postgraduate program
 - **Referência / Citação**: Reference/citation used by a given publication
+- **Vision Fallback (Suspended)**: Alternative pipeline for extracting bibliographic references from low-text-density/scanned PDFs using OpenAI Vision. Active OpenAI vision batch calls are temporarily suspended to optimize API cost. Candidates are registered in `ReferenceExtractionLog` with status `"PENDING_VISION_FALLBACK"` for future execution.
 
 ## graphify
 

@@ -347,8 +347,8 @@ export const collectCitationDetectionResults = async (batchJobId = null) => {
     return response.data;
 };
 
-export const startParsingBatch = async (limit = 1500) => {
-    let url = `/api/citations/extract-parsing?limit=${limit}`;
+export const startParsingBatch = async () => {
+    let url = '/api/citations/extract-parsing';
     const response = await api.post(url);
     return response.data;
 };

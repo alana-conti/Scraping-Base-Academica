@@ -167,11 +167,10 @@ def build_citation_extraction_prompt(raw_references_text: str) -> str:
         "- type: Classificação ('Artigo de Periódico', 'Livro', 'Capítulo de Livro', 'Dissertação/Tese', 'Trabalho em Congresso/Anais', 'Outros').\n"
         "- university: Se for dissertação ou tese, a universidade mencionada. Se não, null.\n\n"
         "REGRAS DE RETORNO:\n"
-        "1. Retorne estritamente um array JSON de objetos.\n"
+        "1. Preencha o esquema JSON de saída fornecido, mapeando todas as referências no campo 'references'.\n"
         "2. Não invente informações. Se o campo for ausente, retorne null.\n"
         "3. Preserve a ordem de leitura do texto.\n\n"
-        f"TEXTO BRUTO DAS REFERÊNCIAS:\n{raw_references_text}\n\n"
-        "RETORNE APENAS O ARRAY JSON."
+        f"TEXTO BRUTO DAS REFERÊNCIAS:\n{raw_references_text}"
     )
     return prompt
 
@@ -498,7 +497,7 @@ def collect_vision_fallback_pipeline(
 
         db.commit()
         if batch_job_id:
-            crud.update_batch_job_status(db, batch_job_id, "completed")
+            crud.update_batch_job_status(db, batch_job_id, "collected")
         return {
             "status": "success",
             "message": f"Fallback vision concluído: {success_count} PDFs processados. {total_references_inserted} referências inseridas.",
@@ -575,7 +574,43 @@ def create_citation_parser_batch_file(
                         },
                         {"role": "user", "content": prompt},
                     ],
-                    "response_format": {"type": "json_object"},
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "citation_extraction",
+                            "strict": True,
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "references": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "raw_text": {"type": ["string", "null"]},
+                                                "author": {"type": ["string", "null"]},
+                                                "title": {"type": ["string", "null"]},
+                                                "year": {"type": ["integer", "null"]},
+                                                "type": {"type": ["string", "null"]},
+                                                "university": {"type": ["string", "null"]},
+                                            },
+                                            "required": [
+                                                "raw_text",
+                                                "author",
+                                                "title",
+                                                "year",
+                                                "type",
+                                                "university",
+                                            ],
+                                            "additionalProperties": False,
+                                        },
+                                    }
+                                },
+                                "required": ["references"],
+                                "additionalProperties": False,
+                            },
+                        },
+                    },
                     "temperature": 0.0,
                 },
             }
@@ -690,7 +725,30 @@ def collect_citation_detection_results(
     text_batch_job_id = None
     vision_batch_job_id = None
 
-    if batch_job_id and not text_batch_id and not vision_batch_id:
+    if not batch_job_id and not text_batch_id and not vision_batch_id:
+        # Fallback: Encontra o último batch job de detecção de páginas
+        job_row = (
+            db.query(models.BatchJob)
+            .filter(models.BatchJob.job_type == "page_detection")
+            .order_by(models.BatchJob.id.desc())
+            .first()
+        )
+        if job_row:
+            text_batch_id = job_row.openai_batch_id
+            text_batch_job_id = job_row.id
+        
+        # Encontra o último batch job de vision_fallback
+        vision_row = (
+            db.query(models.BatchJob)
+            .filter(models.BatchJob.job_type == "vision_fallback")
+            .order_by(models.BatchJob.id.desc())
+            .first()
+        )
+        if vision_row:
+            vision_batch_id = vision_row.openai_batch_id
+            vision_batch_job_id = vision_row.id
+
+    elif batch_job_id and not text_batch_id and not vision_batch_id:
         job_row = (
             db.query(models.BatchJob).filter(models.BatchJob.id == batch_job_id).first()
         )
@@ -702,9 +760,11 @@ def collect_citation_detection_results(
                 vision_batch_id = job_row.openai_batch_id
                 vision_batch_job_id = batch_job_id
 
-    text_result = collect_page_detection_pipeline(
-        db, batch_id=text_batch_id, batch_job_id=text_batch_job_id
-    )
+    text_result = None
+    if text_batch_id:
+        text_result = collect_page_detection_pipeline(
+            db, batch_id=text_batch_id, batch_job_id=text_batch_job_id
+        )
 
     vision_result = None
     if vision_batch_id:
@@ -713,9 +773,17 @@ def collect_citation_detection_results(
         )
 
     # 3. Consolidação
-    statuses = [text_result.get("status")]
+    statuses = []
+    if text_result:
+        statuses.append(text_result.get("status"))
     if vision_result:
         statuses.append(vision_result.get("status"))
+
+    if not statuses:
+        return {
+            "status": "error",
+            "message": "Nenhum lote ativo ou completado de detecção de páginas ou vision fallback encontrado para coleta.",
+        }
 
     if "error" in statuses:
         consolidated_status = "error"
@@ -725,7 +793,7 @@ def collect_citation_detection_results(
         consolidated_status = "info"
 
     messages = []
-    if text_result.get("message"):
+    if text_result and text_result.get("message"):
         messages.append(f"Texto: {text_result['message']}")
     if vision_result and vision_result.get("message"):
         messages.append(f"Vision: {vision_result['message']}")
@@ -750,6 +818,7 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
     query = db.query(models.Publication).filter(
         models.Publication.caminho_local.isnot(None),
         models.Publication.caminho_local != "",
+        models.Publication.caminho_local.like("%\pdf_downloads\%"),
         ~models.Publication.id.in_(logs_subquery),
     )
 
@@ -829,10 +898,22 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
 
     db.commit()
 
-    # Aciona fallback vision para PDFs escaneados
+    # Aciona fallback vision para PDFs escaneados (Temporariamente suspenso, apenas registrando no log)
     vision_result = None
     if vision_candidates:
-        vision_result = start_vision_fallback_pipeline(db, vision_candidates)
+        for candidate in vision_candidates:
+            pub_id = candidate["publication_id"]
+            log = models.ReferenceExtractionLog(
+                publication_id=pub_id,
+                status="PENDING_VISION_FALLBACK",
+                error_message="Identificado para fallback vision (PDF escaneado/imagem). Envio OpenAI temporariamente suspenso.",
+            )
+            db.add(log)
+        db.commit()
+        vision_result = {
+            "status": "info",
+            "message": f"{len(vision_candidates)} PDFs registrados para fallback vision futuro (envio OpenAI suspenso).",
+        }
 
     if not data_list:
         result_msg = f"{skipped_count} publicações processadas."
@@ -995,7 +1076,7 @@ def collect_page_detection_pipeline(
 
         db.commit()
         if batch_job_id:
-            crud.update_batch_job_status(db, batch_job_id, "completed")
+            crud.update_batch_job_status(db, batch_job_id, "collected")
         return {
             "status": "success",
             "message": f"Fase 1 concluída com sucesso para {success_count} PDFs.",
@@ -1015,7 +1096,7 @@ def collect_page_detection_pipeline(
 PAGES_PER_BATCH = 4
 
 
-def start_citation_parsing_pipeline(db: Session, limit_citations: int = 1500) -> dict:
+def start_citation_parsing_pipeline(db: Session) -> dict:
     """
     Inicia a Fase 2: para cada publicação com status REFERENCES_PARSING,
     lê o PDF nas páginas identificadas e cria batch items de 4 páginas cada.
@@ -1030,7 +1111,6 @@ def start_citation_parsing_pipeline(db: Session, limit_citations: int = 1500) ->
             models.Publication.caminho_local.isnot(None),
             models.Publication.caminho_local != "",
         )
-        .limit(limit_citations)
         .all()
     )
 
@@ -1150,6 +1230,18 @@ def collect_citation_parsing_pipeline(
             batch_id = job_row.openai_batch_id
 
     if not batch_id:
+        # Fallback: Encontra o último batch job de parsing de citações
+        job_row = (
+            db.query(models.BatchJob)
+            .filter(models.BatchJob.job_type == "citation_parsing")
+            .order_by(models.BatchJob.id.desc())
+            .first()
+        )
+        if job_row:
+            batch_id = job_row.openai_batch_id
+            batch_job_id = job_row.id
+
+    if not batch_id:
         return {
             "status": "error",
             "message": "Nenhum ID de lote ativo de parsing de citações encontrado.",
@@ -1192,17 +1284,8 @@ def collect_citation_parsing_pipeline(
 
             try:
                 message_content = response_body["choices"][0]["message"]["content"]
-                json_match = re.search(r"\[.*\]", message_content, re.DOTALL)
-                if json_match:
-                    structured_block = json.loads(json_match.group(0))
-                else:
-                    block_dict = json.loads(message_content)
-                    if isinstance(block_dict, dict):
-                        structured_block = next(
-                            (v for v in block_dict.values() if isinstance(v, list)), []
-                        )
-                    else:
-                        structured_block = block_dict
+                block_dict = json.loads(message_content)
+                structured_block = block_dict.get("references", [])
             except Exception as e:
                 print(
                     f"Erro ao ler JSON de citações estruturadas para pub {pub_id}: {e}"
@@ -1251,7 +1334,7 @@ def collect_citation_parsing_pipeline(
 
         db.commit()
         if batch_job_id:
-            crud.update_batch_job_status(db, batch_job_id, "completed")
+            crud.update_batch_job_status(db, batch_job_id, "collected")
         return {
             "status": "success",
             "message": f"Processamento concluído. {success_count} citações estruturadas. {ambiguity_count} ambiguidades detectadas.",

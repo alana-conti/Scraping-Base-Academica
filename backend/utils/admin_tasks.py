@@ -145,7 +145,7 @@ def collect_openai_batch(
 
         db.commit()
         if batch_job_id:
-            crud.update_batch_job_status(db, batch_job_id, "completed")
+            crud.update_batch_job_status(db, batch_job_id, "collected")
         return {
             "status": "success",
             "message": f"Resultados coletados no modo '{mode}'. {success_count} registros atualizados.",

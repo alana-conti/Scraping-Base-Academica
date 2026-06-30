@@ -1857,11 +1857,11 @@ def collect_citation_detection(
 
 
 @app.post("/api/citations/extract-parsing", dependencies=[Depends(require_admin)])
-def extract_parsing(limit: Optional[int] = 1500, db: Session = Depends(get_db)):
+def extract_parsing(db: Session = Depends(get_db)):
     """
-    Fase 2: Dispara o pipeline OpenAI Batch para estruturação semântica em blocos de 10 via gpt-5.4-mini.
+    Fase 2: Dispara o pipeline OpenAI Batch para estruturação semântica em blocos de 4 páginas via gpt-5.4-mini.
     """
-    return citation_parser.start_citation_parsing_pipeline(db, limit_citations=limit)
+    return citation_parser.start_citation_parsing_pipeline(db)
 
 
 @app.post("/api/citations/collect-parsing", dependencies=[Depends(require_admin)])
@@ -1924,7 +1924,8 @@ def check_batch_job_status(batch_job_id: int, db: Session = Depends(get_db)):
     failed = request_counts.failed if request_counts else 0
     total = request_counts.total if request_counts else 0
 
-    job_row.status = job.status
+    if job_row.status != "collected":
+        job_row.status = job.status
     job_row.request_count_total = total
     job_row.request_count_completed = completed
     job_row.request_count_failed = failed

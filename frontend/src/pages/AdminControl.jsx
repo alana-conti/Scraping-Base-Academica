@@ -60,7 +60,6 @@ const AdminControl = () => {
 
     // Citations Mapping Batch State
     const [citationsPdLimit, setCitationsPdLimit] = useState(10);
-    const [citationsParseLimit, setCitationsParseLimit] = useState(1500);
     const [citationsLog, setCitationsLog] = useState([]);
     const [runningCitationsJob, setRunningCitationsJob] = useState(false);
 
@@ -494,7 +493,7 @@ const AdminControl = () => {
                                 </div>
 
                                 {/* Limits Configuration Section */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
+                                <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 max-w-xs">
                                     <div className="space-y-1">
                                         <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1">
                                             <Filter size={10} /> Limite PDFs (Fase 1)
@@ -504,18 +503,6 @@ const AdminControl = () => {
                                             placeholder="Padrão: 10" 
                                             value={citationsPdLimit}
                                             onChange={(e) => setCitationsPdLimit(e.target.value)}
-                                            className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1">
-                                            <List size={10} /> Limite Citações (Fase 2)
-                                        </label>
-                                        <input 
-                                            type="number" 
-                                            placeholder="Padrão: 1500" 
-                                            value={citationsParseLimit}
-                                            onChange={(e) => setCitationsParseLimit(e.target.value)}
                                             className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
                                         />
                                     </div>
@@ -543,14 +530,6 @@ const AdminControl = () => {
                                             >
                                                 Disparar
                                             </Button>
-                                            <Button 
-                                                onClick={() => runCitationsPipelineStep("Coleta Fase 1", () => collectCitationDetectionResults())} 
-                                                loading={runningCitationsJob}
-                                                variant="secondary"
-                                                className="text-xs px-4"
-                                            >
-                                                Coletar
-                                            </Button>
                                         </div>
                                     </div>
 
@@ -568,20 +547,12 @@ const AdminControl = () => {
                                         </div>
                                         <div className="flex gap-2 w-full sm:w-auto shrink-0 justify-end">
                                             <Button 
-                                                onClick={() => runCitationsPipelineStep("Disparo Fase 2", () => startParsingBatch(citationsParseLimit ? parseInt(citationsParseLimit) : 1500))} 
+                                                onClick={() => runCitationsPipelineStep("Disparo Fase 2", () => startParsingBatch())} 
                                                 loading={runningCitationsJob}
                                                 variant="primary"
                                                 className="text-xs px-4"
                                             >
                                                 Disparar
-                                            </Button>
-                                            <Button 
-                                                onClick={() => runCitationsPipelineStep("Coleta Fase 2", () => collectParsingBatch())} 
-                                                loading={runningCitationsJob}
-                                                variant="secondary"
-                                                className="text-xs px-4"
-                                            >
-                                                Coletar
                                             </Button>
                                         </div>
                                     </div>
@@ -638,6 +609,7 @@ const AdminControl = () => {
 
                                                 const statusBadge = {
                                                     completed: { bg: 'bg-emerald-100', text: 'text-emerald-700' },
+                                                    collected: { bg: 'bg-emerald-100', text: 'text-emerald-700' },
                                                     in_progress: { bg: 'bg-blue-100', text: 'text-blue-700' },
                                                     pending: { bg: 'bg-yellow-100', text: 'text-yellow-700' },
                                                     failed: { bg: 'bg-rose-100', text: 'text-rose-700' },
@@ -645,7 +617,8 @@ const AdminControl = () => {
                                                     cancelled: { bg: 'bg-gray-100', text: 'text-gray-500' },
                                                 }[job.status] || { bg: 'bg-gray-100', text: 'text-gray-700' };
 
-                                                const isCompleted = job.status === 'completed';
+                                                const isCollected = job.status === 'collected';
+                                                const canCollect = job.status === 'completed';
 
                                                 return (
                                                     <tr key={job.id} className="border-b border-gray-50 hover:bg-gray-50 transition-colors">
@@ -656,7 +629,7 @@ const AdminControl = () => {
                                                         </td>
                                                         <td className="py-2.5 px-3">
                                                             <span className={`${statusBadge.bg} ${statusBadge.text} font-bold text-[10px] uppercase px-2 py-0.5 rounded`}>
-                                                                {job.status}
+                                                                {job.status === 'collected' ? 'coletado' : job.status}
                                                             </span>
                                                         </td>
                                                         <td className="py-2.5 px-3 text-gray-600 font-medium">{job.model_used || '-'}</td>
@@ -671,7 +644,7 @@ const AdminControl = () => {
                                                         </td>
                                                         <td className="py-2.5 px-3">
                                                             <div className="flex gap-1.5 justify-end">
-                                                                <button
+                                                                 <button
                                                                     onClick={() => handleCheckJobStatus(job.id)}
                                                                     disabled={checkingJobId === job.id}
                                                                     className="px-2.5 py-1 rounded border text-[10px] font-bold transition-all bg-white border-gray-200 text-gray-600 hover:bg-slate-50 hover:text-gray-900 disabled:opacity-50 flex items-center gap-1"
@@ -685,11 +658,13 @@ const AdminControl = () => {
                                                                 </button>
                                                                 <button
                                                                     onClick={() => handleCollectFromBatchJob(job)}
-                                                                    disabled={collectingJobId === job.id || isCompleted}
+                                                                    disabled={collectingJobId === job.id || isCollected || !canCollect}
                                                                     className={`px-2.5 py-1 rounded border text-[10px] font-bold transition-all flex items-center gap-1 ${
-                                                                        isCompleted
-                                                                            ? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
-                                                                            : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50'
+                                                                        isCollected
+                                                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 cursor-not-allowed'
+                                                                            : !canCollect
+                                                                                ? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
+                                                                                : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50'
                                                                     }`}
                                                                 >
                                                                     {collectingJobId === job.id ? (
@@ -697,7 +672,7 @@ const AdminControl = () => {
                                                                     ) : (
                                                                         <CheckCircle size={10} />
                                                                     )}
-                                                                    Coletar
+                                                                    {isCollected ? 'Coletado' : 'Coletar'}
                                                                 </button>
                                                             </div>
                                                         </td>
