@@ -84,8 +84,9 @@ const ActionButtons = ({ onCsv, onImage }) => (
     </div>
 );
 
-const normalizeKw = (kw) => kw === 'Políticas Pública' ? 'Políticas Públicas' : kw;
-const denormalizeKw = (kw) => kw === 'Políticas Públicas' ? 'Políticas Pública' : kw;
+const normalizeKw = (kw) => kw;
+const denormalizeKw = (kw) => kw;
+
 
 const normalizeEvoData = (data) => {
     return data.map(item => {
@@ -619,13 +620,15 @@ const KeywordParetoSection = () => {
         if (currentLine) lines.push(currentLine);
 
         const isRotated = limit >= 20;
+        const isCompact = limit === 30 || limit === 50;
+        const tickFontSize = isCompact ? 7.5 : 9;
 
         return (
             <g transform={`translate(${x},${y})`}>
                 {isRotated ? (
                     <text
                         x={0} y={0} dy={10}
-                        textAnchor="end" fill="#4b5563" fontSize={9}
+                        textAnchor="end" fill="#4b5563" fontSize={tickFontSize}
                         transform="rotate(-65)"
                     >
                         {text}
@@ -638,7 +641,7 @@ const KeywordParetoSection = () => {
                             y={12 + i * 11}
                             textAnchor="middle"
                             fill="#4b5563"
-                            fontSize={9}
+                            fontSize={tickFontSize}
                         >
                             {line}
                         </text>
@@ -807,13 +810,30 @@ const KeywordParetoSection = () => {
                                         <LabelList
                                             dataKey="frequencia"
                                             content={(props) => {
-                                                const { x, y, width, height, value } = props;
-                                                // No modo Presença, tudo fica no topo. No modo Frequência, aplicamos o limite de 155.
-                                                const isHigh = metricMode === 'presence' ? true : (value > 155);
+                                                const { x, y, width, height, value, index } = props;
+                                                const isCompact = limit === 30 || limit === 50;
 
-                                                // Posicionamento: se alto, fica 8px acima do topo (y). Se baixo, fica 15px acima da base.
-                                                const labelY = isHigh ? y - 8 : y + height - 10;
-                                                const labelColor = isHigh ? '#1e3a8a' : '#ffffff';
+                                                let labelY;
+                                                let labelColor;
+                                                let fontSize;
+
+                                                if (isCompact) {
+                                                    labelColor = '#1e3a8a'; // Mesma cor azul para todos
+                                                    
+                                                    // A partir de "Agricultura Familiar" (índice 5), alinhar com o começo/base da barra
+                                                    if (index >= 5) {
+                                                        labelY = y + height - 8;
+                                                        fontSize = '7px'; // Fonte menor para caber nas barras finas
+                                                    } else {
+                                                        labelY = y - 8;
+                                                        fontSize = '8px';
+                                                    }
+                                                } else {
+                                                    const isHigh = metricMode === 'presence' ? true : (value > 155);
+                                                    labelY = isHigh ? y - 8 : y + height - 10;
+                                                    labelColor = isHigh ? '#1e3a8a' : '#ffffff';
+                                                    fontSize = '10px';
+                                                }
 
                                                 return (
                                                     <text
@@ -821,7 +841,7 @@ const KeywordParetoSection = () => {
                                                         y={labelY}
                                                         fill={labelColor}
                                                         textAnchor="middle"
-                                                        fontSize="10px"
+                                                        fontSize={fontSize}
                                                         fontWeight="bold"
                                                     >
                                                         {value}
@@ -844,10 +864,44 @@ const KeywordParetoSection = () => {
                                     {showLabels && (
                                         <LabelList
                                             dataKey={metricMode === 'frequency' ? "cumulativePercentage" : "presencaPercentage"}
-                                            position="top"
-                                            formatter={(val) => `${val}%`}
-                                            style={{ fontSize: '9px', fill: '#cc1d1d', fontWeight: 'bold' }}
-                                            offset={12}
+                                            content={(props) => {
+                                                const { x, y, value } = props;
+                                                if (value === undefined || value === null) return null;
+
+                                                const isCompact = limit === 30 || limit === 50;
+
+                                                if (isCompact) {
+                                                    // Em modo compacto (30 ou 50), aparece na vertical (rotacionado) e apenas acima da bolinha
+                                                    return (
+                                                        <g transform={`translate(${x},${y - 12})`}>
+                                                            <text
+                                                                transform="rotate(-90)"
+                                                                textAnchor="start"
+                                                                fill="#cc1d1d"
+                                                                fontSize="8px"
+                                                                fontWeight="bold"
+                                                                dy={3}
+                                                            >
+                                                                {value}%
+                                                            </text>
+                                                        </g>
+                                                    );
+                                                } else {
+                                                    // Em modo padrão, exibe na horizontal acima da bolinha
+                                                    return (
+                                                        <text
+                                                            x={x}
+                                                            y={y - 10}
+                                                            fill="#cc1d1d"
+                                                            textAnchor="middle"
+                                                            fontSize="9px"
+                                                            fontWeight="bold"
+                                                        >
+                                                            {value}%
+                                                        </text>
+                                                    );
+                                                }
+                                            }}
                                         />
                                     )}
                                 </Line>
