@@ -39,3 +39,4 @@ scraping_ppgdr_furb-main/
 *-wal
 run_backend_local.bat
 graphify-out/
+pdf_downloads/

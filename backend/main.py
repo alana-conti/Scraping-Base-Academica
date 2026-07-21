@@ -463,6 +463,7 @@ def get_saved_publications(
                 "universidade": pub.ppg.university.name
                 if pub.ppg and pub.ppg.university
                 else "N/A",
+                "status": pub.status,
             }
         )
     return result
@@ -758,6 +759,7 @@ def read_publications(
             "universidade": pub.ppg.university.name
             if pub.ppg and pub.ppg.university
             else "N/A",
+            "status": pub.status,
         }
         publications_dto.append(dtos.PublicationDTO(**pub_data))
 
@@ -877,6 +879,7 @@ def semantic_search(
                     "link_pdf": pub.link_pdf,
                     "caminho_local": pub.caminho_local,
                     "fonte_url": pub.fonte_url,
+                    "status": pub.status,
                     "similarity": sim,
                 }
             )
@@ -995,6 +998,7 @@ def export_csv(
                 "Ano": p.ano,
                 "Caminho_Local": p.caminho_local,
                 "Resumo": p.resumo,
+                "Status": p.status,
             }
         )
 
@@ -1075,6 +1079,7 @@ def export_excel(
                 "Ano": p.ano,
                 "Caminho_Local": p.caminho_local,
                 "Resumo": sanitize_for_excel(p.resumo),
+                "Status": sanitize_for_excel(p.status),
             }
         )
 

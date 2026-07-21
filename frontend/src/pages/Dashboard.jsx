@@ -44,7 +44,8 @@ const Dashboard = () => {
         coorientador: '',
         resumo: '',
         palavras_chave: '',
-        ano: ''
+        ano: '',
+        status: ''
     });
     const [universities, setUniversities] = useState([]);
 
@@ -64,8 +65,8 @@ const Dashboard = () => {
             if (searchMode === 'semantic' && searchTerm.trim().length > 2) {
                 // Busca Semântica
                 const response = await getSemanticSearch(
-                    searchTerm, 
-                    filters.universidade || null, 
+                    searchTerm,
+                    filters.universidade || null,
                     filters.ppg || null,
                     PAGE_SIZE, // limit
                     activeTab, // type
@@ -139,7 +140,7 @@ const Dashboard = () => {
             alert("Faça login para salvar publicações em sua Biblioteca Pessoal.");
             return;
         }
-        
+
         if (savedPublicationIds.includes(pubId)) {
             try {
                 await removeSavedPublication(pubId);
@@ -179,7 +180,8 @@ const Dashboard = () => {
             coorientador: '',
             resumo: '',
             palavras_chave: '',
-            ano: ''
+            ano: '',
+            status: ''
         });
         setSearchTerm('');
         setCurrentPage(1);
@@ -208,7 +210,7 @@ const Dashboard = () => {
             render: (row) => {
                 const isSaved = savedPublicationIds.includes(row.id);
                 return (
-                    <button 
+                    <button
                         onClick={(e) => { e.stopPropagation(); handleToggleSave(row.id); }}
                         className={`p-1.5 rounded-full transition-colors ${isSaved ? 'text-indigo-600 bg-indigo-50' : 'text-gray-400 hover:text-indigo-600 hover:bg-gray-100'}`}
                         title={isSaved ? "Remover da Biblioteca Pessoal" : "Adicionar à Biblioteca Pessoal"}
@@ -219,20 +221,20 @@ const Dashboard = () => {
             },
             className: 'w-16 text-center'
         },
-        { 
-            header: 'ID', 
-            accessor: 'id', 
-            filterable: true, 
-            filterKey: 'id', 
-            sortable: true, 
-            sortKey: 'id', 
+        {
+            header: 'ID',
+            accessor: 'id',
+            filterable: true,
+            filterKey: 'id',
+            sortable: true,
+            sortKey: 'id',
             render: (row) => (
                 <div className="flex items-center gap-2">
                     <CompletenessIndicator pub={row} />
                     <span>{row.id}</span>
                 </div>
             ),
-            className: 'w-24 whitespace-nowrap' 
+            className: 'w-24 whitespace-nowrap'
         },
         { header: 'Universidade', accessor: 'universidade', filterable: true, filterKey: 'universidade', sortable: true, sortKey: 'universidade', className: 'w-24 whitespace-nowrap' },
         {
@@ -309,7 +311,17 @@ const Dashboard = () => {
                 <span className="text-gray-400 text-xs italic">N/A</span>
             ),
             className: 'min-w-[300px] whitespace-normal'
-        }
+        },
+        {
+            header: 'Status',
+            accessor: 'status',
+            filterable: true,
+            filterKey: 'status',
+            sortable: true,
+            sortKey: 'status',
+            render: (row) => <span className="text-xs font-medium text-gray-700">{row.status || 'N/A'}</span>,
+            className: 'min-w-[150px] whitespace-nowrap'
+        },
     ];
 
     const tabs = [
@@ -333,7 +345,7 @@ const Dashboard = () => {
                                         Object.entries(filters).filter(([_, value]) => value !== '')
                                     );
                                     downloadCSV(
-                                        activeTab, 
+                                        activeTab,
                                         Object.keys(activeFilters).length > 0 ? activeFilters : null,
                                         sortConfig.key,
                                         sortConfig.direction,
@@ -346,7 +358,7 @@ const Dashboard = () => {
                                         Object.entries(filters).filter(([_, value]) => value !== '')
                                     );
                                     downloadExcel(
-                                        activeTab, 
+                                        activeTab,
                                         Object.keys(activeFilters).length > 0 ? activeFilters : null,
                                         sortConfig.key,
                                         sortConfig.direction,
@@ -381,22 +393,20 @@ const Dashboard = () => {
                             <div className="flex items-center gap-2 border-b border-gray-50 pb-2">
                                 <button
                                     onClick={() => setSearchMode('simple')}
-                                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                                        searchMode === 'simple' 
-                                        ? 'bg-indigo-50 text-indigo-700 shadow-sm' 
+                                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${searchMode === 'simple'
+                                        ? 'bg-indigo-50 text-indigo-700 shadow-sm'
                                         : 'text-gray-400 hover:bg-gray-50'
-                                    }`}
+                                        }`}
                                 >
                                     <Database size={14} />
                                     Busca Simples
                                 </button>
                                 <button
                                     onClick={() => setSearchMode('semantic')}
-                                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                                        searchMode === 'semantic' 
-                                        ? 'bg-indigo-50 text-indigo-700 shadow-sm' 
+                                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${searchMode === 'semantic'
+                                        ? 'bg-indigo-50 text-indigo-700 shadow-sm'
                                         : 'text-gray-400 hover:bg-gray-50'
-                                    }`}
+                                        }`}
                                 >
                                     <Sparkles size={14} className={searchMode === 'semantic' ? 'text-indigo-500' : ''} />
                                     Busca Semântica (IA)
@@ -406,15 +416,15 @@ const Dashboard = () => {
                             {/* Integrated Search Bar */}
                             <div className="relative group">
                                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                    {searchMode === 'semantic' 
+                                    {searchMode === 'semantic'
                                         ? <Sparkles size={18} className="text-indigo-400" />
                                         : <Search size={18} className="text-gray-400 group-focus-within:text-indigo-500 transition-colors" />
                                     }
                                 </div>
                                 <input
                                     type="text"
-                                    placeholder={searchMode === 'semantic' 
-                                        ? "Busque por conceitos ou combinação de palavras-chave (Ex: 'sustentabilidade urbana em SC')" 
+                                    placeholder={searchMode === 'semantic'
+                                        ? "Busque por conceitos ou combinação de palavras-chave (Ex: 'sustentabilidade urbana em SC')"
                                         : "Buscar em todo o banco (título, autor, orientador, resumo...)"}
                                     className="block w-full pl-10 pr-3 py-3 border border-gray-200 rounded-xl leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-50 focus:border-indigo-500 sm:text-sm transition-all shadow-sm"
                                     value={searchTerm}
@@ -430,7 +440,7 @@ const Dashboard = () => {
                                 <Tabs tabs={tabs} activeTab={activeTab} onTabChange={handleTabChange} />
                                 <div className="flex items-center gap-2">
                                     {(sortConfig.key !== 'id' || searchTerm !== '' || Object.values(filters).some(val => val !== '')) && (
-                                        <button 
+                                        <button
                                             onClick={clearFilters}
                                             className="text-xs font-medium text-gray-400 hover:text-indigo-600 transition-colors px-2 py-1"
                                         >

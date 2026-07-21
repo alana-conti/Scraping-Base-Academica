@@ -181,6 +181,11 @@ def get_publications(
         if filters.get("ano"):
             query = query.filter(models.Publication.ano == filters["ano"])
 
+        if filters.get("status"):
+            query = query.filter(
+                models.Publication.status.ilike(f"%{filters['status']}%")
+            )
+
         # PPG filter - requires join with PPG
         if filters.get("ppg"):
             query = query.join(models.Publication.ppg)
