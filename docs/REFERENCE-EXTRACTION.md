@@ -54,9 +54,9 @@ Cada fase tem um par de funções: `start_*` (envia o lote para a OpenAI) e `col
 
 ### Verificação de densidade textual e fallback vision
 
-Antes de enviar à IA, o sistema verifica se a densidade textual extraída é suficiente. Se a média de caracteres por página for inferior a **150 chars/página**, a publicação é encaminhada para o **fallback vision** — conversão das mesmas páginas do tail para imagens (JPEG, DPI 72, escala de cinza) e envio para `gpt-5.4-mini` com capacidade de visão. O fallback é acionado automaticamente dentro de `start_page_detection_pipeline`.
+Antes de enviar à IA, o sistema verifica se a densidade textual extraída é suficiente. Se a média de caracteres por página for inferior a **150 chars/página**, a publicação é classificada como candidata ao **fallback vision** — conversão das mesmas páginas do tail para imagens (JPEG, DPI 72, escala de cinza) e envio para `gpt-5.4-mini` com capacidade de visão.
 
-Se o fallback vision também falhar, a publicação é marcada como `FAILED_VISION_EMPTY`.
+> **Status atual: SUSPENSO.** O envio de batches vision para a OpenAI está temporariamente desativado. Publicações com densidade baixa recebem apenas o log `PENDING_VISION_FALLBACK` com a mensagem "Envio OpenAI temporariamente suspenso", mas não são processadas. A função `start_vision_fallback_pipeline` não é chamada.
 
 ### Taxa de acerto da detecção heurística
 
@@ -83,7 +83,7 @@ Se a heurística não encontrar o cabeçalho de referências, o sistema retorna 
 
 ### Quando é acionado
 
-Automaticamente, dentro de `start_page_detection_pipeline`, quando a densidade textual extraída é inferior a 150 chars/página. As publicações com densidade baixa são coletadas em `vision_candidates` e processadas em batch separado ao final da função.
+Quando a densidade textual extraída é inferior a 150 chars/página, as publicações são coletadas em `vision_candidates`. **Atualmente suspenso:** em vez de chamar `start_vision_fallback_pipeline`, o sistema apenas registra o log `PENDING_VISION_FALLBACK` e segue em frente.
 
 ### Fluxo
 
@@ -112,14 +112,14 @@ Automaticamente, dentro de `start_page_detection_pipeline`, quando a densidade t
 
 | Endpoint | Função | Descrição |
 |---|---|---|
-| `POST /api/citations/extract-pagedetect` | `start_page_detection_pipeline` | Dispara Fase 1 + fallback vision (automático) |
+| `POST /api/citations/extract-pagedetect` | `start_page_detection_pipeline` | Dispara Fase 1. Fallback vision suspenso (apenas loga `PENDING_VISION_FALLBACK`) |
 | `POST /api/citations/collect-citation-detection` | `collect_citation_detection_results` | Coleta consolidada: pipeline de texto + fallback vision |
 
 ### Status do `ReferenceExtractionLog`
 
 | Status | Significado |
 |---|---|
-| `PENDING_VISION_FALLBACK` | Publicação encaminhada para fallback vision (intermediário) |
+| `PENDING_VISION_FALLBACK` | Publicação identificada como candidata a fallback vision, mas envio suspenso (apenas logado) |
 | `FAILED_VISION_EMPTY` | Fallback vision também falhou (permanente) |
 | `SUCCESS` | Extração bem-sucedida (texto ou vision) |
 
@@ -135,7 +135,7 @@ Automaticamente, dentro de `start_page_detection_pipeline`, quando a densidade t
 
 1. **Seleção:** Busca `CitedReference` com status `pending_parsing`
 
-2. **Agrupamento:** Organiza as citações em blocos de até 10 por publicação
+2. **Agrupamento:** Divide o intervalo de páginas de referências em blocos de 4 páginas cada
 
 3. **Envio para IA:**
    - Constrói prompt pedindo estruturação em JSON
@@ -191,7 +191,7 @@ A função busca por:
                     └────────┬─────────┘                              │
                              ▼                                       │
                     ┌──────────────────┐                              │
-                    │ IA vision        │                              │
+                    │ IA vision  [SUS] │                              │
                     │ (chamada única)  │── citations ────────────────▶│
                     └────────┬─────────┘                              │
                              │                                        │
@@ -201,6 +201,8 @@ A função busca por:
                     │  pending_parsing │                    │                  │
                     └──────────────────┘                    └──────────────────┘
 ```
+
+> **[SUS]** = Suspensão temporária: o envio de batches vision para a OpenAI está desativado. Publicações com densidade baixa recebem apenas log `PENDING_VISION_FALLBACK`.
 
 ## Modelos de Dados Envolvidos
 
