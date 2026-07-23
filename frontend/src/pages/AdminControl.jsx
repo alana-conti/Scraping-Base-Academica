@@ -542,7 +542,7 @@ const AdminControl = () => {
                                             </div>
                                             <h4 className="text-xs font-black text-gray-800 mt-1">Estruturar Citações ABNT em Lotes</h4>
                                             <p className="text-[10px] text-gray-500 leading-normal max-w-sm">
-                                                Agrupa as citações brutas em lotes de 10 e extrai metadados estruturados de autor, título, ano, tipo e universidade.
+                                                Processa as páginas de referências em blocos de 4 páginas e extrai metadados estruturados de autor, título, ano, tipo e universidade.
                                             </p>
                                         </div>
                                         <div className="flex gap-2 w-full sm:w-auto shrink-0 justify-end">

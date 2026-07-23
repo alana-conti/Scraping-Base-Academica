@@ -17,6 +17,10 @@ them in SQLite via SQLAlchemy, and applies TF-IDF / OpenAI embeddings for semant
 # Activate (Windows PowerShell):
 .venv\Scripts\Activate.ps1
 
+# OR
+# Activate (Mac OS / WSL):
+source .venv\bin\activate
+
 # Run the API server (from project root)
 python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 
@@ -87,6 +91,7 @@ npm run preview    # Preview production build
 Required in `.env` (copy from `.env.example`):
 
 ```ini
+DATABASE_URL=sqlite:///./academic_data.db
 OPENAI_API_KEY=your_key_here
 OPENAI_MODEL=text-embedding-3-large
 SECRET_KEY=your_secret_key
@@ -206,7 +211,6 @@ ACCESS_TOKEN_EXPIRE_MINUTES=480
 - **K-Means**: Clustering algorithm used for thematic grouping
 - **Publicação**: Master or doctor thesis scraped from a postgraduate program
 - **Referência / Citação**: Reference/citation used by a given publication
-- **Vision Fallback (Suspended)**: Alternative pipeline for extracting bibliographic references from low-text-density/scanned PDFs using OpenAI Vision. Active OpenAI vision batch calls are temporarily suspended to optimize API cost. Candidates are registered in `ReferenceExtractionLog` with status `"PENDING_VISION_FALLBACK"` for future execution.
 
 ## graphify
 
@@ -219,4 +223,4 @@ Rules:
 - Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- **Obrigatório:** Após qualquer alteração de código (edição, criação ou exclusão de arquivos), SEMPRE executar `graphify update .` para manter o grafo atualizado. Isso é um passo obrigatório no final de qualquer tarefa que modifique o código — não opcional. O update é AST-only e não custa tokens de API.

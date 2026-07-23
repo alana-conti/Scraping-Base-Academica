@@ -2029,7 +2029,10 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
             joinedload(models.CitedReference.canonical_author),
             joinedload(models.CitedReference.publication),
         )
-        .filter(models.CitedReference.validation_status == "pending")
+        .filter(
+            models.CitedReference.validation_status == "pending",
+            models.CitedReference.canonical_author_id.isnot(None),
+        )
         .all()
     )
 
@@ -2043,8 +2046,13 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
                 surname = match.group(1).strip()
                 initial = match.group(2)
 
-                # Procura autores completos canônicos com mesmo sobrenome e inicial
-                all_authors = db.query(models.CanonicalAuthor).all()
+                all_authors = (
+                    db.query(models.CanonicalAuthor)
+                    .filter(
+                        models.CanonicalAuthor.canonical_name.like(f"{surname}%,%")
+                    )
+                    .all()
+                )
                 for c in all_authors:
                     c_upper = c.canonical_name.upper()
                     c_match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])", c_upper)
@@ -2219,6 +2227,10 @@ def list_citations(
                 "author_name": item.canonical_author.canonical_name
                 if item.canonical_author
                 else "N/A",
+                "citing_publications": [
+                    {"id": p.id, "titulo": p.titulo}
+                    for p in item.publications
+                ],
             }
             for item in items
         ],

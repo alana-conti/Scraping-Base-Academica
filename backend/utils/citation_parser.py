@@ -683,7 +683,11 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
         initial = match.group(2)
 
         # Procura autores canônicos com o mesmo sobrenome e cuja primeira letra do prenome bata
-        candidates = db.query(models.CanonicalAuthor).all()
+        candidates = (
+            db.query(models.CanonicalAuthor)
+            .filter(models.CanonicalAuthor.canonical_name.like(f"{surname}%,%"))
+            .all()
+        )
         matching_candidates = []
         for c in candidates:
             c_upper = c.canonical_name.upper()
@@ -738,6 +742,59 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
         if fallback:
             return fallback.id, False
         return None, False
+
+
+def normalize_title(title: str) -> str:
+    if not title:
+        return ""
+    t = title.lower().strip()
+    t = re.sub(r"[^\w\s]", "", t)
+    t = re.sub(r"\s+", " ", t)
+    return t
+
+
+def find_similar_cited_reference(
+    db: Session, canonical_author_id, parsed_title, parsed_year
+):
+    query = db.query(models.CitedReference)
+
+    if canonical_author_id:
+        query = query.filter(
+            models.CitedReference.canonical_author_id == canonical_author_id
+        )
+
+    if parsed_title:
+        normalized = normalize_title(parsed_title)
+        candidates = query.filter(
+            models.CitedReference.parsed_title.isnot(None)
+        ).all()
+        for c in candidates:
+            if normalize_title(c.parsed_title) == normalized:
+                if parsed_year and c.parsed_year == parsed_year:
+                    return c
+                if not parsed_year and not c.parsed_year:
+                    return c
+    elif parsed_year:
+        query = query.filter(models.CitedReference.parsed_year == parsed_year)
+        return query.first()
+
+    return None
+
+
+def link_publication_to_cited_reference(db: Session, pub_id: int, ref_id: int):
+    ref = (
+        db.query(models.CitedReference)
+        .filter(models.CitedReference.id == ref_id)
+        .first()
+    )
+    if ref:
+        pub = (
+            db.query(models.Publication)
+            .filter(models.Publication.id == pub_id)
+            .first()
+        )
+        if pub and pub not in ref.publications:
+            ref.publications.append(pub)
 
 
 def collect_citation_detection_results(
@@ -1285,6 +1342,7 @@ def collect_citation_parsing_pipeline(
         results_jsonl = ai.get_batch_results(job.output_file_id)
 
         success_count = 0
+        reused_count = 0
         ambiguity_count = 0
         pub_ids_processed = set()
 
@@ -1320,22 +1378,32 @@ def collect_citation_parsing_pipeline(
                     raw_author = item.get("author")
                     author_id, is_ambiguous = resolve_author_entity(db, raw_author)
 
-                    validation = "pending" if is_ambiguous else "approved"
-                    if is_ambiguous:
-                        ambiguity_count += 1
-
-                    new_ref = models.CitedReference(
-                        publication_id=pub_id,
-                        raw_text=raw_text.strip(),
-                        parsed_title=item.get("title"),
-                        parsed_year=item.get("year"),
-                        publication_type=item.get("type", "Outros"),
-                        university=item.get("university"),
-                        canonical_author_id=author_id,
-                        validation_status=validation,
+                    existing = find_similar_cited_reference(
+                        db, author_id, item.get("title"), item.get("year")
                     )
-                    db.add(new_ref)
-                    success_count += 1
+
+                    if existing:
+                        link_publication_to_cited_reference(db, pub_id, existing.id)
+                        reused_count += 1
+                    else:
+                        validation = "pending" if is_ambiguous else "approved"
+                        if is_ambiguous:
+                            ambiguity_count += 1
+
+                        new_ref = models.CitedReference(
+                            publication_id=pub_id,
+                            raw_text=raw_text.strip(),
+                            parsed_title=item.get("title"),
+                            parsed_year=item.get("year"),
+                            publication_type=item.get("type", "Outros"),
+                            university=item.get("university"),
+                            canonical_author_id=author_id,
+                            validation_status=validation,
+                        )
+                        db.add(new_ref)
+                        db.flush()
+                        link_publication_to_cited_reference(db, pub_id, new_ref.id)
+                        success_count += 1
                 except Exception as e:
                     print(f"Erro ao criar CitedReference para pub {pub_id}: {e}")
                     continue
@@ -1356,7 +1424,7 @@ def collect_citation_parsing_pipeline(
             crud.update_batch_job_status(db, batch_job_id, "collected")
         return {
             "status": "success",
-            "message": f"Processamento concluído. {success_count} citações estruturadas. {ambiguity_count} ambiguidades detectadas.",
+            "message": f"Processamento concluído. {success_count} citações novas, {reused_count} reaproveitadas. {ambiguity_count} ambiguidades detectadas.",
         }
     except Exception as e:
         db.rollback()

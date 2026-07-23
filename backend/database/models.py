@@ -4,7 +4,17 @@ from datetime import datetime
 
 Base = declarative_base()
 
-# Removed association table as relationship is now 1:N (University -> PPG)
+publication_cited_references = Table(
+    "publication_cited_references",
+    Base.metadata,
+    Column("publication_id", Integer, ForeignKey("publications.id"), primary_key=True),
+    Column(
+        "cited_reference_id",
+        Integer,
+        ForeignKey("cited_references.id"),
+        primary_key=True,
+    ),
+)
 
 
 class University(Base):
@@ -82,6 +92,11 @@ class Publication(Base):
     )
     cited_references = relationship(
         "CitedReference", back_populates="publication", cascade="all, delete-orphan"
+    )
+    cited_references_shared = relationship(
+        "CitedReference",
+        secondary=publication_cited_references,
+        back_populates="publications",
     )
 
 
@@ -246,7 +261,7 @@ class CitedReference(Base):
     __tablename__ = "cited_references"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    publication_id = Column(Integer, ForeignKey("publications.id"), nullable=False)
+    publication_id = Column(Integer, ForeignKey("publications.id"), nullable=True)
     raw_text = Column(Text, nullable=False)  # Texto bruto na íntegra
     parsed_title = Column(String, nullable=True)
     parsed_year = Column(Integer, nullable=True)
@@ -261,6 +276,11 @@ class CitedReference(Base):
     )  # 'pending' | 'approved'
 
     publication = relationship("Publication", back_populates="cited_references")
+    publications = relationship(
+        "Publication",
+        secondary=publication_cited_references,
+        back_populates="cited_references_shared",
+    )
     canonical_author = relationship("CanonicalAuthor", back_populates="references")
 
 
