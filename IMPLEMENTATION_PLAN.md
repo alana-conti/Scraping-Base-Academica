@@ -1,287 +1,227 @@
-# Plano de Implementação: Refatoração do Pipeline de Citações
+# Plano de Implementação — Deduplicação de CitedReferences e Tabela N:M
 
-## Visão Geral
+## Problema
 
-**Objetivo:** Remover a segmentação local de referências (regex) e migrar para um fluxo onde a LLM faz segmentação + estruturação numa única passada na Fase 2.
+Quando múltiplas publicações citam a mesma referência bibliográfica, o sistema cria
+`CitedReference` duplicadas (uma por publicação). Isso causa:
 
-**Fluxo Atual:**
-```
-Phase 1 Dispatch → LLM identifica faixa de páginas
-Phase 1 Collect → Extrai texto do PDF → segment_references_into_blocks (regex) → salva N × CitedReference(status="pending_parsing")
-Phase 2 Dispatch → Query CitedReference(status="pending_parsing") → chunks de 30 → LLM estrutura
-Phase 2 Collect → Atualiza CitedReference existentes por offset → resolve autor canônico
-```
+1. **Acumulo de conflitos de autor** — cada duplicata gera uma entrada pendente na UI
+2. **Resoluções desperdiçadas** — resolver o conflito em uma não afeta as outras
+3. **Tabela `cited_references` inflada** — linhas redundantes consumindo espaço e queries
+4. **`query.all()` em `CanonicalAuthor`** — não escala conforme a tabela cresce
 
-**Novo Fluxo:**
-```
-Phase 1 Dispatch → LLM identifica faixa de páginas (INALTERADO)
-Phase 1 Collect → Extrai texto do PDF → salva page_range em arquivo temp → atualiza Publication.status = REFERENCES_PARSING
-Phase 2 Dispatch → Query Publication(status="REFERENCES_PARSING") → lê PDF nos ranges → 1 batch item/pub → LLM segmenta + estrutura
-Phase 2 Collect → Cria CitedReference individuais já estruturados → resolve autor canônico
-```
+## Objetivo
+
+- Deduplicar `CitedReference` por similaridade (autor + título + ano)
+- Criar tabela associativa N:M `publication_cited_references` para manter vínculo
+  de quais publicações citam cada referência
+- Otimizar queries de desambiguação
 
 ---
 
-## Alterações por Arquivo
+## Passo 1 — Criar tabela associativa `publication_cited_references`
 
-### 1. `backend/database/models.py`
+**Arquivo:** `backend/database/models.py`
 
-#### Publication (L42-69) — Adicionar coluna `status`
-
-Inserir após a linha 64 (`scraped_at`):
+Criar nova model:
 
 ```python
-status = Column(String, nullable=False, default='REFERENCES_IDENTIFICATION')
-# Valores: REFERENCES_IDENTIFICATION | REFERENCES_PARSING | REFERENCES_COMPLETED
+publication_cited_references = Table(
+    "publication_cited_references",
+    Base.metadata,
+    Column("publication_id", Integer, ForeignKey("publications.id"), primary_key=True),
+    Column("cited_reference_id", Integer, ForeignKey("cited_references.id"), primary_key=True),
+)
 ```
 
-**Nota:** Não existe coluna `status` na tabela `Publication`. A única `status` no models.py é na `ReferenceExtractionLog` (L249). Sem conflito.
+Alterar `CitedReference`:
+- Tornar `publication_id` **nullable** (legacy — dados antigos ainda têm o FK)
+- Adicionar relationship `publications = relationship("Publication", secondary=publication_cited_references, back_populates="cited_references")`
 
-#### CitedReference (L205-221) — NENHUMA MUDANÇA
+Alterar `Publication`:
+- Adicionar relationship `cited_references_shared = relationship("CitedReference", secondary=publication_cited_references, back_populates="publications")`
+- Manter `cited_references` (legacy) para retrocompatibilidade temporária
 
-Manter `validation_status` e todas as outras colunas. Valores relevantes no novo fluxo:
-- `pending` — autor ambíguo, precisa de curadoria manual
-- `approved` — referência estruturada e autor resolvido
-- Valores removidos: `pending_parsing`, `processing_batch`, `edited`
-
-#### ReferenceExtractionLog (L244-253) — NENHUMA MUDANÇA
-
-Continua sendo usada para:
-- Filtrar pubs já processadas no Phase 1 dispatch (L781-785)
-- Registrar falhas (`FAILED_OCR_EMPTY`, `FAILED_PARSING`, etc.)
+**Migração de dados existentes:**
+- Para cada `CitedReference` com `publication_id` não-nulo, inserir linha na tabela associativa
+- Não remover `publication_id` da tabela `cited_references` ainda (manter por segurança)
 
 ---
 
-### 2. `backend/utils/citation_parser.py`
+## Passo 2 — Lógica de dedup por similaridade
 
-#### 2.1 REMOVER: `segment_references_into_blocks` (L175-241)
+**Arquivo:** `backend/utils/citation_parser.py`
 
-Deletar toda a função. Substituída pela LLM na Fase 2.
+### Função auxiliar `find_similar_cited_reference`
 
-#### 2.2 MODIFICAR: `collect_page_detection_pipeline` (L922-1087)
-
-**O que muda:** Em vez de chamar `segment_references_into_blocks` e inserir N registros `CitedReference`, salva o range de páginas em arquivo temporário e atualiza `Publication.status`.
-
-**Estrutura do arquivo temporário** (`page_ranges_{timestamp}.json`):
-```json
-{
-  "123": {"pagina_inicio": 45, "pagina_fim": 52},
-  "456": {"pagina_inicio": 78, "pagina_fim": 81}
-}
-```
-
-**Novo fluxo da função (passo a passo):**
-
-1. Ler `batch_id` de `last_batch_pagedetect_id.txt` (INALTERADO — L929-937)
-2. Consultar status do job OpenAI (INALTERADO — L943-952)
-3. Baixar resultados JSONL (INALTERADO — L956)
-4. Para cada resultado do JSONL (loop L961):
-   - Parsear `custom_id` e extrair `pub_id` (INALTERADO — L965-969)
-   - Parsear `pagina_inicio`, `pagina_fim` da resposta da LLM (INALTERADO — L972-993)
-   - **NOVO:** Adicionar `{pub_id: {"pagina_inicio": start_p, "pagina_fim": end_p}}` num dict `ranges_dict`
-   - **NOVO:** Buscar `Publication` e atualizar `pub.status = "REFERENCES_PARSING"`
-   - **REMOVER:** Abertura do PDF com pdfplumber (L1012-1025)
-   - **REMOVER:** Chamada a `segment_references_into_blocks` (L1037)
-   - **REMOVER:** Inserção de `CitedReference` (L1048-1060)
-   - Manter `ReferenceExtractionLog` com `status="SUCCESS"` (L1063-1066)
-   - Incrementar `success_count`
-5. `db.commit()` (INALTERADO — L1077)
-6. **NOVO:** Salvar `ranges_dict` em arquivo `page_ranges_{timestamp}.json`
-7. **NOVO:** Salvar nome do arquivo em `last_page_ranges_file.txt`
-8. Retornar mensagem de sucesso atualizada
-
-#### 2.3 MODIFICAR: `collect_vision_fallback_pipeline` (L446-565)
-
-**Caminho paralelo:** O Vision Fallback continua criando `CitedReference` diretamente (pois a LLM vision já retorna citações segmentadas), MAS agora com `validation_status="approved"` em vez de `"pending_parsing"`.
-
-**Mudanças:**
-- L543: `validation_status="pending_parsing"` → `validation_status="approved"`
-- **NÃO** atualiza `Publication.status` (resolução autônoma)
-- **NÃO** salva page_ranges (não precisa de Phase 2)
-
-#### 2.4 MODIFICAR: `start_citation_parsing_pipeline` (L1093-1200)
-
-**O que muda:** Em vez de query `CitedReference(status='pending_parsing')`, query `Publication(status='REFERENCES_PARSING')`.
-
-**Novo fluxo:**
-
-1. **NOVO:** Ler `last_page_ranges_file.txt` para obter o arquivo de ranges
-2. **NOVO:** Ler o arquivo JSON de ranges → `ranges_dict`
-3. **NOVO:** Query `Publication WHERE status = 'REFERENCES_PARSING' AND caminho_local IS NOT NULL AND caminho_local != ''` com `LIMIT(limit_citations)`
-4. **NOVO:** Para cada publicação:
-   - Buscar `pagina_inicio`, `pagina_fim` de `ranges_dict[str(pub.id)]`
-   - Abrir PDF com pdfplumber, extrair texto das páginas identificadas
-   - Montar `data_list.append({"publication_id": pub.id, "raw_references_text": full_text})`
-5. **REMOVER:** Lógica de agrupamento por pub + chunks de 30 + absorção de `__` (L1114-1154)
-6. **REMOVER:** Marcação de `CitedReference` como `processing_batch` (L1180-1183)
-7. Chamar `create_citation_parser_batch_file(data_list)` (modificado — ver 2.6)
-8. Upload + criar batch job (INALTERADO — L1165-1178)
-9. Salvar batch_id em `last_batch_citparse_id.txt` (INALTERADO)
-10. Retornar mensagem de sucesso
-
-#### 2.5 MODIFICAR: `build_citation_extraction_prompt` (L139-172)
-
-**Novo prompt:** Pedir à LLM que **segmente** o bloco de texto em referências individuais **e** estruture cada uma.
-
-**Mudanças:**
-- Input: texto bruto cru (string), não lista numerada
-- Output: array JSON com campos estruturados **+ `raw_text`** (texto bruto da referência segmentada)
-- Adicionar instrução de segmentação no prompt
-- Manter regra de `__` (continuação de autor)
-
-**Novo formato de retorno esperado:**
-```json
-[
-  {
-    "raw_text": "SILVA, J. Título da obra. Local: Editora, 2020.",
-    "author": "SILVA, J.",
-    "title": "Título da obra",
-    "year": 2020,
-    "type": "Livro",
-    "university": null
-  }
-]
-```
-
-#### 2.6 MODIFICAR: `create_citation_parser_batch_file` (L601-633)
-
-**Novo formato de input:**
 ```python
-data_list = [
-    {"publication_id": 123, "raw_references_text": "SILVA, J. Título...\nSOUZA, A. Outro título..."},
-    {"publication_id": 456, "raw_references_text": "..."}
-]
+def find_similar_cited_reference(db, canonical_author_id, parsed_title, parsed_year):
+    """
+    Busca CitedReference existente com mesmo autor canônico, título e ano.
+    Retorna o ID se encontrar, None caso contrário.
+    """
 ```
 
-**Mudanças:**
-- `custom_id`: `citparse_{pub_id}` (sem `start_offset`)
-- Chamar `build_citation_extraction_prompt` com string de texto cru (não lista)
-- Body do request: manter `response_format: json_object`, `temperature: 0.0`
+Critérios de matching:
+- `canonical_author_id` exato
+- `parsed_title` normalizado (lowercase, strip, remove pontuação extra)
+- `parsed_year` exato
+- Pelo menos um dos três deve ser não-nulo para considerar match
 
-#### 2.7 MODIFICAR: `collect_citation_parsing_pipeline` (L1203-1326)
+### Onde aplicar
 
-**O que muda:** Em vez de atualizar `CitedReference` existentes por offset, **cria** registros novos.
+Na `collect_citation_parsing_pipeline` (L1295-1322), antes de criar `CitedReference`:
 
-**Novo fluxo:**
+```python
+# Atual: sempre cria nova
+new_ref = models.CitedReference(publication_id=pub_id, ...)
 
-1. Ler batch_id de `last_batch_citparse_id.txt` (INALTERADO — L1210-1217)
-2. Consultar status do job (INALTERADO — L1219-1227)
-3. Baixar resultados JSONL (INALTERADO — L1231)
-4. Para cada resultado do JSONL (loop L1233):
-   - Parsear `custom_id` → extrair `pub_id` (formato: `citparse_{pub_id}`, sem `start_offset`)
-   - Parsear array JSON retornado pela LLM (segmentação + estruturação)
-   - Para cada item do array:
-     - Criar `CitedReference(publication_id=pub_id, raw_text=item["raw_text"], parsed_title=item["title"], ...)`
-     - Chamar `resolve_author_entity(db, item["author"])` → obter `author_id, is_ambiguous`
-     - Se ambíguo: `validation_status = "pending"`
-     - Se resolvido: `validation_status = "approved"`
-   - **NOVO:** Atualizar `Publication.status = "REFERENCES_COMPLETED"` para esta pub
-5. **REMOVER:** Busca de `CitedReference(status='processing_batch')` (L1275-1278)
-6. **REMOVER:** Reset de `validation_status` para `pending_parsing` (L1312-1317)
-7. Commit
-8. Retornar mensagem de sucesso
-
----
-
-### 3. `backend/main.py`
-
-#### 3.1 MODIFICAR: Rota `/api/citations/extract-parsing` (L1391-1396)
-
-Parâmetro `limit` agora filtra publicações (não citações). Sem mudança na assinatura — o `limit` já é passado como query param.
-
-#### 3.2 NENHUMA MUDANÇA: Rotas `/api/citations/extract-pagedetect` e `/api/citations/collect-citation-detection`
-
-Assinaturas e comportamento mantidos.
-
-#### 3.3 NENHUMA MUDANÇA: Rota `/api/citations/resolve-conflict` (L1460-1512)
-
-Lógica de resolução de conflitos mantida com `validation_status`.
-
-#### 3.4 NENHUMA MUDANÇA: Rota `/api/citations/pending-conflicts` (L1407-1457)
-
-Continua filtrando por `CitedReference.validation_status == 'pending'`.
-
-#### 3.5 NENHUMA MUDANÇA: Rota `/api/citations/list` (L1515-1563)
-
-Continua retornando `validation_status` no response.
+# Novo: verifica duplicata primeiro
+existing = find_similar_cited_reference(db, author_id, title, year)
+if existing:
+    # Só adiciona vínculo na tabela associativa
+    link_publication_to_cited_reference(db, pub_id, existing.id)
+else:
+    # Cria nova + vínculo
+    new_ref = models.CitedReference(...)
+    db.add(new_ref)
+    db.flush()
+    link_publication_to_cited_reference(db, pub_id, new_ref.id)
+```
 
 ---
 
-### 4. Frontend — NENHUMA MUDANÇA NECESSÁRIA
+## Passo 3 — Adaptar `collect_citation_parsing_pipeline`
 
-- `frontend/src/services/api.js` — Assinaturas das funções mantidas
-- `frontend/src/pages/AdminControl.jsx` — Fluxo de botões mantido
-- `frontend/src/components/CitationsAnalysis.jsx` — Renderização mantida
+**Arquivo:** `backend/utils/citation_parser.py` (L1218-1348)
 
----
-
-## Arquivos Temporários (Novos)
-
-| Arquivo | Criado por | Lido por | Conteúdo |
-|---------|-----------|----------|----------|
-| `page_ranges_{timestamp}.json` | Phase 1 Collect | Phase 2 Dispatch | `{"pub_id": {"pagina_inicio": int, "pagina_fim": int}}` |
-| `last_page_ranges_file.txt` | Phase 1 Collect | Phase 2 Dispatch | Nome do último arquivo de ranges |
-| `last_batch_citparse_id.txt` | Phase 2 Dispatch | Phase 2 Collect | ID do batch job (JÁ EXISTE) |
+Mudanças:
+1. Cada referência processada passa pelo check de dedup (Passo 2)
+2. Ao invés de setar `publication_id` direto, usar a tabela associativa
+3. Se referência reaproveitada já tem `canonical_author_id` resolvido e
+   `validation_status = "approved"`, não criar nova entrada de conflito
+4. Atualizar contadores para distinguir "novas refs" vs "refs reaproveitadas"
 
 ---
 
-## Itens para Removidos (Resumo)
+## Passo 4 — Otimizar queries de desambiguação
 
-| # | Item | Arquivo | Linhas | Razão |
-|---|------|---------|--------|-------|
-| 1 | `segment_references_into_blocks` | `citation_parser.py` | 175-241 | Substituído por LLM |
-| 2 | Lógica de chunks de 30 + absorção `__` | `citation_parser.py` | 1114-1154 | Cada pub é 1 batch item |
-| 3 | Query `CitedReference(status='pending_parsing')` | `citation_parser.py` | 1100-1105 | Substituído por `Publication.status` |
-| 4 | Marcação `processing_batch` | `citation_parser.py` | 1180-1183 | Sem status intermediário |
-| 5 | Rollback para `pending_parsing` | `citation_parser.py` | 1194-1195 | Sem status intermediário |
-| 6 | Query `processing_batch` no collect | `citation_parser.py` | 1275-1278 | Cria registros novos |
-| 7 | Reset para `pending_parsing` no collect | `citation_parser.py` | 1312-1317 | Sem status intermediário |
-| 8 | Inserção `CitedReference` no Phase 1 Collect | `citation_parser.py` | 1048-1060 | Phase 1 só salva ranges |
-| 9 | Abertura PDF com pdfplumber no Phase 1 Collect | `citation_parser.py` | 1012-1025 | Phase 2 lê o PDF |
-| 10 | `validation_status="pending_parsing"` no Vision Fallback | `citation_parser.py` | 543 | Vision usa `approved` direto |
+**Arquivo:** `backend/utils/citation_parser.py`
 
----
+### `resolve_author_entity` (L622)
 
-## Ordem de Implementação Recomendada
+Substituir `db.query(models.CanonicalAuthor).all()` (L658) por query filtrada:
 
-1. **`models.py`** — Adicionar coluna `status` na `Publication`
-2. **`citation_parser.py`** — Remover `segment_references_into_blocks`
-3. **`citation_parser.py`** — Modificar `collect_page_detection_pipeline` (salvar ranges + atualizar status)
-4. **`citation_parser.py`** — Modificar `collect_vision_fallback_pipeline` (mudar `pending_parsing` → `approved`)
-5. **`citation_parser.py`** — Modificar `build_citation_extraction_prompt` (novo prompt com segmentação)
-6. **`citation_parser.py`** — Modificar `create_citation_parser_batch_file` (novo formato de input)
-7. **`citation_parser.py`** — Modificar `start_citation_parsing_pipeline` (query pubs + ler ranges + extrair texto)
-8. **`citation_parser.py`** — Modificar `collect_citation_parsing_pipeline` (criar registros + atualizar pub status)
-9. **`main.py`** — Ajustes pontuais se necessário
+```python
+# Atual: carrega TODOS os autores em memória
+candidates = db.query(models.CanonicalAuthor).all()
 
----
+# Novo: query filtrada por sobrenome via LIKE
+candidates = (
+    db.query(models.CanonicalAuthor)
+    .filter(models.CanonicalAuthor.canonical_name.like(f"{surname}%,%"))
+    .all()
+)
+```
 
-## Observações Importantes
+**Arquivo:** `backend/main.py`
 
-### Vision Fallback como Caminho Paralelo
+### `get_pending_conflicts` (L1963)
 
-O Vision Fallback permanece como um caminho autônomo que cria `CitedReference` diretamente. Ele NÃO:
-- Atualiza `Publication.status`
-- Salva page_ranges
-- Passa pela Fase 2
+Substituir `db.query(models.CanonicalAuthor).all()` (L1989) pela mesma query filtrada.
 
-Isso porque o Vision Fallback é para PDFs escaneados onde a extração de texto via pdfplumber não funciona. A LLM vision já faz a segmentação + estruturação numa única passada.
+Adicionar:
 
-### `CitedReference.raw_text` no Novo Fluxo
+```python
+.filter(models.CitedReference.canonical_author_id.isnot(None))
+```
 
-O campo `raw_text` continua existindo. Agora armazena o texto da citação tal como segmentado pela LLM (não o bloco cru). O prompt da Fase 2 pede à LLM que retorne também o `raw_text` de cada referência segmentada.
+### Índice recomendado
 
-### `ReferenceExtractionLog` Continua Necessária
-
-A tabela continua sendo usada para:
-- Filtrar pubs já processadas no Phase 1 dispatch
-- Registrar falhas de extração
-
-### Migração do Banco de Dados
-
-Adicionar a coluna `status` na tabela `publications`:
 ```sql
-ALTER TABLE publications ADD COLUMN status VARCHAR NOT NULL DEFAULT 'REFERENCES_IDENTIFICATION';
+CREATE INDEX idx_canonical_author_name ON canonical_authors(canonical_name);
 ```
 
-Publicações existentes receberão `REFERENCES_IDENTIFICATION` automaticamente.
+---
+
+## Passo 5 — Atualizar queries existentes
+
+**Arquivo:** `backend/database/crud.py`
+
+Todas as queries que usam `publication.cited_references` precisam ser revisadas:
+- Usar `cited_references_shared` (N:M) para dados novos
+- Fallback para `cited_references` (legacy) se vazio
+
+**Arquivo:** `backend/main.py`
+
+- `get_pending_conflicts` — usar tabela associativa para mostrar quais pubs citam cada ref
+- `list_citations` — adaptar para N:M
+
+---
+
+## Passo 6 — Atualizar UI
+
+**Arquivo:** `frontend/src/pages/AdminControl.jsx`
+
+- Agrupar conflitos por `canonical_author_id` (mostrar 1 card por autor ambíguo, não por referência)
+- Mostrar contagem de referências afetadas em cada grupo
+
+**Arquivo:** `frontend/src/pages/Biblioteca.jsx` / `Dashboard.jsx`
+
+- Adaptar exibição de referências para usar a tabela associativa
+- Mostrar quais publicações citam cada referência (se aplicável)
+
+---
+
+## Passo 7 — Script de migração de dados
+
+Criar script em `backend/scripts/migrate_cited_references.py`:
+
+1. Criar tabela `publication_cited_references`
+2. Para cada `CitedReference` existente com `publication_id`:
+   - Inserir linha na tabela associativa
+3. Deduplicar `CitedReference` existentes:
+   - Agrupar por `canonical_author_id` + `parsed_title` + `parsed_year`
+   - Manter a mais antiga, vincular todas as publicações a ela
+   - Remover duplicatas
+4. Verificar integridade
+
+---
+
+## Ordem de execução
+
+| # | Passo | Dependências | Risco |
+|---|-------|-------------|-------|
+| 1 | Tabela associativa (models.py) | Nenhuma | Baixo |
+| 7 | Script de migração | Passo 1 | Médio |
+| 2 | Função de dedup | Nenhuma | Baixo |
+| 3 | Adaptar collect_citation_parsing_pipeline | Passos 1, 2 | Médio |
+| 4 | Otimizar queries | Nenhuma | Baixo |
+| 5 | Atualizar queries existentes | Passo 1 | Médio |
+| 6 | Atualizar UI | Passos 1, 3 | Baixa |
+
+---
+
+## Arquivos afetados
+
+| Arquivo | Alterações |
+|---------|-----------|
+| `backend/database/models.py` | Nova tabela, alterar relationships |
+| `backend/utils/citation_parser.py` | Dedup logic, otimizar queries |
+| `backend/main.py` | Adaptar queries |
+| `backend/database/crud.py` | Adaptar queries para N:M |
+| `frontend/src/pages/AdminControl.jsx` | Agrupar conflitos por autor |
+| `frontend/src/pages/Biblioteca.jsx` | Adaptar exibição |
+| `frontend/src/pages/Dashboard.jsx` | Adaptar exibição |
+| `backend/scripts/migrate_cited_references.py` | Novo script de migração |
+
+---
+
+## Pontos de atenção
+
+1. **Retrocompatibilidade** — manter `publication_id` em `CitedReference` durante transição
+2. **Dados existentes** — script de migração deve ser testado em staging antes de produção
+3. **Dedup não é exata** — `parsed_title` pode variar ligeiramente ("Methodology" vs "methodology")
+   Normalização é essencial
+4. **Performance** — índice em `canonical_authors.canonical_name` é crítico
+5. **UI** — agrupamento por autor muda a UX do card de conflitos

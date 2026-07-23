@@ -17,6 +17,10 @@ them in SQLite via SQLAlchemy, and applies TF-IDF / OpenAI embeddings for semant
 # Activate (Windows PowerShell):
 .venv\Scripts\Activate.ps1
 
+# OR
+# Activate (Mac OS / WSL):
+source .venv\bin\activate
+
 # Run the API server (from project root)
 python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 
