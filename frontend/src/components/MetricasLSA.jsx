@@ -21,13 +21,16 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
 
     // Estado de coloração do gráfico Intra-Cluster ('default', 'regiao', 'nota')
     const [intraColorMode, setIntraColorMode] = useState('default');
+    const [intraGroupBy, setIntraGroupBy] = useState('ppg'); // 'ppg', 'regiao', 'nota'
 
     // Estado do Carrossel Intra-Cluster (0: Barras de Coesão, 1: Dispersão Coesão x Idade)
     const [currentIntraSlide, setCurrentIntraSlide] = useState(0);
 
-    // Estado do Carrossel Inter-Cluster (0: Grafo, 1: Heatmap)
+    // Estado do Carrossel Inter-Cluster (0: Matriz, 1: Grafo)
     const [currentInterSlide, setCurrentInterSlide] = useState(0);
     const [showHeatmapValues, setShowHeatmapValues] = useState(false);
+    const [interGroupBy, setInterGroupBy] = useState('ppg'); // 'ppg', 'regiao', 'nota'
+    const [interColorMode, setInterColorMode] = useState('regiao'); // 'default', 'regiao', 'nota'
 
     // Referências para Download de Imagens
     const intraRef = useRef(null);
@@ -103,7 +106,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
             setLoadingIntra(true);
             setLoadingInter(true);
             try {
-                const intra = await getIntraClusterMetrics(filters.university, filters.ppg, engine, dataset);
+                const intra = await getIntraClusterMetrics(filters.university, filters.ppg, engine, dataset, intraGroupBy);
                 setIntraData(intra);
             } catch (error) {
                 console.error("Erro ao buscar métricas intra-cluster", error);
@@ -112,7 +115,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
             }
 
             try {
-                const inter = await getInterClusterMetrics(filters.university, filters.ppg, engine, dataset);
+                const inter = await getInterClusterMetrics(filters.university, filters.ppg, engine, dataset, interGroupBy);
                 setInterData(inter);
             } catch (error) {
                 console.error("Erro ao buscar métricas inter-cluster", error);
@@ -122,7 +125,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
         };
 
         fetchMetrics();
-    }, [filters.university, filters.ppg, engine, dataset]);
+    }, [filters.university, filters.ppg, engine, dataset, interGroupBy, intraGroupBy]);
 
     // Atualiza a largura do grafo com base no container e ajusta a física
     useEffect(() => {
@@ -137,10 +140,13 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
 
             // Ajuste fino da Física D3 para evitar sobreposição
             if (graphRef.current) {
+                const isPPG = interGroupBy === 'ppg';
                 // Aumentar drasticamente a repulsão (Antigravidade)
-                graphRef.current.d3Force('charge').strength(-400);
+                graphRef.current.d3Force('charge').strength(isPPG ? -900 : -450);
                 // Aumentar a distância padrão das conexões
-                graphRef.current.d3Force('link').distance(80);
+                graphRef.current.d3Force('link').distance(isPPG ? 160 : 90);
+                // Forçar reaquecimento da simulação para redesenhar posições limpas
+                graphRef.current.d3ReheatSimulation();
             }
 
             return () => window.removeEventListener('resize', handleResize);
@@ -166,14 +172,17 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
     };
 
     const getIntraMarker = () => {
-        if (intraColorMode === 'regiao') {
+        if (intraGroupBy === 'regiao' || intraColorMode === 'regiao') {
             return {
                 color: intraData.map(d => regionColors[(d.regiao || 'N/A').toUpperCase()] || '#d1d5db'),
                 showscale: false
             };
-        } else if (intraColorMode === 'nota') {
+        } else if (intraGroupBy === 'nota' || intraColorMode === 'nota') {
             return {
-                color: intraData.map(d => notaColors[d.nota] || '#d1d5db'),
+                color: intraData.map(d => {
+                    const cleanNota = (d.nota || 'N/A').replace('Nota ', '');
+                    return notaColors[cleanNota] || '#d1d5db';
+                }),
                 showscale: false
             };
         } else {
@@ -196,15 +205,24 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
         text: intraData.map(d => d.cohesion.toFixed(4)),
         textposition: 'auto',
         customdata: intraData.map(d => [d.size, d.regiao || 'N/A', d.nota || 'N/A']),
-        hovertemplate: '<b>%{y}</b><br>Coesão: %{x:.4f}<br>Região: <b>%{customdata[1]}</b><br>Nota CAPES: <b>%{customdata[2]}</b><br>Total de Trabalhos: <b>%{customdata[0]}</b><extra></extra>'
+        hovertemplate: intraGroupBy === 'regiao'
+            ? '<b>%{y}</b><br>Coesão Intra-Região: %{x:.4f}<br>Total de Trabalhos: <b>%{customdata[0]}</b><extra></extra>'
+            : intraGroupBy === 'nota'
+                ? '<b>%{y}</b><br>Coesão Intra-Nota: %{x:.4f}<br>Total de Trabalhos: <b>%{customdata[0]}</b><extra></extra>'
+                : '<b>%{y}</b><br>Coesão Intra-PPG: %{x:.4f}<br>Região: <b>%{customdata[1]}</b><br>Nota CAPES: <b>%{customdata[2]}</b><br>Total de Trabalhos: <b>%{customdata[0]}</b><extra></extra>'
     }];
 
     const intraLayout = {
         autosize: true,
-        height: max(400, intraData.length * 25),
-        margin: { l: 250, r: 20, t: 30, b: 50 },
+        height: Math.max(400, intraData.length * (intraGroupBy === 'ppg' ? 25 : 55)),
+        margin: { l: intraGroupBy === 'ppg' ? 250 : 150, r: 20, t: 30, b: 50 },
         xaxis: { title: 'Grau de Coesão (Similaridade de Cosseno)', range: [0, 1] },
-        yaxis: { title: 'Programas de Pós-Graduação (PPGs)', automargin: true }
+        yaxis: {
+            title: intraGroupBy === 'regiao'
+                ? 'Regiões'
+                : (intraGroupBy === 'nota' ? 'Notas CAPES' : 'Programas de Pós-Graduação (PPGs)'),
+            automargin: true
+        }
     };
 
     const ppgColors = useMemo(() => {
@@ -495,35 +513,13 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
 
             {/* INTRA-CLUSTER */}
             <Card title={
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center w-full gap-4">
-                    <div className="flex flex-col md:flex-row items-start md:items-center gap-4">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 bg-emerald-100 rounded-lg">
-                                <BarChart3 className="text-emerald-700" size={20} />
-                            </div>
-                            <div>
-                                <h3 className="text-sm font-bold text-gray-800">Coesão Temática (Intra-Cluster)</h3>
-                            </div>
+                <div className="flex items-center justify-between w-full">
+                    <div className="flex items-center gap-3 shrink-0">
+                        <div className="p-2 bg-emerald-100 rounded-lg">
+                            <BarChart3 className="text-emerald-700" size={20} />
                         </div>
-
-                        <div className="flex items-center gap-2 bg-gray-50 px-3 py-1 rounded-full border border-gray-200 shadow-sm">
-                            <button
-                                onClick={() => setCurrentIntraSlide(prev => (prev === 0 ? 2 : prev - 1))}
-                                className="p-1 hover:bg-gray-200 rounded-full transition-colors text-gray-500"
-                            >
-                                <ChevronLeft size={18} />
-                            </button>
-                            <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest min-w-[170px] text-center">
-                                {currentIntraSlide === 0 && "Coesão por Programa"}
-                                {currentIntraSlide === 1 && "Dispersão: Coesão x Idade"}
-                                {currentIntraSlide === 2 && "Dispersão: Idade x Nota"}
-                            </span>
-                            <button
-                                onClick={() => setCurrentIntraSlide(prev => (prev === 2 ? 0 : prev + 1))}
-                                className="p-1 hover:bg-gray-200 rounded-full transition-colors text-gray-500"
-                            >
-                                <ChevronRight size={18} />
-                            </button>
+                        <div>
+                            <h3 className="text-sm font-bold text-gray-800">Coesão Temática (Intra-Cluster)</h3>
                         </div>
                     </div>
 
@@ -534,14 +530,98 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
                             if (currentIntraSlide === 2) filename = 'dispersao_idade_vs_nota.png';
                             handleDownload(intraRef, filename);
                         }}
-                        className="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium transition-colors flex items-center gap-2 shadow-sm whitespace-nowrap"
+                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-colors flex items-center gap-2 shadow-sm whitespace-nowrap"
                     >
-                        <FileImage size={16} /> <span className="text-xs font-bold">Baixar Gráfico</span>
+                        <FileImage size={16} /> <span>Baixar Gráfico</span>
                     </button>
                 </div>
             }>
                 <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-4">
+                    {/* Subheader Toolbar */}
+                    <div className="flex flex-col sm:flex-row items-center justify-between bg-slate-50 border border-slate-200/60 rounded-xl p-3 gap-3">
+                        {intraGroupBy === 'ppg' ? (
+                            <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-gray-200 shadow-sm">
+                                <button
+                                    onClick={() => setCurrentIntraSlide(prev => (prev === 0 ? 2 : prev - 1))}
+                                    className="p-1 hover:bg-gray-100 rounded-full transition-colors text-gray-500"
+                                >
+                                    <ChevronLeft size={18} />
+                                </button>
+                                <span className="text-[10px] font-black text-gray-700 uppercase tracking-widest min-w-[170px] text-center">
+                                    {currentIntraSlide === 0 && "Coesão por Programa"}
+                                    {currentIntraSlide === 1 && "Dispersão: Coesão x Idade"}
+                                    {currentIntraSlide === 2 && "Dispersão: Idade x Nota"}
+                                </span>
+                                <button
+                                    onClick={() => setCurrentIntraSlide(prev => (prev === 2 ? 0 : prev + 1))}
+                                    className="p-1 hover:bg-gray-100 rounded-full transition-colors text-gray-500"
+                                >
+                                    <ChevronRight size={18} />
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex items-center bg-white px-3 py-1.5 rounded-xl border border-gray-200 shadow-sm">
+                                <span className="text-[10px] font-black text-gray-700 uppercase tracking-widest min-w-[170px] text-center">
+                                    {intraGroupBy === 'regiao' ? "Coesão por Região" : "Coesão por Nota CAPES"}
+                                </span>
+                            </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-3">
+                            {/* Agrupar por Selector */}
+                            <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-gray-200 shadow-sm">
+                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">Agrupar:</span>
+                                <button
+                                    onClick={() => setIntraGroupBy('ppg')}
+                                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraGroupBy === 'ppg' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                >
+                                    PPGs
+                                </button>
+                                <button
+                                    onClick={() => { setIntraGroupBy('regiao'); setCurrentIntraSlide(0); }}
+                                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraGroupBy === 'regiao' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                >
+                                    Regiões
+                                </button>
+                                <button
+                                    onClick={() => { setIntraGroupBy('nota'); setCurrentIntraSlide(0); }}
+                                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraGroupBy === 'nota' ? 'bg-amber-500 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                >
+                                    Notas CAPES
+                                </button>
+                            </div>
+
+                            {/* Colorir por (apenas no agrupamento por ppg) */}
+                            {intraGroupBy === 'ppg' && (
+                                <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-gray-200 shadow-sm">
+                                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">Colorir por:</span>
+                                    <button
+                                        onClick={() => setIntraColorMode('default')}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraColorMode === 'default' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                    >
+                                        <Palette size={12} />
+                                        <span>{currentIntraSlide === 0 ? "Padrão" : "Por Programa"}</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setIntraColorMode('regiao')}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraColorMode === 'regiao' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                    >
+                                        <Globe size={12} />
+                                        <span>{currentIntraSlide === 0 ? "Região" : "Por Região"}</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setIntraColorMode('nota')}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraColorMode === 'nota' ? 'bg-amber-500 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                    >
+                                        <Star size={12} />
+                                        <span>{currentIntraSlide === 2 ? "Por Similaridade" : "Nota CAPES"}</span>
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-b border-gray-100 pb-2">
                         <button
                             onClick={() => setShowIntraExp(!showIntraExp)}
                             className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-500 hover:text-indigo-700 transition-colors w-fit group"
@@ -550,37 +630,12 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
                             <span>O que estamos analisando nesta sessão?</span>
                             {showIntraExp ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                         </button>
-
-                        <div className="flex flex-wrap items-center gap-2 bg-gray-50 p-1 rounded-xl border border-gray-200 shadow-inner">
-                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">Colorir por:</span>
-                            <button
-                                onClick={() => setIntraColorMode('default')}
-                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraColorMode === 'default' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
-                            >
-                                <Palette size={12} />
-                                <span>{currentIntraSlide === 0 ? "Padrão" : "Por Programa"}</span>
-                            </button>
-                            <button
-                                onClick={() => setIntraColorMode('regiao')}
-                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraColorMode === 'regiao' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
-                            >
-                                <Globe size={12} />
-                                <span>{currentIntraSlide === 0 ? "Região" : "Por Região"}</span>
-                            </button>
-                            <button
-                                onClick={() => setIntraColorMode('nota')}
-                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${intraColorMode === 'nota' ? 'bg-amber-500 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
-                            >
-                                <Star size={12} />
-                                <span>{currentIntraSlide === 2 ? "Por Similaridade" : "Nota CAPES"}</span>
-                            </button>
-                        </div>
                     </div>
 
                     {showIntraExp && (
                         <div className="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/50 animate-in fade-in slide-in-from-top-1 duration-300">
                             <p className="text-[11px] text-indigo-700 leading-relaxed">
-                                <strong>Coesão Temática (Similaridade Intra-Cluster):</strong> Esta métrica avalia o grau de aderência e homogeneidade de pesquisa dentro do ambiente endógeno de um mesmo PPG. Determinada pela média aritmética pontual da distância de cosseno pairwise (par a par) entre a totalidade dos vetores de publicações pertencentes internamente aquela subpopulação. PPGs com indicativos próximos a 1.0 sinalizam afunilamento disciplinar consistente, enquanto valores menores indicam dispersão vocabular.
+                                <strong>Coesão Temática (Similaridade Intra-Cluster):</strong> Esta métrica avalia o grau de aderência e homogeneidade de pesquisa dentro do ambiente endógeno de um mesmo PPG, Região Geográfica ou Nota CAPES. Determinada pela média aritmética pontual da distância de cosseno pairwise (par a par) entre a totalidade dos vetores de publicações pertencentes internamente àquela subpopulação. Valores próximos a 1.0 sinalizam afunilamento disciplinar consistente, enquanto valores menores indicam dispersão vocabular.
                             </p>
                         </div>
                     )}
@@ -592,7 +647,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
                     ) : (
                         <div className="w-full bg-white rounded-xl border border-gray-100 relative p-4 animate-in fade-in zoom-in-95 duration-500" ref={intraRef}>
                             <h3 className="text-sm font-bold text-gray-700 text-center mt-2 mb-4">
-                                {currentIntraSlide === 0 && "Coesão Temática por PPG"}
+                                {currentIntraSlide === 0 && (intraGroupBy === 'regiao' ? "Coesão Temática por Região" : (intraGroupBy === 'nota' ? "Coesão Temática por Nota CAPES" : "Coesão Temática por PPG"))}
                                 {currentIntraSlide === 1 && "Coesão Temática vs. Idade do Programa"}
                                 {currentIntraSlide === 2 && "Idade do Programa vs. Nota CAPES"}
                             </h3>
@@ -656,55 +711,109 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
 
             {/* INTER-CLUSTER */}
             <Card title={
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center w-full gap-4">
-                    <div className="flex flex-col md:flex-row items-start md:items-center gap-4">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 bg-blue-100 rounded-lg">
-                                <Network className="text-blue-700" size={20} />
-                            </div>
-                            <div>
-                                <h3 className="text-sm font-bold text-gray-800">Proximidade Semântica (Inter-Cluster)</h3>
-                            </div>
+                <div className="flex items-center justify-between w-full">
+                    <div className="flex items-center gap-3 shrink-0">
+                        <div className="p-2 bg-blue-100 rounded-lg">
+                            <Network className="text-blue-700" size={20} />
                         </div>
+                        <div>
+                            <h3 className="text-sm font-bold text-gray-800">Proximidade Semântica (Inter-Cluster)</h3>
+                        </div>
+                    </div>
 
-                        <div className="flex items-center gap-2 bg-gray-50 px-3 py-1 rounded-full border border-gray-200">
+                    <button
+                        onClick={() => handleDownload(currentInterSlide === 0 ? heatmapRef : containerRef, currentInterSlide === 0 ? 'heatmap_correlacao.png' : 'grafo_simbiose.png')}
+                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-colors flex items-center gap-2 shadow-sm whitespace-nowrap"
+                    >
+                        <FileImage size={16} /> <span>Baixar Gráfico</span>
+                    </button>
+                </div>
+            }>
+                <div className="space-y-4">
+                    {/* Subheader Toolbar */}
+                    <div className="flex flex-col sm:flex-row items-center justify-between bg-slate-50 border border-slate-200/60 rounded-xl p-3 gap-3">
+                        {/* Seletor do Gráfico (Centralizado/Esquerda) */}
+                        <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-gray-200 shadow-sm">
                             <button
                                 onClick={() => setCurrentInterSlide(prev => (prev === 0 ? 1 : 0))}
-                                className="p-1 hover:bg-gray-200 rounded-full transition-colors text-gray-500"
+                                className="p-1 hover:bg-gray-100 rounded-full transition-colors text-gray-500"
                             >
                                 <ChevronLeft size={18} />
                             </button>
-                            <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest min-w-[140px] text-center">
+                            <span className="text-[10px] font-black text-gray-700 uppercase tracking-widest min-w-[150px] text-center">
                                 {currentInterSlide === 0 ? "Matriz de Correlação" : "Grafo de Simbiose"}
                             </span>
                             <button
                                 onClick={() => setCurrentInterSlide(prev => (prev === 0 ? 1 : 0))}
-                                className="p-1 hover:bg-gray-200 rounded-full transition-colors text-gray-500"
+                                className="p-1 hover:bg-gray-100 rounded-full transition-colors text-gray-500"
                             >
                                 <ChevronRight size={18} />
                             </button>
                         </div>
+
+                        {/* Controles de Agrupamento e Exibição */}
+                        <div className="flex flex-wrap items-center gap-3">
+                            <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-gray-200 shadow-sm">
+                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">Agrupar:</span>
+                                <button
+                                    onClick={() => setInterGroupBy('ppg')}
+                                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${interGroupBy === 'ppg' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                >
+                                    PPGs
+                                </button>
+                                <button
+                                    onClick={() => setInterGroupBy('regiao')}
+                                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${interGroupBy === 'regiao' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                >
+                                    Regiões
+                                </button>
+                                <button
+                                    onClick={() => setInterGroupBy('nota')}
+                                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${interGroupBy === 'nota' ? 'bg-amber-500 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                >
+                                    Notas CAPES
+                                </button>
+                            </div>
+
+                            {/* Colorir por - only visible when grouping by ppg and on ForceGraph slide */}
+                            {interGroupBy === 'ppg' && currentInterSlide === 1 && (
+                                <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-gray-200 shadow-sm">
+                                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">Colorir por:</span>
+                                    <button
+                                        onClick={() => setInterColorMode('default')}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${interColorMode === 'default' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                    >
+                                        <Palette size={12} />
+                                        <span>Padrão</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setInterColorMode('regiao')}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${interColorMode === 'regiao' ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                    >
+                                        <Globe size={12} />
+                                        <span>Região</span>
+                                    </button>
+                                    <button
+                                        onClick={() => setInterColorMode('nota')}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${interColorMode === 'nota' ? 'bg-amber-500 text-white shadow-sm' : 'text-gray-500 hover:bg-gray-100'}`}
+                                    >
+                                        <Star size={12} />
+                                        <span>Nota CAPES</span>
+                                    </button>
+                                </div>
+                            )}
+
+                            {currentInterSlide === 0 && (
+                                <button
+                                    onClick={() => setShowHeatmapValues(!showHeatmapValues)}
+                                    className={`px-3 py-1.5 text-[10px] font-bold rounded-xl transition-colors shadow-sm border ${showHeatmapValues ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
+                                >
+                                    {showHeatmapValues ? 'Ocultar Valores' : 'Exibir Valores'}
+                                </button>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        {currentInterSlide === 0 && (
-                            <button
-                                onClick={() => setShowHeatmapValues(!showHeatmapValues)}
-                                className={`px-2 py-1.5 text-[10px] font-bold rounded transition-colors shadow-sm border ${showHeatmapValues ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-gray-50 text-gray-500 border-gray-200 hover:bg-gray-100'}`}
-                            >
-                                {showHeatmapValues ? 'Ocultar Valores' : 'Exibir Valores'}
-                            </button>
-                        )}
-                        <button
-                            onClick={() => handleDownload(currentInterSlide === 0 ? heatmapRef : containerRef, currentInterSlide === 0 ? 'heatmap_correlacao.png' : 'grafo_simbiose.png')}
-                            className="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-sm font-medium transition-colors flex items-center gap-2 shadow-sm whitespace-nowrap"
-                        >
-                            <FileImage size={16} /> <span className="text-xs font-bold">Baixar Gráfico</span>
-                        </button>
-                    </div>
-                </div>
-            }>
-                <div className="space-y-4">
                     <button
                         onClick={() => setShowInterExp(!showInterExp)}
                         className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-500 hover:text-indigo-700 transition-colors w-fit group"
@@ -717,13 +826,13 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
                     {showInterExp && (
                         <div className="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/50 animate-in fade-in slide-in-from-top-1 duration-300">
                             <p className="text-[11px] text-indigo-700 leading-relaxed mb-2">
-                                <strong>Proximidade Semântica (Extra-Cluster):</strong> Mensura a atração em macroescala, descobrindo as semelhanças e "simbioses" acadêmicas entre domínios de PPGs distintos. Cada agrupamento foi reduzido espacialmente a seu "centro de massa" (Centróide - a média de todos os vetores constituintes).
+                                <strong>Proximidade Semântica (Extra-Cluster):</strong> Mensura a atração em macroescala, descobrindo as semelhanças e "simbioses" acadêmicas entre domínios de PPGs, Regiões ou Notas CAPES distintos. Cada agrupamento foi reduzido espacialmente a seu "centro de massa" (Centróide - a média de todos os vetores constituintes).
                             </p>
                             <p className="text-[11px] text-indigo-700 leading-relaxed mb-2">
                                 <strong>Mapa de Correlação (Heatmap):</strong> Aferido por arranjo de matrizes cartesianas exibindo a Similaridade Cosseno cruzada sob forma gráfica bidimensional e de densidade.
                             </p>
                             <p className="text-[11px] text-indigo-700 leading-relaxed">
-                                <strong>Grafo Dinâmico Força-Dirigido:</strong> Uma rede estatística complexa. Os Vértices são as Universidades/PPGs dimensionadas pela capacidade do acervo acadêmico. As arestas materializam o grau da distância vetorial, estabelecendo distâncias encurtadas para representar semelhanças altas sob uma gravidade Barnes-Hut interativa.
+                                <strong>Grafo Dinâmico Força-Dirigido:</strong> Uma rede estatística complexa. Os Vértices são os PPGs, Regiões ou Notas CAPES dimensionados pela capacidade do acervo acadêmico. As arestas materializam o grau da distância vetorial, estabelecendo distâncias encurtadas para representar semelhanças altas sob uma gravidade Barnes-Hut interativa.
                             </p>
                         </div>
                     )}
@@ -737,7 +846,11 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
                             {currentInterSlide === 0 ? (
                                 /* Heatmap */
                                 <div className="w-full bg-white rounded-xl border border-gray-100 p-2 relative group" ref={heatmapRef}>
-                                    <h3 className="text-sm font-bold text-gray-700 text-center mt-2 mb-4">Matriz de Correlação Semântica</h3>
+                                    <h3 className="text-sm font-bold text-gray-700 text-center mt-2 mb-4">
+                                        {interGroupBy === 'regiao' && "Matriz de Correlação Semântica por Região"}
+                                        {interGroupBy === 'nota' && "Matriz de Correlação Semântica por Nota CAPES"}
+                                        {interGroupBy === 'ppg' && "Matriz de Correlação Semântica entre PPGs"}
+                                    </h3>
                                     <div className="overflow-x-auto">
                                         <Plot
                                             data={interHeatmapData}
@@ -759,29 +872,50 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
                                             ref={graphRef}
                                             width={graphWidth}
                                             height={600}
-                                            nodeAutoColorBy="group"
                                             graphData={interData}
                                             nodeLabel={node => `
                                                 <div style="background: rgba(255, 255, 255, 0.9); padding: 4px 8px; border-radius: 4px; color: #374151; font-family: sans-serif; border: 1px solid #f3f4f6;">
-                                                    <div style="font-size: 11px; font-weight: 600;">${node.full_name || node.name} (${node.group})</div>
+                                                    <div style="font-size: 11px; font-weight: 600;">${node.full_name || node.name}</div>
+                                                    <div style="font-size: 10px; color: #6b7280; margin-top: 2px;">Região: <b>${node.regiao || 'N/A'}</b> | Nota CAPES: <b>${node.nota || 'N/A'}</b></div>
                                                     <div style="font-size: 10px; color: #6b7280; margin-top: 2px;">Trabalhos na Sessão: <b>${node.count || 0}</b></div>
                                                 </div>
                                             `}
-                                            nodeVal={node => Math.sqrt(node.val) * 1.5}
-                                            linkWidth={link => Math.pow(link.weight, 3) * 4}
-                                            linkColor={link => `rgba(99, 102, 241, ${link.weight * 0.6})`}
+                                            nodeVal={node => Math.sqrt(node.val) * 1.8}
+                                            linkWidth={link => Math.pow(link.weight, 5) * 1.5 + 0.2}
+                                            linkColor={link => `rgba(99, 102, 241, ${link.weight * 0.5})`}
+                                            linkDirectionalArrowLength={interGroupBy === 'ppg' ? 3.5 : 0}
+                                            linkDirectionalArrowRelPos={1}
+                                            linkCurvature={interGroupBy === 'ppg' ? 0.15 : 0}
                                             linkDirectionalParticles={link => link.weight > 0.65 ? 2 : 0}
                                             linkDirectionalParticleSpeed={link => link.weight * 0.01}
-                                            linkDirectionalParticleWidth={2}
+                                            linkDirectionalParticleWidth={1.5}
                                             nodeCanvasObject={(node, ctx, globalScale) => {
-                                                const label = node.name.split('/')[0];
-                                                const fontSize = 14 / globalScale;
+                                                const label = node.name;
+                                                const fontSize = 11 / globalScale;
 
-                                                const nodeR = Math.sqrt(node.val) * 1.8;
+                                                const nodeR = Math.sqrt(node.val) * 2.1;
+
+                                                let fillColor = '#10b981';
+                                                if (interGroupBy === 'regiao') {
+                                                    fillColor = regionColors[node.name.toUpperCase()] || '#0055d4';
+                                                } else if (interGroupBy === 'nota') {
+                                                    const cleanNota = node.name.replace('Nota ', '');
+                                                    fillColor = notaColors[cleanNota] || '#ff8c00';
+                                                } else {
+                                                    // interGroupBy === 'ppg'
+                                                    if (interColorMode === 'regiao') {
+                                                        fillColor = regionColors[(node.regiao || 'N/A').toUpperCase()] || '#10b981';
+                                                    } else if (interColorMode === 'nota') {
+                                                        const cleanNota = (node.nota || 'N/A').replace('Nota ', '');
+                                                        fillColor = notaColors[cleanNota] || '#10b981';
+                                                    } else {
+                                                        fillColor = '#4f46e5';
+                                                    }
+                                                }
 
                                                 ctx.beginPath();
                                                 ctx.arc(node.x, node.y, nodeR, 0, 2 * Math.PI, false);
-                                                ctx.fillStyle = node.color || '#10b981';
+                                                ctx.fillStyle = fillColor;
                                                 ctx.fill();
                                                 ctx.strokeStyle = '#ffffff';
                                                 ctx.lineWidth = 1.5 / globalScale;
@@ -817,8 +951,12 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
                                                     <ChevronUp size={18} />
                                                 </div>
                                                 <div>
-                                                    <h4 className="text-sm font-bold text-gray-900 leading-tight">Top 5 Maiores Afinidades Semânticas</h4>
-                                                    <p className="text-[10px] text-gray-400 mt-0.5">As maiores similaridades inter-cluster observadas entre PPGs.</p>
+                                                    <h4 className="text-sm font-bold text-gray-900 leading-tight">
+                                                        {interGroupBy === 'regiao' && "Top 5 Maiores Afinidades Semânticas por Região"}
+                                                        {interGroupBy === 'nota' && "Top 5 Maiores Afinidades Semânticas por Nota CAPES"}
+                                                        {interGroupBy === 'ppg' && "Top 5 Maiores Afinidades Semânticas entre PPGs"}
+                                                    </h4>
+                                                    <p className="text-[10px] text-gray-400 mt-0.5">As maiores similaridades inter-cluster observadas.</p>
                                                 </div>
                                             </div>
                                             <button

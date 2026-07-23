@@ -1,7 +1,9 @@
 import os
+import io
 import json
 import re
 import base64
+import requests
 from typing import Optional
 import pdfplumber
 import fitz
@@ -10,6 +12,34 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 from ..database import models, crud
 from .ai_handler import AIHandler
+
+DEFAULT_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    )
+}
+
+
+def get_pdf_bytes(pdf_path_or_url: str) -> bytes:
+    """
+    Obtém os bytes do PDF. Se for uma URL (http:// ou https://), realiza requisição HTTP GET.
+    Se for um caminho de arquivo local existente (fallback), lê o arquivo diretamente.
+    """
+    if not pdf_path_or_url:
+        raise ValueError("Caminho ou URL do PDF não fornecido.")
+
+    if pdf_path_or_url.startswith("http://") or pdf_path_or_url.startswith("https://"):
+        response = requests.get(pdf_path_or_url, headers=DEFAULT_HEADERS, timeout=30)
+        response.raise_for_status()
+        return response.content
+    else:
+        if os.path.exists(pdf_path_or_url):
+            with open(pdf_path_or_url, "rb") as f:
+                return f.read()
+        else:
+            raise FileNotFoundError(f"Arquivo local não encontrado: {pdf_path_or_url}")
+
 
 # Modelos recomendados na proposta e aprovados pelo usuário
 MODEL_PAGE_DETECTOR = "gpt-5.4-nano"
@@ -64,14 +94,11 @@ def find_references_start_page(pages_data: list, max_pages_to_scan: int = 30):
 def extract_pdf_tail(
     pdf_path: str, tail_pages_limit: int = 20, references_max_scan: Optional[int] = None
 ) -> list:
-    if not pdf_path or not os.path.exists(pdf_path):
-        raise FileNotFoundError(
-            f"Arquivo PDF não encontrado no caminho especificado: {pdf_path}"
-        )
+    pdf_bytes = get_pdf_bytes(pdf_path)
 
     pages_data = []
     try:
-        with pdfplumber.open(pdf_path) as pdf:
+        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
             total_pages = len(pdf.pages)
             if total_pages == 0:
                 return []
@@ -182,7 +209,8 @@ def pdf_pages_to_images(pdf_path: str, page_indices: list, dpi: int = 72) -> lis
     """
     images = []
     try:
-        doc = fitz.open(pdf_path)
+        pdf_bytes = get_pdf_bytes(pdf_path)
+        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         for idx in page_indices:
             if idx < 0 or idx >= len(doc):
                 continue
@@ -811,14 +839,13 @@ def collect_citation_detection_results(
 def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> dict:
     """
     Inicia a Fase 1: Identificação da faixa de páginas bibliográficas via gpt-5.4-nano.
-    Busca publicações que tenham PDFs locais válidos e não tenham log de extração bem-sucedida ou ativa.
+    Busca publicações que tenham caminho_local/URL preenchidos e não tenham log de extração bem-sucedida ou ativa.
     """
     # Publicações com PDFs baixados e sem log concluído ou ativo
     logs_subquery = db.query(models.ReferenceExtractionLog.publication_id)
     query = db.query(models.Publication).filter(
         models.Publication.caminho_local.isnot(None),
         models.Publication.caminho_local != "",
-        models.Publication.caminho_local.like("%\pdf_downloads\%"),
         ~models.Publication.id.in_(logs_subquery),
     )
 
@@ -838,16 +865,6 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
 
     for pub in publications:
         pdf_path = pub.caminho_local
-        if not os.path.exists(pdf_path):
-            # Se o arquivo não existir fisicamente, cria um log de falha e ignora
-            log = models.ReferenceExtractionLog(
-                publication_id=pub.id,
-                status="FAILED_OCR_EMPTY",
-                error_message=f"Arquivo PDF não existe no caminho local registrado: {pdf_path}",
-            )
-            db.add(log)
-            skipped_count += 1
-            continue
 
         try:
             pages_data = extract_pdf_tail(pdf_path, tail_pages_limit=20)
@@ -866,7 +883,8 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
             if avg_chars_per_page < 150:
                 # Fallback vision: calcula índices das páginas do tail (mesma fórmula)
                 try:
-                    with pdfplumber.open(pdf_path) as pdf_check:
+                    pdf_bytes_check = get_pdf_bytes(pdf_path)
+                    with pdfplumber.open(io.BytesIO(pdf_bytes_check)) as pdf_check:
                         total_pgs = len(pdf_check.pages)
                     refs_max = max(30, ceil(total_pgs * 0.30))
                     start_idx = max(0, total_pgs - refs_max)
@@ -1125,7 +1143,8 @@ def start_citation_parsing_pipeline(db: Session) -> dict:
 
     for pub in pending_pubs:
         try:
-            with pdfplumber.open(pub.caminho_local) as pdf:
+            pdf_bytes = get_pdf_bytes(pub.caminho_local)
+            with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
                 total_pdf_pages = len(pdf.pages)
                 start_p = max(0, min(pub.pagina_inicio_ref - 1, total_pdf_pages - 1))
                 end_p = max(0, min(pub.pagina_fim_ref - 1, total_pdf_pages - 1))

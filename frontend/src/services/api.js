@@ -265,16 +265,16 @@ export const getClusters = async (k = 5, university = null, ppg = null, engine =
     return response.data;
 };
 
-export const getIntraClusterMetrics = async (university = null, ppg = null, engine = 'tfidf', dataset = 'completo') => {
-    let url = `/analytics/metrics/intra-cluster?engine=${engine}&dataset=${dataset}`;
+export const getIntraClusterMetrics = async (university = null, ppg = null, engine = 'tfidf', dataset = 'completo', groupBy = 'ppg') => {
+    let url = `/analytics/metrics/intra-cluster?engine=${engine}&dataset=${dataset}&group_by=${groupBy}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     const response = await api.get(url);
     return response.data;
 };
 
-export const getInterClusterMetrics = async (university = null, ppg = null, engine = 'tfidf', dataset = 'completo') => {
-    let url = `/analytics/metrics/inter-cluster?engine=${engine}&dataset=${dataset}`;
+export const getInterClusterMetrics = async (university = null, ppg = null, engine = 'tfidf', dataset = 'completo', groupBy = 'ppg') => {
+    let url = `/analytics/metrics/inter-cluster?engine=${engine}&dataset=${dataset}&group_by=${groupBy}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     const response = await api.get(url);

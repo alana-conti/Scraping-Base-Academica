@@ -48,7 +48,7 @@ from .scrapers.unifesspa import UnifesspaScraper
 from .scrapers.uemg import UemgScraper
 from .scrapers.unitau import UnitauScraper
 import pandas as pd
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 import os
 from datetime import datetime
 from dotenv import load_dotenv
@@ -897,7 +897,7 @@ def semantic_search(
 def get_pdf(pub_id: int, part: int = 1, db: Session = Depends(get_db)):
     pub = crud.get_publication(db, pub_id)
     if not pub or not pub.caminho_local:
-        raise HTTPException(status_code=404, detail="PDF não encontrado no Drive")
+        raise HTTPException(status_code=404, detail="PDF não encontrado")
 
     paths = [p.strip() for p in pub.caminho_local.split("|")]
     if part < 1 or part > len(paths):
@@ -905,12 +905,15 @@ def get_pdf(pub_id: int, part: int = 1, db: Session = Depends(get_db)):
 
     filepath = paths[part - 1]
 
+    if filepath.startswith("http://") or filepath.startswith("https://"):
+        return RedirectResponse(url=filepath, status_code=307)
+
     if not os.path.exists(filepath):
         # Tenta sanitizar o caminho se for Windows
         filepath = filepath.replace("\\", "/")
         if not os.path.exists(filepath):
             raise HTTPException(
-                status_code=404, detail=f"Arquivo não encontrado no disco: {filepath}"
+                status_code=404, detail=f"Arquivo não encontrado: {filepath}"
             )
 
     return FileResponse(filepath, media_type="application/pdf")
@@ -1470,11 +1473,12 @@ def get_intra_cluster_metrics(
     ppg: str = None,
     engine: str = "tfidf",
     dataset: str = "completo",
+    group_by: str = "ppg",
     db: Session = Depends(get_db),
 ):
     """
-    Calcula a Coesão Temática (Similaridade Intra-Cluster) para cada PPG.
-    Média da distância de cosseno pairwise entre todos os vetores dentro do PPG.
+    Calcula a Coesão Temática (Similaridade Intra-Cluster) para cada PPG, Região ou Nota CAPES.
+    Média da distância de cosseno pairwise entre todos os vetores dentro do PPG/Região/Nota.
     """
     model_cls = (
         models.PublicationEmbeddingReduzido
@@ -1501,8 +1505,8 @@ def get_intra_cluster_metrics(
 
     results = query.all()
 
-    ppg_vectors = {}
-    ppg_info = {}
+    group_vectors = {}
+    group_info = {}
     for r in results:
         if engine == "tfidf":
             target_field = (
@@ -1529,21 +1533,34 @@ def get_intra_cluster_metrics(
                 ppg_sigla = (
                     r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
                 )
-                ppg_name = f"{ppg_sigla}/{uni_name}"
-                if ppg_name not in ppg_vectors:
-                    ppg_vectors[ppg_name] = []
-                    ppg_info[ppg_name] = {
-                        "regiao": r.publication.ppg.university.region
-                        if r.publication.ppg.university
-                        else "N/A",
-                        "nota": str(r.publication.ppg.nota_capes)
-                        if r.publication.ppg.nota_capes
-                        else "N/A",
+                regiao = (
+                    r.publication.ppg.university.region
+                    if r.publication.ppg.university and r.publication.ppg.university.region
+                    else "N/A"
+                )
+                nota = (
+                    str(r.publication.ppg.nota_capes)
+                    if r.publication.ppg.nota_capes
+                    else "N/A"
+                )
+
+                if group_by == "regiao":
+                    group_key = regiao
+                elif group_by == "nota":
+                    group_key = f"Nota {nota}" if nota != "N/A" else "Sem Nota"
+                else:  # "ppg"
+                    group_key = f"{ppg_sigla}/{uni_name}"
+
+                if group_key not in group_vectors:
+                    group_vectors[group_key] = []
+                    group_info[group_key] = {
+                        "regiao": regiao,
+                        "nota": nota,
                         "ano_criacao": r.publication.ppg.ano_criacao
                         if r.publication.ppg.ano_criacao
                         else None,
                     }
-                ppg_vectors[ppg_name].append(v)
+                group_vectors[group_key].append(v)
             except:
                 continue
 
@@ -1551,7 +1568,7 @@ def get_intra_cluster_metrics(
     import numpy as np
 
     metrics = []
-    for ppg, vectors in ppg_vectors.items():
+    for key, vectors in group_vectors.items():
         size = len(vectors)
         if size > 1:
             X = np.array(vectors)
@@ -1566,12 +1583,12 @@ def get_intra_cluster_metrics(
 
         metrics.append(
             {
-                "ppg": ppg,
+                "ppg": key,
                 "cohesion": cohesion,
                 "size": size,
-                "regiao": ppg_info[ppg]["regiao"],
-                "nota": ppg_info[ppg]["nota"],
-                "ano_criacao": ppg_info[ppg]["ano_criacao"],
+                "regiao": group_info[key]["regiao"],
+                "nota": group_info[key]["nota"],
+                "ano_criacao": group_info[key]["ano_criacao"],
             }
         )
 
@@ -1585,11 +1602,12 @@ def get_inter_cluster_metrics(
     ppg: str = None,
     engine: str = "tfidf",
     dataset: str = "completo",
+    group_by: str = "ppg",
     db: Session = Depends(get_db),
 ):
     """
-    Calcula a Proximidade Semântica (Similaridade Inter-Cluster) entre PPGs.
-    Calcula o centróide por PPG e a similaridade de cosseno cruzada entre eles.
+    Calcula a Proximidade Semântica (Similaridade Inter-Cluster) entre PPGs, Regiões ou Notas CAPES.
+    Calcula o centróide por grupo e a similaridade de cosseno cruzada entre eles.
     """
     model_cls = (
         models.PublicationEmbeddingReduzido
@@ -1616,8 +1634,8 @@ def get_inter_cluster_metrics(
 
     results = query.all()
 
-    ppg_vectors = {}
-    ppg_info = {}
+    group_vectors = {}
+    group_info = {}
     for r in results:
         if engine == "tfidf":
             target_field = (
@@ -1644,21 +1662,37 @@ def get_inter_cluster_metrics(
                 ppg_sigla = (
                     r.publication.ppg.sigla if r.publication.ppg.sigla else "N/A"
                 )
-                ppg_name = f"{ppg_sigla}/{uni_name}"
-                if ppg_name not in ppg_vectors:
-                    ppg_vectors[ppg_name] = []
-                    ppg_info[ppg_name] = {
-                        "name": ppg_name,
-                        "full_name": r.publication.ppg.nome_programa,
-                        "universidade": uni_name,
-                        "nota": str(r.publication.ppg.nota_capes)
-                        if r.publication.ppg.nota_capes
-                        else "N/A",
-                        "regiao": r.publication.ppg.university.region
-                        if r.publication.ppg.university
-                        else "N/A",
+                regiao = (
+                    r.publication.ppg.university.region
+                    if r.publication.ppg.university and r.publication.ppg.university.region
+                    else "N/A"
+                )
+                nota = (
+                    str(r.publication.ppg.nota_capes)
+                    if r.publication.ppg.nota_capes
+                    else "N/A"
+                )
+
+                if group_by == "regiao":
+                    group_key = regiao
+                    full_name = f"Região {regiao}" if regiao != "N/A" else "Região Desconhecida"
+                elif group_by == "nota":
+                    group_key = f"Nota {nota}" if nota != "N/A" else "Sem Nota"
+                    full_name = f"Programas Nota CAPES {nota}" if nota != "N/A" else "Sem Nota CAPES"
+                else:  # "ppg"
+                    group_key = f"{ppg_sigla}/{uni_name}"
+                    full_name = r.publication.ppg.nome_programa
+
+                if group_key not in group_vectors:
+                    group_vectors[group_key] = []
+                    group_info[group_key] = {
+                        "name": group_key,
+                        "full_name": full_name,
+                        "group": uni_name if group_by == "ppg" else (regiao if group_by == "regiao" else nota),
+                        "nota": nota,
+                        "regiao": regiao,
                     }
-                ppg_vectors[ppg_name].append(v)
+                group_vectors[group_key].append(v)
             except:
                 continue
 
@@ -1666,15 +1700,18 @@ def get_inter_cluster_metrics(
     from sklearn.metrics.pairwise import cosine_similarity
 
     centroids = []
-    ppg_names = []
-    ppg_sizes = []
+    group_names = []
+    group_sizes = []
 
-    for ppg, vectors in ppg_vectors.items():
+    sorted_group_keys = sorted(group_vectors.keys())
+
+    for key in sorted_group_keys:
+        vectors = group_vectors[key]
         X = np.array(vectors)
         centroid = np.mean(X, axis=0)
         centroids.append(centroid)
-        ppg_names.append(ppg)
-        ppg_sizes.append(len(vectors))
+        group_names.append(key)
+        group_sizes.append(len(vectors))
 
     if not centroids:
         return {"nodes": [], "links": [], "matrix": [], "labels": []}
@@ -1683,35 +1720,56 @@ def get_inter_cluster_metrics(
     sim_matrix = cosine_similarity(centroids_matrix)
 
     nodes = []
-    for i, name in enumerate(ppg_names):
+    for i, name in enumerate(group_names):
         nodes.append(
             {
                 "id": name,
                 "name": name,
-                "full_name": ppg_info[name]["full_name"],
-                "group": ppg_info[name]["universidade"],
-                "count": ppg_sizes[i],
-                "val": max(2, np.log(ppg_sizes[i] + 1) * 3),  # Fator visual pro Node
-                "nota": ppg_info[name]["nota"],
-                "regiao": ppg_info[name]["regiao"],
+                "full_name": group_info[name]["full_name"],
+                "group": group_info[name]["group"],
+                "count": group_sizes[i],
+                "val": max(2, np.log(group_sizes[i] + 1) * 3),
+                "nota": group_info[name]["nota"],
+                "regiao": group_info[name]["regiao"],
             }
         )
 
     links = []
-    threshold = 0.5  # Arestas formadas apenas para similaridade > 0.5
-    for i in range(len(ppg_names)):
-        for j in range(i + 1, len(ppg_names)):
-            sim = float(sim_matrix[i][j])
-            if sim > threshold:
+    if group_by == "ppg":
+        # Para cada PPG, conectar com os 3 PPGs mais similares (Direcionado k-NN, k=3)
+        n = len(group_names)
+        for i in range(n):
+            similarities = []
+            for j in range(n):
+                if i != j:
+                    similarities.append((float(sim_matrix[i][j]), j))
+            
+            # Ordena por similaridade decrescente e pega os 3 mais similares
+            similarities.sort(key=lambda x: x[0], reverse=True)
+            top_3 = similarities[:3]
+            
+            for sim, j in top_3:
                 links.append(
-                    {"source": ppg_names[i], "target": ppg_names[j], "weight": sim}
+                    {
+                        "source": group_names[i],
+                        "target": group_names[j],
+                        "weight": sim
+                    }
+                )
+    else:
+        # Para agrupamentos macro (Região e Nota), mantém conexões completas
+        for i in range(len(group_names)):
+            for j in range(i + 1, len(group_names)):
+                sim = float(sim_matrix[i][j])
+                links.append(
+                    {"source": group_names[i], "target": group_names[j], "weight": sim}
                 )
 
     return {
         "nodes": nodes,
         "links": links,
         "matrix": sim_matrix.tolist(),
-        "labels": ppg_names,
+        "labels": group_names,
     }
 
 
