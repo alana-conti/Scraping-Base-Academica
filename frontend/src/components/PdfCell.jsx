@@ -8,10 +8,11 @@ const PdfCell = ({ link_pdf, caminho_local, pub_id }) => {
     const [dropUp, setDropUp] = useState(false);
     const [dropdownStyle, setDropdownStyle] = useState({});
     const containerRef = useRef(null);
+    const dropdownRef = useRef(null);
 
     const handleTrack = () => {
         trackPublicationView(pub_id);
-        setIsOpen(false);
+        setTimeout(() => setIsOpen(false), 0);
     };
 
     const updatePosition = () => {
@@ -50,7 +51,9 @@ const PdfCell = ({ link_pdf, caminho_local, pub_id }) => {
     // Fechar dropdown ao clicar fora ou ao rolar
     useEffect(() => {
         const handleClose = (event) => {
-            if (containerRef.current && !containerRef.current.contains(event.target)) {
+            const clickedInsideContainer = containerRef.current && containerRef.current.contains(event.target);
+            const clickedInsideDropdown = dropdownRef.current && dropdownRef.current.contains(event.target);
+            if (!clickedInsideContainer && !clickedInsideDropdown) {
                 setIsOpen(false);
             }
         };
@@ -83,6 +86,7 @@ const PdfCell = ({ link_pdf, caminho_local, pub_id }) => {
     const renderDropdownContent = () => {
         const content = (
             <div 
+                ref={dropdownRef}
                 style={dropdownStyle}
                 className={`rounded-xl bg-white shadow-2xl ring-1 ring-black ring-opacity-5 focus:outline-none overflow-hidden border border-gray-100 animate-in fade-in zoom-in duration-200 ${
                     dropUp ? 'origin-bottom-right' : 'origin-top-right'
