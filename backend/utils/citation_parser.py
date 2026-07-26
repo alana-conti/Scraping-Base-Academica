@@ -180,15 +180,24 @@ def build_citation_extraction_prompt(raw_references_text: str) -> str:
         "- Cada referência geralmente começa com o nome do autor em caixa alta (ex: 'SILVA, J.') "
         "ou numeração (ex: '[1]', '1.').\n"
         "- Referências que começam com '__' indicam repetição do autor da referência anterior "
-        "- segmente normalmente, mas copie o campo 'author' da referência anterior.\n"
+        "- segmente normalmente, mas copie o campo 'authors' da referência anterior.\n"
         "- Junte linhas quebradas de uma mesma referência (uma referência pode ocupar múltiplas linhas).\n"
         "- Preserve o texto original de cada referência no campo 'raw_text'.\n\n"
-        "REGRAS IMPORTANTES SOBRE O AUTOR:\n"
-        "- Algumas referências começam com '__' (ex: '__, A. C. Some title...'). Isto significa que o autor é o MESMO da referência anterior.\n"
-        "- Ao processar uma referência com '__', copie o campo 'author' da referência imediatamente anterior para esta referência.\n\n"
+        "REGRAS IMPORTANTES SOBRE OS AUTORES:\n"
+        "- Algumas referências começam com '__' (ex: '__, A. C. Some title...'). Isto significa que os autores são OS MESMOS da referência anterior.\n"
+        "- Ao processar uma referência com '__', copie o campo 'authors' da referência imediatamente anterior.\n"
+        "- Para referências com múltiplos autores, SEPARA cada autor individualmente na lista.\n"
+        "- Formato de cada autor: 'SOBRENOME, Prenome' ou 'SOBRENOME, P. C.' (caixa alta no sobrenome).\n"
+        "- Podem ter casos em que os autores são separados por vírgula (,) ao invés de ponto e vírgula (;).\n"
+        "- Exemplos de separação:\n"
+        "  * SILVA, J. P.; SANTOS, M. → [\"SILVA, J. P.\", \"SANTOS, M.\"]\n"
+        "  * SOUZA, A., LIMA, B., OLIVEIRA, C. → [\"SOUZA, A.\", \"LIMA, B.\", \"OLIVEIRA, C.\"]\n"
+        "  * ALMEIDA, A. e COSTA, B. → [\"ALMEIDA, A.\", \"COSTA, B.\"]\n"
+        "- Se houver apenas um autor, retorne uma lista com um elemento.\n"
+        "- Se não conseguir identificar múltiplos autores claramente, retorne como um único autor na lista.\n\n"
         "CAMPOS A EXTRAIR POR REFERÊNCIA:\n"
         "- raw_text: O texto bruto original da referência segmentada (preservado tal qual).\n"
-        "- author: O nome do autor principal em caixa alta (ex: 'SOBRENOME, Prenome' ou 'SOBRENOME, P. C.'). Se '__', repita o author anterior.\n"
+        "- authors: Lista de autores em caixa alta, na ordem que aparecem. Formato: [\"SOBRENOME, Prenome\", ...].\n"
         "- title: O título principal da obra citada.\n"
         "- year: O ano de publicação (inteiro). Se não houver, use null.\n"
         "- type: Classificação ('Artigo de Periódico', 'Livro', 'Capítulo de Livro', 'Dissertação/Tese', 'Trabalho em Congresso/Anais', 'Outros').\n"
@@ -512,7 +521,6 @@ def collect_vision_fallback_pipeline(
                 new_ref = models.CitedReference(
                     publication_id=pub_id,
                     raw_text=ref_text.strip(),
-                    validation_status="approved",
                 )
                 db.add(new_ref)
                 total_references_inserted += 1
@@ -616,7 +624,10 @@ def create_citation_parser_batch_file(
                                             "type": "object",
                                             "properties": {
                                                 "raw_text": {"type": ["string", "null"]},
-                                                "author": {"type": ["string", "null"]},
+                                                "authors": {
+                                                    "type": "array",
+                                                    "items": {"type": "string"},
+                                                },
                                                 "title": {"type": ["string", "null"]},
                                                 "year": {"type": ["integer", "null"]},
                                                 "type": {"type": ["string", "null"]},
@@ -624,7 +635,7 @@ def create_citation_parser_batch_file(
                                             },
                                             "required": [
                                                 "raw_text",
-                                                "author",
+                                                "authors",
                                                 "title",
                                                 "year",
                                                 "type",
@@ -667,13 +678,15 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
         return exact_canonical.id, False
 
     # 2. Verifica correspondência em Aliases
-    alias = (
-        db.query(models.AuthorAlias)
-        .filter(models.AuthorAlias.alias_name == raw_author.strip())
-        .first()
-    )
-    if alias:
-        return alias.canonical_author_id, False
+    # Nomes abreviados nunca devem ser resolvidos por alias
+    if not is_abbreviated_name(raw_author):
+        alias = (
+            db.query(models.AuthorAlias)
+            .filter(models.AuthorAlias.alias_name == raw_author.strip())
+            .first()
+        )
+        if alias:
+            return alias.canonical_author_id, False
 
     # 3. Lógica de detecção de ambiguidade (iniciais de prenome)
     # Ex: CONTI, A. ou CONTI, A. C.
@@ -701,26 +714,27 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
         if len(matching_candidates) > 1:
             # Conflito de ambiguidade detectado (ex: CONTI, Alana e CONTI, Amanda)
             chosen = matching_candidates[0]
-            chosen.validation_need = 1
-            db.commit()
             return chosen.id, True
         elif len(matching_candidates) == 1:
-            # Apenas um candidato correspondente. Associa e insere como alias próprio
+            # Apenas um candidato correspondente
             chosen = matching_candidates[0]
-            try:
-                new_alias = models.AuthorAlias(
-                    canonical_author_id=chosen.id, alias_name=raw_author.strip()
-                )
-                db.add(new_alias)
-                db.commit()
-            except Exception:
-                db.rollback()
-            return chosen.id, False
+            # Só cria alias se NÃO for nome abreviado
+            if not is_abbreviated_name(raw_author):
+                try:
+                    new_alias = models.AuthorAlias(
+                        canonical_author_id=chosen.id, alias_name=raw_author.strip()
+                    )
+                    db.add(new_alias)
+                    db.commit()
+                except Exception:
+                    db.rollback()
+            # Nomes abreviados sempre retornam ambiguidade=True
+            return chosen.id, is_abbreviated_name(raw_author)
 
     # 4. Caso contrário, cria um novo autor canônico e registra seu alias próprio
     try:
         new_author = models.CanonicalAuthor(
-            canonical_name=raw_author.strip(), validation_need=0
+            canonical_name=raw_author.strip()
         )
         db.add(new_author)
         db.commit()
@@ -744,6 +758,48 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
         return None, False
 
 
+def resolve_authors_entities(
+    db: Session, raw_authors: list
+) -> tuple:
+    """
+    Resolve uma lista de autores para CanonicalAuthor.
+    Retorna: (lista_de_ids, lista_de_validation_need)
+    
+    Cada autor retorna independentemente:
+    - author_id: id do CanonicalAuthor resolvido
+    - validation_need: 0 (aprovado) | 1 (pendente de curadoria)
+    """
+    resolved_ids = []
+    validation_needs = []
+
+    for raw_author in (raw_authors or []):
+        if not raw_author or not raw_author.strip():
+            continue
+        author_id, is_ambiguous = resolve_author_entity(db, raw_author)
+        if author_id:
+            resolved_ids.append(author_id)
+            validation_needs.append(1 if is_ambiguous else 0)
+
+    return resolved_ids, validation_needs
+
+
+def is_abbreviated_name(name: str) -> bool:
+    """
+    Verifica se o nome contém apenas iniciais (abreviado).
+    Exemplos: "CONTI, A." → True, "CONTI, Alana" → False
+    """
+    if not name or "," not in name:
+        return False
+
+    parts = name.split(",", 1)
+    if len(parts) < 2:
+        return False
+
+    prenome = parts[1].strip()
+    # Se o prenome é só inicial(is) com ou sem ponto, é abreviado
+    return bool(re.match(r"^[A-Z]\.?\s*([A-Z]\.?\s*)*$", prenome))
+
+
 def normalize_title(title: str) -> str:
     if not title:
         return ""
@@ -754,29 +810,50 @@ def normalize_title(title: str) -> str:
 
 
 def find_similar_cited_reference(
-    db: Session, canonical_author_id, parsed_title, parsed_year
+    db: Session, author_ids: list, parsed_title: str, parsed_year: int
 ):
-    query = db.query(models.CitedReference)
+    """
+    Busca referência similar para deduplicação.
+    Estratégia:
+    1. Se há título normalizado: busca por título + ano (mais restritivo)
+    2. Se há apenas autores: busca por conjunto de autores
+    3. Fallback: retorna None
+    """
+    if not parsed_title and not author_ids:
+        return None
 
-    if canonical_author_id:
-        query = query.filter(
-            models.CitedReference.canonical_author_id == canonical_author_id
-        )
-
+    # Estratégia 1: Título + ano (mais confiável)
     if parsed_title:
         normalized = normalize_title(parsed_title)
-        candidates = query.filter(
+        query = db.query(models.CitedReference).filter(
             models.CitedReference.parsed_title.isnot(None)
-        ).all()
+        )
+
+        if parsed_year:
+            query = query.filter(models.CitedReference.parsed_year == parsed_year)
+
+        candidates = query.all()
         for c in candidates:
             if normalize_title(c.parsed_title) == normalized:
-                if parsed_year and c.parsed_year == parsed_year:
+                # Verifica se os autores são compatíveis
+                if author_ids and c.authors:
+                    existing_author_ids = {a.id for a in c.authors}
+                    if set(author_ids) == existing_author_ids:
+                        return c
+                elif not author_ids and not c.authors:
                     return c
-                if not parsed_year and not c.parsed_year:
-                    return c
-    elif parsed_year:
-        query = query.filter(models.CitedReference.parsed_year == parsed_year)
-        return query.first()
+
+    # Estratégia 2: Apenas autores (menos restritivo)
+    if author_ids and len(author_ids) >= 2:
+        # Busca referências com exatamente o mesmo conjunto de autores
+        for ref in db.query(models.CitedReference).all():
+            ref_author_ids = {a.id for a in ref.authors}
+            if set(author_ids) == ref_author_ids:
+                # Verifica ano se disponível
+                if parsed_year and ref.parsed_year == parsed_year:
+                    return ref
+                if not parsed_year and not ref.parsed_year:
+                    return ref
 
     return None
 
@@ -1375,19 +1452,18 @@ def collect_citation_parsing_pipeline(
                     if not raw_text or len(raw_text.strip()) < 15:
                         continue
 
-                    raw_author = item.get("author")
-                    author_id, is_ambiguous = resolve_author_entity(db, raw_author)
+                    raw_authors = item.get("authors", [])
+                    author_ids, validation_needs = resolve_authors_entities(db, raw_authors)
 
                     existing = find_similar_cited_reference(
-                        db, author_id, item.get("title"), item.get("year")
+                        db, author_ids, item.get("title"), item.get("year")
                     )
 
                     if existing:
                         link_publication_to_cited_reference(db, pub_id, existing.id)
                         reused_count += 1
                     else:
-                        validation = "pending" if is_ambiguous else "approved"
-                        if is_ambiguous:
+                        if any(vn == 1 for vn in validation_needs):
                             ambiguity_count += 1
 
                         new_ref = models.CitedReference(
@@ -1397,11 +1473,21 @@ def collect_citation_parsing_pipeline(
                             parsed_year=item.get("year"),
                             publication_type=item.get("type", "Outros"),
                             university=item.get("university"),
-                            canonical_author_id=author_id,
-                            validation_status=validation,
                         )
                         db.add(new_ref)
                         db.flush()
+
+                        # Adiciona autores via tabela associativa (com validation_need individual)
+                        for idx, (author_id, val_need) in enumerate(zip(author_ids, validation_needs)):
+                            db.execute(
+                                models.cited_reference_authors.insert().values(
+                                    cited_reference_id=new_ref.id,
+                                    canonical_author_id=author_id,
+                                    ordem=idx + 1,
+                                    validation_need=val_need,
+                                )
+                            )
+
                         link_publication_to_cited_reference(db, pub_id, new_ref.id)
                         success_count += 1
                 except Exception as e:

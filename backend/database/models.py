@@ -16,6 +16,25 @@ publication_cited_references = Table(
     ),
 )
 
+cited_reference_authors = Table(
+    "cited_reference_authors",
+    Base.metadata,
+    Column(
+        "cited_reference_id",
+        Integer,
+        ForeignKey("cited_references.id"),
+        primary_key=True,
+    ),
+    Column(
+        "canonical_author_id",
+        Integer,
+        ForeignKey("canonical_authors.id"),
+        primary_key=True,
+    ),
+    Column("ordem", Integer, nullable=True),
+    Column("validation_need", Integer, nullable=False, default=0),  # 0=aprovado, 1=pendente
+)
+
 
 class University(Base):
     __tablename__ = "universities"
@@ -268,20 +287,18 @@ class CitedReference(Base):
     publication_type = Column(String, nullable=True)
     university = Column(String, nullable=True)
 
-    canonical_author_id = Column(
-        Integer, ForeignKey("canonical_authors.id"), nullable=True
-    )
-    validation_status = Column(
-        String, nullable=False, default="pending"
-    )  # 'pending' | 'approved'
-
     publication = relationship("Publication", back_populates="cited_references")
     publications = relationship(
         "Publication",
         secondary=publication_cited_references,
         back_populates="cited_references_shared",
     )
-    canonical_author = relationship("CanonicalAuthor", back_populates="references")
+    authors = relationship(
+        "CanonicalAuthor",
+        secondary=cited_reference_authors,
+        back_populates="references",
+        order_by="cited_reference_authors.c.ordem",
+    )
 
 
 class CanonicalAuthor(Base):
@@ -289,9 +306,12 @@ class CanonicalAuthor(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     canonical_name = Column(String, unique=True, nullable=False)  # ex: CONTI, Alana
-    validation_need = Column(Integer, nullable=False, default=0)  # boolean (0 ou 1)
 
-    references = relationship("CitedReference", back_populates="canonical_author")
+    references = relationship(
+        "CitedReference",
+        secondary=cited_reference_authors,
+        back_populates="authors",
+    )
     aliases = relationship(
         "AuthorAlias", back_populates="canonical_author", cascade="all, delete-orphan"
     )

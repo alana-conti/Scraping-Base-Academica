@@ -1886,6 +1886,7 @@ def get_motion_chart_data(
 
 class ResolveConflictDTO(BaseModel):
     reference_id: int
+    author_id: int  # qual autor da referência está em conflito
     action: str  # "associate" | "create_new" | "keep_current"
     candidate_author_id: Optional[int] = None
     new_author_name: Optional[str] = None
@@ -2023,24 +2024,30 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
     """
     Retorna as citações pendentes de validação manual devido a homônimos ou iniciais parecidas.
     """
+    # Busca referências que têm pelo menos um autor com validation_need=1
     pending_refs = (
         db.query(models.CitedReference)
         .options(
-            joinedload(models.CitedReference.canonical_author),
+            joinedload(models.CitedReference.authors),
             joinedload(models.CitedReference.publication),
         )
-        .filter(
-            models.CitedReference.validation_status == "pending",
-            models.CitedReference.canonical_author_id.isnot(None),
+        .join(
+            models.cited_reference_authors,
+            models.CitedReference.id == models.cited_reference_authors.c.cited_reference_id,
         )
+        .filter(
+            models.cited_reference_authors.c.validation_need == 1,
+        )
+        .distinct()
         .all()
     )
 
     results = []
     for ref in pending_refs:
         candidates = []
-        if ref.canonical_author:
-            name = ref.canonical_author.canonical_name.upper()
+        # Verifica cada autor da referência para ambiguidade
+        for author in ref.authors:
+            name = author.canonical_name.upper()
             match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])", name)
             if match:
                 surname = match.group(1).strip()
@@ -2063,10 +2070,15 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
                         if (
                             c_surname == surname
                             and c_initial == initial
-                            and c.id != ref.canonical_author.id
+                            and c.id != author.id
                         ):
                             candidates.append(
-                                {"id": c.id, "canonical_name": c.canonical_name}
+                                {
+                                    "author_id": author.id,
+                                    "author_name": author.canonical_name,
+                                    "candidate_id": c.id,
+                                    "candidate_name": c.canonical_name,
+                                }
                             )
 
         results.append(
@@ -2081,12 +2093,10 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
                 "publication_title": ref.publication.titulo
                 if ref.publication
                 else "N/A",
-                "current_author": {
-                    "id": ref.canonical_author_id,
-                    "canonical_name": ref.canonical_author.canonical_name
-                    if ref.canonical_author
-                    else "N/A",
-                },
+                "authors": [
+                    {"id": a.id, "canonical_name": a.canonical_name}
+                    for a in ref.authors
+                ],
                 "candidates": candidates,
             }
         )
@@ -2106,6 +2116,19 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
     if not ref:
         raise HTTPException(status_code=404, detail="Referência citada não encontrada.")
 
+    # Encontra o autor específico na referência
+    author_to_resolve = None
+    for author in ref.authors:
+        if author.id == dto.author_id:
+            author_to_resolve = author
+            break
+
+    if not author_to_resolve:
+        raise HTTPException(
+            status_code=404,
+            detail="Autor não encontrado na referência.",
+        )
+
     if dto.action == "associate":
         if not dto.candidate_author_id:
             raise HTTPException(
@@ -2122,27 +2145,41 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
                 status_code=404, detail="Autor candidato não encontrado."
             )
 
-        ref.canonical_author_id = candidate.id
-        ref.validation_status = "approved"
+        # Remove o autor antigo da referência e adiciona o novo
+        ref.authors.remove(author_to_resolve)
+        if candidate not in ref.authors:
+            ref.authors.append(candidate)
 
         # Cria alias para associar a grafia antiga à nova
-        alias_name = ref.raw_text.split(",")[0]
+        alias_name = author_to_resolve.canonical_name
         existing_alias = (
             db.query(models.AuthorAlias)
             .filter(
                 models.AuthorAlias.canonical_author_id == candidate.id,
-                models.AuthorAlias.alias_name == ref.raw_text,
+                models.AuthorAlias.alias_name == alias_name,
             )
             .first()
         )
         if not existing_alias:
             try:
                 new_alias = models.AuthorAlias(
-                    canonical_author_id=candidate.id, alias_name=ref.raw_text[:100]
+                    canonical_author_id=candidate.id, alias_name=alias_name[:100]
                 )
                 db.add(new_alias)
             except Exception:
                 db.rollback()
+
+        # Atualiza validation_need na tabela associativa para o novo autor
+        author_link = (
+            db.query(models.cited_reference_authors)
+            .filter(
+                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
+                models.cited_reference_authors.c.canonical_author_id == candidate.id,
+            )
+            .first()
+        )
+        if author_link:
+            author_link.validation_need = 0
 
     elif dto.action == "create_new":
         if not dto.new_author_name:
@@ -2151,23 +2188,45 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
             )
 
         new_author = models.CanonicalAuthor(
-            canonical_name=dto.new_author_name, validation_need=0
+            canonical_name=dto.new_author_name
         )
         db.add(new_author)
         db.commit()
 
-        ref.canonical_author_id = new_author.id
-        ref.validation_status = "approved"
+        # Remove o autor antigo e adiciona o novo
+        ref.authors.remove(author_to_resolve)
+        if new_author not in ref.authors:
+            ref.authors.append(new_author)
 
         new_alias = models.AuthorAlias(
             canonical_author_id=new_author.id, alias_name=dto.new_author_name
         )
         db.add(new_alias)
 
+        # Atualiza validation_need na tabela associativa para o novo autor
+        author_link = (
+            db.query(models.cited_reference_authors)
+            .filter(
+                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
+                models.cited_reference_authors.c.canonical_author_id == new_author.id,
+            )
+            .first()
+        )
+        if author_link:
+            author_link.validation_need = 0
+
     elif dto.action == "keep_current":
-        ref.validation_status = "approved"
-        if ref.canonical_author:
-            ref.canonical_author.validation_need = 0
+        # Atualiza validation_need na tabela associativa
+        author_link = (
+            db.query(models.cited_reference_authors)
+            .filter(
+                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
+                models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+            )
+            .first()
+        )
+        if author_link:
+            author_link.validation_need = 0
 
     db.commit()
     return {"status": "success", "message": "Conflito resolvido com sucesso."}
@@ -2188,12 +2247,14 @@ def list_citations(
     Busca paginada e estruturada das referências bibliográficas do acervo.
     """
     query = db.query(models.CitedReference).options(
-        joinedload(models.CitedReference.canonical_author),
+        joinedload(models.CitedReference.authors),
         joinedload(models.CitedReference.publication),
     )
 
     if search_author:
-        query = query.join(models.CanonicalAuthor).filter(
+        query = query.join(
+            models.CitedReference.authors
+        ).filter(
             models.CanonicalAuthor.canonical_name.ilike(f"%{search_author}%")
         )
     if search_title:
@@ -2220,12 +2281,20 @@ def list_citations(
                 "parsed_year": item.parsed_year or "N/A",
                 "publication_type": item.publication_type or "Outros",
                 "university": item.university or "N/A",
-                "validation_status": item.validation_status,
+                "validation_status": "approved" if all(
+                    link.validation_need == 0 for link in db.query(models.cited_reference_authors).filter(
+                        models.cited_reference_authors.c.cited_reference_id == item.id
+                    ).all()
+                ) else "pending",
                 "publication_title": item.publication.titulo
                 if item.publication
                 else "N/A",
-                "author_name": item.canonical_author.canonical_name
-                if item.canonical_author
+                "authors": [
+                    {"id": a.id, "canonical_name": a.canonical_name}
+                    for a in item.authors
+                ],
+                "primary_author": item.authors[0].canonical_name
+                if item.authors
                 else "N/A",
                 "citing_publications": [
                     {"id": p.id, "titulo": p.titulo}
@@ -2242,13 +2311,18 @@ def get_citation_network(limit_nodes: int = 100, db: Session = Depends(get_db)):
     """
     Gera a rede de co-citação e as métricas cientométricas (Degree e Betweenness).
     """
+    # Busca referências onde todos os autores estão aprovados (validation_need=0)
     refs = (
         db.query(models.CitedReference)
-        .options(joinedload(models.CitedReference.canonical_author))
-        .filter(
-            models.CitedReference.canonical_author_id.isnot(None),
-            models.CitedReference.validation_status == "approved",
+        .options(joinedload(models.CitedReference.authors))
+        .join(
+            models.cited_reference_authors,
+            models.CitedReference.id == models.cited_reference_authors.c.cited_reference_id,
         )
+        .filter(
+            models.cited_reference_authors.c.validation_need == 0,
+        )
+        .distinct()
         .all()
     )
 
@@ -2257,16 +2331,15 @@ def get_citation_network(limit_nodes: int = 100, db: Session = Depends(get_db)):
     author_id_to_name = {}
 
     for r in refs:
-        if not r.canonical_author:
-            continue
-        auth_id = r.canonical_author_id
-        auth_name = r.canonical_author.canonical_name
-        author_id_to_name[auth_id] = auth_name
-        author_counts[auth_id] = author_counts.get(auth_id, 0) + 1
+        for author in r.authors:
+            auth_id = author.id
+            auth_name = author.canonical_name
+            author_id_to_name[auth_id] = auth_name
+            author_counts[auth_id] = author_counts.get(auth_id, 0) + 1
 
-        if r.publication_id not in pub_to_authors:
-            pub_to_authors[r.publication_id] = set()
-        pub_to_authors[r.publication_id].add(auth_id)
+            if r.publication_id not in pub_to_authors:
+                pub_to_authors[r.publication_id] = set()
+            pub_to_authors[r.publication_id].add(auth_id)
 
     co_citations = {}
     for pub_id, auth_set in pub_to_authors.items():
