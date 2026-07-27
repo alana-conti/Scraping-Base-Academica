@@ -332,7 +332,7 @@ const CitationsAnalysis = ({ filters, refreshKey }) => {
                                     ) : (
                                         citations.map(c => (
                                             <tr key={c.id} className="hover:bg-slate-50/80 transition-all">
-                                                <td className="p-4 font-bold text-gray-900 whitespace-nowrap">{c.author_name}</td>
+                                                <td className="p-4 font-bold text-gray-900 whitespace-nowrap">{c.primary_author}</td>
                                                 <td className="p-4 text-gray-700 max-w-xs truncate" title={c.parsed_title}>{c.parsed_title}</td>
                                                 <td className="p-4 text-gray-500 text-center font-bold">{c.parsed_year}</td>
                                                 <td className="p-4 whitespace-nowrap">

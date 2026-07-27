@@ -80,14 +80,17 @@ const AdminControl = () => {
             const data = await getPendingConflicts();
             setConflicts(data || []);
             
-            // Initialize curate actions state for each conflict
+            // Initialize curate actions: one entry per (refId-authorId)
             const initialActions = {};
             (data || []).forEach(c => {
-                initialActions[c.id] = {
-                    action: c.candidates && c.candidates.length > 0 ? 'associate' : 'create_new',
-                    candidateId: c.candidates && c.candidates.length > 0 ? c.candidates[0].id : '',
-                    newName: c.current_author ? c.current_author.canonical_name : ''
-                };
+                (c.authors || []).forEach(a => {
+                    const key = `${c.id}-${a.author_id}`;
+                    initialActions[key] = {
+                        action: a.candidates && a.candidates.length > 0 ? 'associate' : 'create_new',
+                        candidateId: a.candidates && a.candidates.length > 0 ? a.candidates[0].candidate_id : '',
+                        newName: a.author_name || ''
+                    };
+                });
             });
             setCurateActions(initialActions);
         } catch (error) {
@@ -157,15 +160,17 @@ const AdminControl = () => {
         }));
     };
 
-    const submitResolution = async (refId) => {
-        const actionState = curateActions[refId];
+    const submitResolution = async (refId, authorId) => {
+        const key = `${refId}-${authorId}`;
+        const actionState = curateActions[key];
         if (!actionState) return;
 
-        setResolvingId(refId);
+        setResolvingId(key);
         try {
             const { action, candidateId, newName } = actionState;
             const res = await resolveConflict(
                 refId,
+                authorId,
                 action,
                 action === 'associate' ? parseInt(candidateId) : null,
                 action === 'create_new' ? newName : null
@@ -717,7 +722,6 @@ const AdminControl = () => {
                             ) : (
                                 <div className="space-y-6">
                                     {conflicts.map(c => {
-                                        const actionState = curateActions[c.id] || { action: 'create_new', candidateId: '', newName: '' };
                                         return (
                                             <div key={c.id} className="bg-slate-50 border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-2 gap-6 transition-all hover:shadow-sm">
                                                 {/* Left: Metadata */}
@@ -753,118 +757,128 @@ const AdminControl = () => {
                                                     </div>
                                                 </div>
 
-                                                {/* Right: Decision Panel */}
+                                                {/* Right: Decision Panel — Nested Authors */}
                                                 <div className="flex flex-col justify-between bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-4">
                                                     <div className="space-y-3">
                                                         <h4 className="text-[10px] font-black text-indigo-900 uppercase tracking-widest flex items-center gap-1">
-                                                            <UserCheck size={12} /> Ação Corretiva
+                                                            <UserCheck size={12} /> Autores Conflitantes ({c.authors.length})
                                                         </h4>
                                                         
-                                                        {/* Action Select Buttons */}
-                                                        <div className="grid grid-cols-3 gap-2">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleCurateChange(c.id, 'action', 'associate')}
-                                                                className={`px-2 py-2 rounded-lg border text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-1 ${
-                                                                    actionState.action === 'associate'
-                                                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
-                                                                        : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-slate-50'
-                                                                }`}
-                                                            >
-                                                                <span>Mesclar Autor</span>
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleCurateChange(c.id, 'action', 'create_new')}
-                                                                className={`px-2 py-2 rounded-lg border text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-1 ${
-                                                                    actionState.action === 'create_new'
-                                                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
-                                                                        : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-slate-50'
-                                                                }`}
-                                                            >
-                                                                <span>Criar Novo</span>
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleCurateChange(c.id, 'action', 'keep_current')}
-                                                                className={`px-2 py-2 rounded-lg border text-[10px] font-bold transition-all text-center flex flex-col items-center justify-center gap-1 ${
-                                                                    actionState.action === 'keep_current'
-                                                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
-                                                                        : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-slate-50'
-                                                                }`}
-                                                            >
-                                                                <span>Aprovar Atual</span>
-                                                            </button>
+                                                        <div className="space-y-3">
+                                                            {c.authors.map(author => {
+                                                                const key = `${c.id}-${author.author_id}`;
+                                                                const actionState = curateActions[key] || { action: 'create_new', candidateId: '', newName: '' };
+                                                                return (
+                                                                    <div key={author.author_id} className="bg-slate-50 border border-slate-250 rounded-lg p-3 space-y-2">
+                                                                        <div className="flex items-center gap-2 mb-1">
+                                                                            <span className="bg-amber-100 text-amber-800 text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider">
+                                                                                Conflito
+                                                                            </span>
+                                                                            <span className="text-[11px] font-extrabold text-gray-800">{author.author_name}</span>
+                                                                        </div>
+
+                                                                        {/* Action Buttons */}
+                                                                        <div className="grid grid-cols-3 gap-1.5">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleCurateChange(key, 'action', 'associate')}
+                                                                                className={`px-1.5 py-1.5 rounded border text-[9px] font-bold transition-all text-center ${
+                                                                                    actionState.action === 'associate'
+                                                                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
+                                                                                        : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-slate-50'
+                                                                                }`}
+                                                                            >
+                                                                                Mesclar
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleCurateChange(key, 'action', 'create_new')}
+                                                                                className={`px-1.5 py-1.5 rounded border text-[9px] font-bold transition-all text-center ${
+                                                                                    actionState.action === 'create_new'
+                                                                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
+                                                                                        : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-slate-50'
+                                                                                }`}
+                                                                            >
+                                                                                Criar Novo
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleCurateChange(key, 'action', 'keep_current')}
+                                                                                className={`px-1.5 py-1.5 rounded border text-[9px] font-bold transition-all text-center ${
+                                                                                    actionState.action === 'keep_current'
+                                                                                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
+                                                                                        : 'bg-white border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-slate-50'
+                                                                                }`}
+                                                                            >
+                                                                                Aprovar
+                                                                            </button>
+                                                                        </div>
+
+                                                                        {/* Action Details */}
+                                                                        <div className="text-xs leading-normal">
+                                                                            {actionState.action === 'associate' && (
+                                                                                <div className="space-y-1">
+                                                                                    <label className="block text-[9px] font-black text-gray-400 uppercase tracking-wider">
+                                                                                        Autor Canônico Alvo:
+                                                                                    </label>
+                                                                                    {author.candidates && author.candidates.length > 0 ? (
+                                                                                        <select
+                                                                                            value={actionState.candidateId}
+                                                                                            onChange={e => handleCurateChange(key, 'candidateId', e.target.value)}
+                                                                                            className="w-full bg-white border border-gray-200 rounded-lg px-2 py-1 text-[11px] focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-gray-700"
+                                                                                        >
+                                                                                            {author.candidates.map(cand => (
+                                                                                                <option key={cand.candidate_id} value={cand.candidate_id}>
+                                                                                                    {cand.candidate_name} (ID: #{cand.candidate_id})
+                                                                                                </option>
+                                                                                            ))}
+                                                                                        </select>
+                                                                                    ) : (
+                                                                                        <p className="text-[10px] text-amber-600 font-medium italic">
+                                                                                            Sem candidatos. Use "Criar Novo" ou "Aprovar".
+                                                                                        </p>
+                                                                                    )}
+                                                                                </div>
+                                                                            )}
+
+                                                                            {actionState.action === 'create_new' && (
+                                                                                <div className="space-y-1">
+                                                                                    <label className="block text-[9px] font-black text-gray-400 uppercase tracking-wider">
+                                                                                        Nome Canônico:
+                                                                                    </label>
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        value={actionState.newName}
+                                                                                        onChange={e => handleCurateChange(key, 'newName', e.target.value)}
+                                                                                        className="w-full bg-white border border-gray-200 rounded-lg px-2 py-1 text-[11px] focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-gray-700"
+                                                                                        placeholder="Ex: CONTI, Alana"
+                                                                                    />
+                                                                                </div>
+                                                                            )}
+
+                                                                            {actionState.action === 'keep_current' && (
+                                                                                <p className="text-[10px] text-indigo-700 font-bold">
+                                                                                    Aprovar: <span className="font-extrabold">{author.author_name}</span>
+                                                                                </p>
+                                                                            )}
+                                                                        </div>
+
+                                                                        {/* Resolve Button per Author */}
+                                                                        <div className="flex justify-end pt-1 border-t border-slate-100">
+                                                                            <Button
+                                                                                onClick={() => submitResolution(c.id, author.author_id)}
+                                                                                loading={resolvingId === key}
+                                                                                variant="primary"
+                                                                                className="text-[9px] font-black uppercase tracking-widest px-3 py-1 flex items-center gap-1 h-7 bg-indigo-600 hover:bg-indigo-700"
+                                                                            >
+                                                                                <UserCheck size={10} />
+                                                                                <span>Resolver</span>
+                                                                            </Button>
+                                                                        </div>
+                                                                    </div>
+                                                                );
+                                                            })}
                                                         </div>
-
-                                                        {/* Action Details Container */}
-                                                        <div className="bg-slate-50 border border-slate-250 rounded-lg p-3 text-xs leading-normal">
-                                                            {actionState.action === 'associate' && (
-                                                                <div className="space-y-2">
-                                                                    <label className="block text-[9px] font-black text-gray-400 uppercase tracking-wider">
-                                                                        Selecionar Autor Canônico Alvo:
-                                                                    </label>
-                                                                    {c.candidates && c.candidates.length > 0 ? (
-                                                                        <select
-                                                                            value={actionState.candidateId}
-                                                                            onChange={e => handleCurateChange(c.id, 'candidateId', e.target.value)}
-                                                                            className="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-gray-700"
-                                                                        >
-                                                                            {c.candidates.map(cand => (
-                                                                                <option key={cand.id} value={cand.id}>
-                                                                                    {cand.canonical_name} (ID: #{cand.id})
-                                                                                </option>
-                                                                            ))}
-                                                                        </select>
-                                                                    ) : (
-                                                                        <p className="text-[10px] text-amber-600 font-medium italic">
-                                                                            Nenhum candidato com iniciais idênticas no banco. Escolha "Criar Novo" ou "Aprovar Atual".
-                                                                        </p>
-                                                                    )}
-                                                                </div>
-                                                            )}
-
-                                                            {actionState.action === 'create_new' && (
-                                                                <div className="space-y-2">
-                                                                    <label className="block text-[9px] font-black text-gray-400 uppercase tracking-wider">
-                                                                        Nome Canônico Completo (Sobrenome, Prenome):
-                                                                    </label>
-                                                                    <input
-                                                                        type="text"
-                                                                        value={actionState.newName}
-                                                                        onChange={e => handleCurateChange(c.id, 'newName', e.target.value)}
-                                                                        className="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-gray-700"
-                                                                        placeholder="Ex: CONTI, Alana"
-                                                                    />
-                                                                    <p className="text-[9px] text-gray-450 leading-tight">
-                                                                        Esta ação cadastrará um novo registro canônico único para este autor de referência.
-                                                                    </p>
-                                                                </div>
-                                                            )}
-
-                                                            {actionState.action === 'keep_current' && (
-                                                                <div className="space-y-1">
-                                                                    <p className="text-[10px] text-indigo-700 font-bold">
-                                                                        Nome a ser aprovado: <span className="font-extrabold">{c.current_author?.canonical_name || 'N/A'}</span>
-                                                                    </p>
-                                                                    <p className="text-[9px] text-gray-400 leading-tight">
-                                                                        Aprova o nome atual como correto e remove o aviso de desambiguação deste registro.
-                                                                    </p>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="flex justify-end pt-2 border-t border-slate-100">
-                                                        <Button
-                                                            onClick={() => submitResolution(c.id)}
-                                                            loading={resolvingId === c.id}
-                                                            variant="primary"
-                                                            className="text-[10px] font-black uppercase tracking-widest px-4 py-2 flex items-center gap-1.5 h-8 bg-indigo-600 hover:bg-indigo-700"
-                                                        >
-                                                            <UserCheck size={12} />
-                                                            <span>Resolver</span>
-                                                        </Button>
                                                     </div>
                                                 </div>
                                             </div>

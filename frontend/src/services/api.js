@@ -368,9 +368,10 @@ export const getPendingConflicts = async () => {
     return response.data;
 };
 
-export const resolveConflict = async (referenceId, action, candidateAuthorId = null, newAuthorName = null) => {
+export const resolveConflict = async (referenceId, authorId, action, candidateAuthorId = null, newAuthorName = null) => {
     const response = await api.post('/api/citations/resolve-conflict', {
         reference_id: referenceId,
+        author_id: authorId,
         action,
         candidate_author_id: candidateAuthorId,
         new_author_name: newAuthorName

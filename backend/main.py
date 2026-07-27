@@ -2044,62 +2044,69 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
 
     results = []
     for ref in pending_refs:
-        candidates = []
+        authors_grouped = []
         # Verifica cada autor da referência para ambiguidade
         for author in ref.authors:
             name = author.canonical_name.upper()
             match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])", name)
-            if match:
-                surname = match.group(1).strip()
-                initial = match.group(2)
+            if not match:
+                continue
 
-                all_authors = (
-                    db.query(models.CanonicalAuthor)
-                    .filter(
-                        models.CanonicalAuthor.canonical_name.like(f"{surname}%,%")
-                    )
-                    .all()
+            surname = match.group(1).strip()
+            initial = match.group(2)
+
+            author_candidates = []
+            all_authors = (
+                db.query(models.CanonicalAuthor)
+                .filter(
+                    models.CanonicalAuthor.canonical_name.like(f"{surname}%,%")
                 )
-                for c in all_authors:
-                    c_upper = c.canonical_name.upper()
-                    c_match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])", c_upper)
-                    if c_match:
-                        c_surname = c_match.group(1).strip()
-                        c_initial = c_match.group(2)
-                        # Descarta o próprio autor de teste da citação
-                        if (
-                            c_surname == surname
-                            and c_initial == initial
-                            and c.id != author.id
-                        ):
-                            candidates.append(
-                                {
-                                    "author_id": author.id,
-                                    "author_name": author.canonical_name,
-                                    "candidate_id": c.id,
-                                    "candidate_name": c.canonical_name,
-                                }
-                            )
+                .all()
+            )
+            for c in all_authors:
+                c_upper = c.canonical_name.upper()
+                c_match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])", c_upper)
+                if c_match:
+                    c_surname = c_match.group(1).strip()
+                    c_initial = c_match.group(2)
+                    # Descarta o próprio autor de teste da citação
+                    if (
+                        c_surname == surname
+                        and c_initial == initial
+                        and c.id != author.id
+                    ):
+                        author_candidates.append(
+                            {
+                                "candidate_id": c.id,
+                                "candidate_name": c.canonical_name,
+                            }
+                        )
 
-        results.append(
-            {
-                "id": ref.id,
-                "raw_text": ref.raw_text,
-                "parsed_title": ref.parsed_title,
-                "parsed_year": ref.parsed_year,
-                "publication_type": ref.publication_type,
-                "university": ref.university,
-                "publication_id": ref.publication_id,
-                "publication_title": ref.publication.titulo
-                if ref.publication
-                else "N/A",
-                "authors": [
-                    {"id": a.id, "canonical_name": a.canonical_name}
-                    for a in ref.authors
-                ],
-                "candidates": candidates,
-            }
-        )
+            if author_candidates:
+                authors_grouped.append(
+                    {
+                        "author_id": author.id,
+                        "author_name": author.canonical_name,
+                        "candidates": author_candidates,
+                    }
+                )
+
+        if authors_grouped:
+            results.append(
+                {
+                    "id": ref.id,
+                    "raw_text": ref.raw_text,
+                    "parsed_title": ref.parsed_title,
+                    "parsed_year": ref.parsed_year,
+                    "publication_type": ref.publication_type,
+                    "university": ref.university,
+                    "publication_id": ref.publication_id,
+                    "publication_title": ref.publication.titulo
+                    if ref.publication
+                    else "N/A",
+                    "authors": authors_grouped,
+                }
+            )
     return results
 
 
