@@ -6,10 +6,10 @@ load_dotenv()
 
 class AIHandler:
     def __init__(self):
-        # self.api_key = os.getenv("OPENAI_API_KEY")
-        # self.base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
-        self.api_key = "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"
-        self.base_url = "https://api.openai.com/v1"
+        self.api_key = os.getenv("OPENAI_API_KEY")
+        self.base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+        # self.api_key = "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"
+        # self.base_url = "https://api.openai.com/v1"
         self.model = os.getenv("OPENAI_MODEL", "text-embedding-3-large")
         
         if not self.api_key:
