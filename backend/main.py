@@ -2045,9 +2045,21 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
 
     results = []
     for ref in pending_refs:
+        # Quais autores desta referência estão pendentes de validação
+        pending_author_ids = {
+            row["canonical_author_id"] for row in db.execute(
+                select(models.cited_reference_authors.c.canonical_author_id).where(
+                    models.cited_reference_authors.c.cited_reference_id == ref.id,
+                    models.cited_reference_authors.c.validation_need == 1,
+                )
+            ).mappings().all()
+        }
+
         authors_grouped = []
-        # Verifica cada autor da referência para ambiguidade
+        # Verifica cada autor pendente da referência para ambiguidade
         for author in ref.authors:
+            if author.id not in pending_author_ids:
+                continue
             name = author.canonical_name.upper()
 
             # Extrai sobrenome e inicial: divide na última vírgula
