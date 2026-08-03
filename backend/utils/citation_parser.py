@@ -716,33 +716,17 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
             chosen = matching_candidates[0]
             return chosen.id, True
         elif len(matching_candidates) == 1:
-            # Apenas um candidato correspondente
+            # Apenas um candidato correspondente — resolve direto (sem criar alias)
             chosen = matching_candidates[0]
-            # Só cria alias se NÃO for nome abreviado
-            if not is_abbreviated_name(raw_author):
-                try:
-                    new_alias = models.AuthorAlias(
-                        canonical_author_id=chosen.id, alias_name=raw_author.strip()
-                    )
-                    db.add(new_alias)
-                    db.commit()
-                except Exception:
-                    db.rollback()
             # Nomes abreviados sempre retornam ambiguidade=True
             return chosen.id, is_abbreviated_name(raw_author)
 
-    # 4. Caso contrário, cria um novo autor canônico e registra seu alias próprio
+    # 4. Caso contrário, cria um novo autor canônico (alias será criado apenas pela curadoria)
     try:
         new_author = models.CanonicalAuthor(
             canonical_name=raw_author.strip()
         )
         db.add(new_author)
-        db.commit()
-
-        new_alias = models.AuthorAlias(
-            canonical_author_id=new_author.id, alias_name=raw_author.strip()
-        )
-        db.add(new_alias)
         db.commit()
         return new_author.id, False
     except Exception:
@@ -815,41 +799,33 @@ def find_similar_cited_reference(
     """
     Busca referência similar para deduplicação.
     Estratégia:
-    1. Se há título normalizado: busca por título + ano (mais restritivo)
-    2. Se há apenas autores: busca por conjunto de autores
+    1. Título normalizado + ano: retorna imediatamente (dedup automático)
+    2. Apenas autores (2+): busca por conjunto de autores + ano
     3. Fallback: retorna None
     """
     if not parsed_title and not author_ids:
         return None
 
-    # Estratégia 1: Título + ano (mais confiável)
-    if parsed_title:
+    # Estratégia 1: Título + ano (dedup automático, sem verificar autores)
+    if parsed_title and parsed_year:
         normalized = normalize_title(parsed_title)
-        query = db.query(models.CitedReference).filter(
-            models.CitedReference.parsed_title.isnot(None)
+        candidates = (
+            db.query(models.CitedReference)
+            .filter(
+                models.CitedReference.parsed_title.isnot(None),
+                models.CitedReference.parsed_year == parsed_year,
+            )
+            .all()
         )
-
-        if parsed_year:
-            query = query.filter(models.CitedReference.parsed_year == parsed_year)
-
-        candidates = query.all()
         for c in candidates:
             if normalize_title(c.parsed_title) == normalized:
-                # Verifica se os autores são compatíveis
-                if author_ids and c.authors:
-                    existing_author_ids = {a.id for a in c.authors}
-                    if set(author_ids) == existing_author_ids:
-                        return c
-                elif not author_ids and not c.authors:
-                    return c
+                return c
 
-    # Estratégia 2: Apenas autores (menos restritivo)
+    # Estratégia 2: Apenas autores (menos restritivo, fallback)
     if author_ids and len(author_ids) >= 2:
-        # Busca referências com exatamente o mesmo conjunto de autores
         for ref in db.query(models.CitedReference).all():
             ref_author_ids = {a.id for a in ref.authors}
             if set(author_ids) == ref_author_ids:
-                # Verifica ano se disponível
                 if parsed_year and ref.parsed_year == parsed_year:
                     return ref
                 if not parsed_year and not ref.parsed_year:

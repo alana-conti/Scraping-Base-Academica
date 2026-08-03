@@ -46,17 +46,30 @@ em formato ABNT (ex: `CONTI, A.`), e o sistema precisa:
                                                           │ parsed_year      │
                                                           │ publication_type │
                                                           │ university       │
-                                                          │ canonical_author_id│──┐
-                                                          │ validation_status│  │
-                                                          └──────────────────┘  │
-                                                                                │
-┌──────────────────┐       ┌──────────────────────┐                            │
-│ CanonicalAuthor  │       │    AuthorAlias       │                            │
-├──────────────────┤       ├──────────────────────┤                            │
-│ id               │◀──────│ canonical_author_id  │                            │
-│ canonical_name   │       │ alias_name           │                            │
-│ validation_need  │       └──────────────────────┘                            │
-└──────────────────┘◀─────────────────────────────────────────────────────────┘
+                                                          └──────────────────┘
+                    ┌──────────────────────────┐
+                    │ cited_reference_authors   │
+                    │ (N:M com estado)          │
+                    ├──────────────────────────┤
+                    │ cited_reference_id (FK)   │
+                    │ canonical_author_id (FK)  │
+                    │ ordem                     │
+                    │ validation_need           │  0=aprovado, 1=pendente
+                    └─────────────┬────────────┘
+                                  │
+                    ┌─────────────▼────────────┐
+                    │     CanonicalAuthor       │
+                    ├──────────────────────────┤
+                    │ id                        │
+                    │ canonical_name             │
+                    └─────────────┬────────────┘
+                                  │
+                    ┌─────────────▼────────────┐
+                    │       AuthorAlias         │
+                    ├──────────────────────────┤
+                    │ canonical_author_id (FK)  │
+                    │ alias_name                │ UNIQUE por autor
+                    └──────────────────────────┘
 ```
 
 ### Tabelas principais
@@ -64,8 +77,9 @@ em formato ABNT (ex: `CONTI, A.`), e o sistema precisa:
 | Tabela | Papel |
 |--------|-------|
 | `canonical_authors` | Entidade canônica de autor (nome completo normalizado) |
-| `author_aliases` | Variações de grafia que apontam para um canonical_author |
+| `author_aliases` | Variações de grafia registradas pela curadoria manual (sem merge automático) |
 | `cited_references` | Referência bibliográfica extraída de uma publicação |
+| `cited_reference_authors` | Tabela associativa N:M entre referências e autores canônicos (com `validation_need`) |
 | `publication_cited_references` | Tabela associativa N:M (qual publicação cita qual referência) |
 
 ---
@@ -94,13 +108,13 @@ Para cada referência extraída:
 │           │                                                  │
 │           ├──▶ Match exato em canonical_authors? → Retorna ID│
 │           ├──▶ Match em author_aliases?          → Retorna ID│
-│           ├──▶ Iniciais + sobrenome (1 candidato) → Cria alias│
+│           ├──▶ Iniciais + sobrenome (1 candidato) → Retorna ID│
 │           ├──▶ Iniciais + sobrenome (N candidatos)→ CONFLITO │
 │           └──▶ Nenhum match                        → Cria novo│
 │                                                             │
 │  find_similar_cited_reference()                              │
 │           │                                                  │
-│           ├──▶ Mesmo canonical_author_id + título + ano?     │
+│           ├──▶ Título normalizado + ano (ambos informados)?  │
 │           │         → REAPROVEITA referência existente       │
 │           └──▶ Sem match → Cria CitedReference nova          │
 └─────────────────────────────────────────────────────────────┘
@@ -116,7 +130,7 @@ Para cada referência extraída:
 
 ## Resolução de Autor
 
-A função `resolve_author_entity` (citation_parser.py:622) implementa a
+A função `resolve_author_entity` (citation_parser.py) implementa a
 árvore de decisão de desambiguação:
 
 ### Passo 1 — Match exato
@@ -135,22 +149,24 @@ Se o nome segue o padrão `SOBRENOME, I.` ou `SOBRENOME, I. I.`:
 
 1. Busca todos os `canonical_authors` cujo nome começa com `SOBRENOME,`
 2. Filtra por aqueles cuja primeira letra do prenome bate com a inicial
-3. Se **1 candidato**: cria alias e retorna o ID (sem ambiguidade)
+3. Se **1 candidato**: retorna o ID diretamente (sem criar alias)
 4. Se **N candidatos**: marca `validation_need = 1` e retorna com flag `is_ambiguous = True`
 
 ### Passo 4 — Criação de novo autor
 
 Se nenhum passo anterior produziu match:
 1. Cria novo `CanonicalAuthor` com o nome informado
-2. Cria `AuthorAlias` apontando para ele
-3. Retorna o novo ID
+2. Retorna o novo ID
+
+> **Nota:** Alias são criados apenas pela curadoria manual no frontend
+> (ação "Mesclar"), nunca pelo pipeline automático.
 
 ### Exemplo prático
 
 | Input | Resultado |
 |-------|-----------|
 | `CONTI, Alana` | Match exato → ID canônico, sem conflito |
-| `CONTI, A.` | 1 candidato (CONTI, Alana) → Cria alias, sem conflito |
+| `CONTI, A.` | 1 candidato (CONTI, Alana) → Retorna ID direto, sem conflito |
 | `CONTI, A.` | 2+ candidatos (CONTI, Alana + CONTI, Amanda) → **Conflito** |
 | `SILVA, João Pedro` | Sem match → Cria novo canonical_author |
 
@@ -165,11 +181,10 @@ uma referência equivalente via `find_similar_cited_reference`.
 
 | Critério | Obrigatório | Como compara |
 |----------|-------------|--------------|
-| `canonical_author_id` | Sim (se informado) | Igualdade exata |
-| `parsed_title` | Não | Normalizado: lowercase, sem pontuação, espaços colapsados |
-| `parsed_year` | Não | Igualdade exata |
+| `parsed_title` | Sim | Normalizado: lowercase, sem pontuação, espaços colapsados |
+| `parsed_year` | Sim | Igualdade exata |
 
-Pelo menos `parsed_title` ou `parsed_year` devem ser não-nulos para considerar match.
+Título **e** ano devem ser não-nulos e combinarem para considerar match. Autores **não** são verificados — se título + ano coincidem, a referência é reaproveitada automaticamente.
 
 ### Normalização de título
 
@@ -187,10 +202,11 @@ Exemplos:
 
 ### Comportamento
 
-- **Match encontrado**: apenas cria vínculo na tabela `publication_cited_references`
-  (a referência já existe no banco)
-- **Sem match**: cria `CitedReference` nova + vínculo N:M + cria vínculo legacy em
-  `publication_id`
+- **Match encontrado (título + ano)**: cria apenas vínculo na tabela `publication_cited_references` (a referência já existe no banco)
+- **Sem match**: cria `CitedReference` nova + vínculo N:M + cria vínculo legacy em `publication_id`
+
+> **Nota:** Autores não influenciam na deduplicação. Se duas referências têm título e ano iguais,
+> mas autores diferentes (ou um sem autor), elas são tratadas como a mesma referência.
 
 ### Tabela associativa N:M
 
@@ -204,23 +220,28 @@ compartilhem a mesma referência. O campo `publication_id` em `CitedReference`
 
 A página `AdminControl.jsx` exibe um card "Curadoria de Conflitos e
 Iniciais Parecidas" que lista todas as `CitedReference` com
-`validation_status = "pending"`.
+pelo menos um autor com `validation_need = 1`.
+
+### Como funciona a UI
+
+Cada referência aparece **uma vez**, com seus autores conflitantes aninhados.
+Para cada autor conflitante, o curador pode escolher uma das 3 ações.
 
 ### Ações disponíveis
 
 | Ação | Descrição | Efeito |
 |------|-----------|--------|
-| **Mesclar Autor** | Associa a referência a um autor candidato existente | Atualiza `canonical_author_id`, cria alias, marca como `approved` |
-| **Criar Novo** | Cria um novo autor canônico com nome completo | Cria `CanonicalAuthor` + `AuthorAlias`, marca como `approved` |
-| **Aprovar Atual** | Mantém o autor canônico atual como correto | Marca como `approved`, limpa `validation_need` |
+| **Mesclar** | Associa o nome abreviado a um autor canônico existente | Troca `canonical_author_id` na join table, cria alias, zera `validation_need` |
+| **Criar Novo** | Cria um novo autor canônico com nome completo | Troca `canonical_author_id` na join table, zera `validation_need` |
+| **Aprovar** | Mantém o autor canônico atual como correto | Zera `validation_need` na join table |
 
 ### Fluxo na UI
 
 1. Card carrega conflitos via `GET /api/citations/pending-conflicts`
-2. Para cada conflito, exibe: texto bruto, título mapeado, ano/tipo, universidade
-3. Mostra o autor canônico atual e candidatos com iniciais idênticas
-4. Usuário escolhe uma ação e clica "Resolver"
-5. Requisição `POST /api/citations/resolve-conflict` com `reference_id`, `action`,
+2. Para cada referência, exibe: texto bruto, título mapeado, ano/tipo, universidade
+3. Lista os autores conflitantes, cada um com seus candidatos e botões de ação
+4. Usuário resolve cada autor individualmente
+5. Requisição `POST /api/citations/resolve-conflict` com `reference_id`, `author_id`, `action`,
    `candidate_author_id` ou `new_author_name`
 
 ---
@@ -229,7 +250,7 @@ Iniciais Parecidas" que lista todas as `CitedReference` com
 
 ### `GET /api/citations/pending-conflicts`
 
-Retorna todas as referências pendentes de validação.
+Retorna todas as referências com pelo menos um autor pendente de validação.
 
 **Query params:** nenhum
 
@@ -243,14 +264,16 @@ Retorna todas as referências pendentes de validação.
     "parsed_year": 2023,
     "publication_type": "Dissertação",
     "university": "FURB",
-    "publication_id": 15,
     "publication_title": "Análise de Dados...",
-    "current_author": {
-      "id": 8,
-      "canonical_name": "CONTI, Alana"
-    },
-    "candidates": [
-      {"id": 9, "canonical_name": "CONTI, Amanda"}
+    "authors": [
+      {
+        "author_id": 8,
+        "author_name": "CONTI, A.",
+        "candidates": [
+          {"candidate_id": 9, "candidate_name": "CONTI, Alana"},
+          {"candidate_id": 10, "candidate_name": "CONTI, Amanda"}
+        ]
+      }
     ]
   }
 ]
@@ -264,6 +287,7 @@ Resolve um conflito de autor individualmente.
 ```json
 {
   "reference_id": 42,
+  "author_id": 8,
   "action": "associate",
   "candidate_author_id": 9,
   "new_author_name": null
@@ -271,9 +295,9 @@ Resolve um conflito de autor individualmente.
 ```
 
 **Ações:**
-- `associate` — exige `candidate_author_id`
-- `create_new` — exige `new_author_name`
-- `keep_current` — não exige campos extras
+- `associate` — exige `candidate_author_id`. Atualiza `canonical_author_id` na join table, cria alias, zera `validation_need`
+- `create_new` — exige `new_author_name`. Atualiza `canonical_author_id` na join table, zera `validation_need`
+- `keep_current` — não exige campos extras. Zera `validation_need` na join table
 
 ### `GET /api/citations/list`
 
@@ -294,22 +318,28 @@ com a lista de publicações que compartilham cada referência (via N:M).
    Amanda, o sistema marca como `pending` e aguarda curadoria manual.
 
 3. **Referência compartilhada = dedup automático.** Se duas publicações citam
-   o mesmo artigo (mesmo autor + título + ano), uma única `CitedReference` é
-   criada e vinculada a ambas via tabela N:M.
+   o mesmo artigo (mesmo título normalizado + mesmo ano), uma única `CitedReference` é
+   criada e vinculada a ambas via tabela N:M. Autores não são verificados
+   nesta etapa — a correspondência de título + ano é suficiente.
 
-4. **Alias são imutáveis após criação.** Uma vez que uma variação de grafia é
-   registrada em `author_aliases`, ela nunca é removida — apenas o
-   `canonical_author` apontado pode mudar via curadoria.
+4. **Alias são criados apenas pela curadoria.** O pipeline automático nunca
+   cria alias. Alias são adicionados quando o curador escolhe "Mesclar" no
+   frontend, vinculando um nome abreviado a um autor canônico existente.
 
-5. **`validation_need` é acumulativo.** Cada vez que um conflito é detectado,
-   o campo é marcado como `1`. Só volta a `0` quando o conflito é resolvido
-   via curadoria (ação `keep_current` ou resolução do último conflito pendente).
+5. **Alias são únicos por autor.** A constraint `UNIQUE(canonical_author_id, alias_name)`
+   permite que o mesmo nome aponte para autores canônicos diferentes, mas
+   impede duplicata para o mesmo autor.
 
-6. **Retrocompatibilidade.** O campo `publication_id` em `CitedReference` é
+6. **`validation_need` é por autor na referência.** Cada linha em
+   `cited_reference_authors` tem seu próprio `validation_need`. Quando o
+   curador resolve um autor, a linha é atualizada para apontar ao autor
+   canônico correto e `validation_need` vai a `0`.
+
+7. **Retrocompatibilidade.** O campo `publication_id` em `CitedReference` é
    mantido como legacy (nullable). Dados migrados mantêm o FK original para
    não quebrar queries existentes.
 
-7. **Normalização de título é tolerante.** Lowercase, remoção de pontuação
+8. **Normalização de título é tolerante.** Lowercase, remoção de pontuação
    e colapsamento de espaços permitem matching mesmo com variações menores
    de formatação.
 

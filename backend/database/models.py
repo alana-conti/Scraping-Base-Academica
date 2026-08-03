@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Table
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Table, UniqueConstraint
 from sqlalchemy.orm import relationship, declarative_base
 from datetime import datetime
 
@@ -319,12 +319,15 @@ class CanonicalAuthor(Base):
 
 class AuthorAlias(Base):
     __tablename__ = "author_aliases"
+    __table_args__ = (
+        UniqueConstraint("canonical_author_id", "alias_name", name="uq_author_alias_per_author"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     canonical_author_id = Column(
         Integer, ForeignKey("canonical_authors.id"), nullable=False
     )
-    alias_name = Column(String, unique=True, nullable=False)  # ex: CONTI, A. C.
+    alias_name = Column(String, nullable=False)  # ex: CONTI, A. C.
 
     canonical_author = relationship("CanonicalAuthor", back_populates="aliases")
 

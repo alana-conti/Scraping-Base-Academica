@@ -2,7 +2,7 @@ from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException, Query, sta
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import or_, func
+from sqlalchemy import or_, func, delete, insert, update, select
 from sqlalchemy.orm import Session, joinedload
 from fastapi.security import OAuth2PasswordRequestForm
 from .database import models, connection, crud, dtos
@@ -2075,10 +2075,20 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
                         and c_initial == initial
                         and c.id != author.id
                     ):
+                        first_ref = (
+                            db.query(models.CitedReference)
+                            .join(models.cited_reference_authors)
+                            .filter(
+                                models.cited_reference_authors.c.canonical_author_id == c.id,
+                            )
+                            .first()
+                        )
+                        source_title = first_ref.parsed_title if first_ref else ""
                         author_candidates.append(
                             {
                                 "candidate_id": c.id,
                                 "candidate_name": c.canonical_name,
+                                "source_publication_title": source_title,
                             }
                         )
 
@@ -2152,8 +2162,36 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
                 status_code=404, detail="Autor candidato não encontrado."
             )
 
+        # Atualiza a linha na tabela associativa PRIMEIRO (Core), antes de tocar na relationship ORM
+        old_link = db.execute(
+            select(models.cited_reference_authors).where(
+                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
+                models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+            )
+        ).mappings().first()
+        old_ordem = old_link["ordem"] if old_link else None
+        db.execute(
+            delete(models.cited_reference_authors).where(
+                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
+                models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+            )
+        )
+        db.execute(
+            insert(models.cited_reference_authors).values(
+                cited_reference_id=dto.reference_id,
+                canonical_author_id=candidate.id,
+                ordem=old_ordem,
+                validation_need=0,
+            )
+        )
+        db.flush()
+
+        # Agora sincroniza a relationship ORM
+        db.refresh(ref)
+
         # Remove o autor antigo da referência e adiciona o novo
-        ref.authors.remove(author_to_resolve)
+        if author_to_resolve in ref.authors:
+            ref.authors.remove(author_to_resolve)
         if candidate not in ref.authors:
             ref.authors.append(candidate)
 
@@ -2176,18 +2214,6 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
             except Exception:
                 db.rollback()
 
-        # Atualiza validation_need na tabela associativa para o novo autor
-        author_link = (
-            db.query(models.cited_reference_authors)
-            .filter(
-                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
-                models.cited_reference_authors.c.canonical_author_id == candidate.id,
-            )
-            .first()
-        )
-        if author_link:
-            author_link.validation_need = 0
-
     elif dto.action == "create_new":
         if not dto.new_author_name:
             raise HTTPException(
@@ -2198,42 +2224,49 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
             canonical_name=dto.new_author_name
         )
         db.add(new_author)
-        db.commit()
+        db.flush()
 
-        # Remove o autor antigo e adiciona o novo
-        ref.authors.remove(author_to_resolve)
-        if new_author not in ref.authors:
-            ref.authors.append(new_author)
-
-        new_alias = models.AuthorAlias(
-            canonical_author_id=new_author.id, alias_name=dto.new_author_name
-        )
-        db.add(new_alias)
-
-        # Atualiza validation_need na tabela associativa para o novo autor
-        author_link = (
-            db.query(models.cited_reference_authors)
-            .filter(
-                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
-                models.cited_reference_authors.c.canonical_author_id == new_author.id,
-            )
-            .first()
-        )
-        if author_link:
-            author_link.validation_need = 0
-
-    elif dto.action == "keep_current":
-        # Atualiza validation_need na tabela associativa
-        author_link = (
-            db.query(models.cited_reference_authors)
-            .filter(
+        # Atualiza a linha na tabela associativa PRIMEIRO (Core), antes de tocar na relationship ORM
+        old_link = db.execute(
+            select(models.cited_reference_authors).where(
                 models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
                 models.cited_reference_authors.c.canonical_author_id == dto.author_id,
             )
-            .first()
+        ).mappings().first()
+        old_ordem = old_link["ordem"] if old_link else None
+        db.execute(
+            delete(models.cited_reference_authors).where(
+                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
+                models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+            )
         )
-        if author_link:
-            author_link.validation_need = 0
+        db.execute(
+            insert(models.cited_reference_authors).values(
+                cited_reference_id=dto.reference_id,
+                canonical_author_id=new_author.id,
+                ordem=old_ordem,
+                validation_need=0,
+            )
+        )
+        db.flush()
+
+        # Agora sincroniza a relationship ORM
+        db.refresh(ref)
+
+        # Remove o autor antigo e adiciona o novo
+        if author_to_resolve in ref.authors:
+            ref.authors.remove(author_to_resolve)
+        if new_author not in ref.authors:
+            ref.authors.append(new_author)
+
+    elif dto.action == "keep_current":
+        # Atualiza validation_need na tabela associativa
+        db.execute(
+            update(models.cited_reference_authors).where(
+                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
+                models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+            ).values(validation_need=0)
+        )
 
     db.commit()
     return {"status": "success", "message": "Conflito resolvido com sucesso."}

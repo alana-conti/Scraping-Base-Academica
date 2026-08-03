@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { Settings, Cpu, RefreshCw, CheckCircle, AlertCircle, Clock, Filter, List, BarChart3, BookOpen, Layers, UserCheck, ShieldAlert, Check, X } from 'lucide-react';
+import { Settings, Cpu, RefreshCw, CheckCircle, AlertCircle, Clock, Filter, List, BarChart3, BookOpen, Layers, UserCheck, ShieldAlert, Check, X, Copy } from 'lucide-react';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -68,6 +68,7 @@ const AdminControl = () => {
     const [loadingConflicts, setLoadingConflicts] = useState(false);
     const [resolvingId, setResolvingId] = useState(null);
     const [curateActions, setCurateActions] = useState({});
+    const [copiedTitle, setCopiedTitle] = useState(null);
 
     // Batch Jobs State
     const [batchJobs, setBatchJobs] = useState([]);
@@ -158,6 +159,12 @@ const AdminControl = () => {
                 [field]: value
             }
         }));
+    };
+
+    const handleCopyTitle = (title, key) => {
+        navigator.clipboard.writeText(title);
+        setCopiedTitle(key);
+        setTimeout(() => setCopiedTitle(null), 2000);
     };
 
     const submitResolution = async (refId, authorId) => {
@@ -829,7 +836,7 @@ const AdminControl = () => {
                                                                                         >
                                                                                             {author.candidates.map(cand => (
                                                                                                 <option key={cand.candidate_id} value={cand.candidate_id}>
-                                                                                                    {cand.candidate_name} (ID: #{cand.candidate_id})
+                                                                                                    {cand.candidate_name} (ID: #{cand.candidate_id}){cand.source_publication_title ? ` — "${cand.source_publication_title.slice(0, 30)}..."` : ''}
                                                                                                 </option>
                                                                                             ))}
                                                                                         </select>
@@ -863,13 +870,34 @@ const AdminControl = () => {
                                                                             )}
                                                                         </div>
 
-                                                                        {/* Resolve Button per Author */}
-                                                                        <div className="flex justify-end pt-1 border-t border-slate-100">
+                                                                        {/* Origin + Resolve Row */}
+                                                                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                                                                            {actionState.action === 'associate' && actionState.candidateId && (() => {
+                                                                                const selectedCand = author.candidates?.find(c => String(c.candidate_id) === String(actionState.candidateId));
+                                                                                if (!selectedCand?.source_publication_title) return null;
+                                                                                const copyKey = `src-${key}-${selectedCand.candidate_id}`;
+                                                                                return (
+                                                                                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                                                                        <BookOpen size={11} className="text-indigo-400 flex-shrink-0" />
+                                                                                        <p className="text-[9px] font-bold text-indigo-700 truncate" title={selectedCand.source_publication_title}>
+                                                                                            &ldquo;{selectedCand.source_publication_title}&rdquo;
+                                                                                        </p>
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => handleCopyTitle(selectedCand.source_publication_title, copyKey)}
+                                                                                            className="text-indigo-400 hover:text-indigo-700 transition-colors flex-shrink-0 p-0.5"
+                                                                                            title="Copiar título"
+                                                                                        >
+                                                                                            {copiedTitle === copyKey ? <Check size={10} className="text-emerald-500" /> : <Copy size={10} />}
+                                                                                        </button>
+                                                                                    </div>
+                                                                                );
+                                                                            })()}
                                                                             <Button
                                                                                 onClick={() => submitResolution(c.id, author.author_id)}
                                                                                 loading={resolvingId === key}
                                                                                 variant="primary"
-                                                                                className="text-[9px] font-black uppercase tracking-widest px-3 py-1 flex items-center gap-1 h-7 bg-indigo-600 hover:bg-indigo-700"
+                                                                                className="text-[9px] font-black uppercase tracking-widest px-3 py-1 flex items-center gap-1 h-7 bg-indigo-600 hover:bg-indigo-700 flex-shrink-0"
                                                                             >
                                                                                 <UserCheck size={10} />
                                                                                 <span>Resolver</span>
