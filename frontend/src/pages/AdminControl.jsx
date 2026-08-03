@@ -89,7 +89,8 @@ const AdminControl = () => {
                     initialActions[key] = {
                         action: a.candidates && a.candidates.length > 0 ? 'associate' : 'create_new',
                         candidateId: a.candidates && a.candidates.length > 0 ? a.candidates[0].candidate_id : '',
-                        newName: a.author_name || ''
+                        newName: a.author_name || '',
+                        autoResolveAlias: false
                     };
                 });
             });
@@ -174,13 +175,14 @@ const AdminControl = () => {
 
         setResolvingId(key);
         try {
-            const { action, candidateId, newName } = actionState;
+            const { action, candidateId, newName, autoResolveAlias } = actionState;
             const res = await resolveConflict(
                 refId,
                 authorId,
                 action,
                 action === 'associate' ? parseInt(candidateId) : null,
-                action === 'create_new' ? newName : null
+                action === 'create_new' ? newName : null,
+                action === 'associate' ? (autoResolveAlias || false) : false
             );
 
             if (res.status === 'success') {
@@ -845,6 +847,17 @@ const AdminControl = () => {
                                                                                             Sem candidatos. Use "Criar Novo" ou "Aprovar".
                                                                                         </p>
                                                                                     )}
+                                                                                    <label className="flex items-center gap-1.5 mt-1 cursor-pointer select-none">
+                                                                                        <input
+                                                                                            type="checkbox"
+                                                                                            checked={actionState.autoResolveAlias || false}
+                                                                                            onChange={(e) => handleCurateChange(key, 'autoResolveAlias', e.target.checked)}
+                                                                                            className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                                        />
+                                                                                        <span className="text-[10px] text-gray-500 font-medium">
+                                                                                            Resolver automaticamente para este autor no futuro
+                                                                                        </span>
+                                                                                    </label>
                                                                                 </div>
                                                                             )}
 

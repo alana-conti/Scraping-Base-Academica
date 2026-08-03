@@ -135,12 +135,12 @@ A função `resolve_author_entity` (citation_parser.py) implementa a
 
 ### Passo 1 — Match exato
 
-Busca `canonical_authors` onde `canonical_name == raw_author.strip()`.
+Busca `canonical_authors` onde `canonical_name LIKE cleaned_name` (ambos em UPPER).
 Se encontra, retorna o ID sem flag de ambiguidade.
 
 ### Passo 2 — Match por alias
 
-Busca `author_aliases` onde `alias_name == raw_author.strip()`.
+Busca `author_aliases` onde `alias_name LIKE cleaned_name` (ambos em UPPER).
 Se encontra, retorna o `canonical_author_id` associado.
 
 ### Passo 3 — Detecção de ambiguidade (iniciais)
@@ -155,7 +155,7 @@ Se o nome segue o padrão `SOBRENOME, I.` ou `SOBRENOME, I. I.`:
 ### Passo 4 — Criação de novo autor
 
 Se nenhum passo anterior produziu match:
-1. Cria novo `CanonicalAuthor` com o nome informado
+1. Cria novo `CanonicalAuthor` com o nome normalizado para UPPER
 2. Retorna o novo ID
 
 > **Nota:** Alias são criados apenas pela curadoria manual no frontend
@@ -165,10 +165,10 @@ Se nenhum passo anterior produziu match:
 
 | Input | Resultado |
 |-------|-----------|
-| `CONTI, Alana` | Match exato → ID canônico, sem conflito |
-| `CONTI, A.` | 1 candidato (CONTI, Alana) → Retorna ID direto, sem conflito |
-| `CONTI, A.` | 2+ candidatos (CONTI, Alana + CONTI, Amanda) → **Conflito** |
-| `SILVA, João Pedro` | Sem match → Cria novo canonical_author |
+| `CONTI, ALANA` | Match exato → ID canônico, sem conflito |
+| `CONTI, A.` | 1 candidato (CONTI, ALANA) → Retorna ID direto, sem conflito |
+| `CONTI, A.` | 2+ candidatos (CONTI, ALANA + CONTI, AMANDA) → **Conflito** |
+| `SILVA, João Pedro` | Sem match → Cria novo canonical_author (`SILVA, JOÃO PEDRO`) |
 
 ---
 
@@ -270,8 +270,8 @@ Retorna todas as referências com pelo menos um autor pendente de validação.
         "author_id": 8,
         "author_name": "CONTI, A.",
         "candidates": [
-          {"candidate_id": 9, "candidate_name": "CONTI, Alana"},
-          {"candidate_id": 10, "candidate_name": "CONTI, Amanda"}
+          {"candidate_id": 9, "candidate_name": "CONTI, ALANA"},
+          {"candidate_id": 10, "candidate_name": "CONTI, AMANDA"}
         ]
       }
     ]

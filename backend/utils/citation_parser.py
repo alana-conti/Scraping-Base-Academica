@@ -671,7 +671,7 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
     # 1. Verifica correspondência exata de nome canônico
     exact_canonical = (
         db.query(models.CanonicalAuthor)
-        .filter(models.CanonicalAuthor.canonical_name == raw_author.strip())
+        .filter(models.CanonicalAuthor.canonical_name == cleaned_name)
         .first()
     )
     if exact_canonical:
@@ -679,18 +679,18 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
 
     # 2. Verifica correspondência em Aliases
     # Nomes abreviados nunca devem ser resolvidos por alias
-    if not is_abbreviated_name(raw_author):
+    if not is_abbreviated_name(cleaned_name):
         alias = (
             db.query(models.AuthorAlias)
-            .filter(models.AuthorAlias.alias_name == raw_author.strip())
+            .filter(models.AuthorAlias.alias_name == cleaned_name)
             .first()
         )
         if alias:
             return alias.canonical_author_id, False
 
     # 3. Lógica de detecção de ambiguidade (iniciais de prenome)
-    # Ex: CONTI, A. ou CONTI, A. C.
-    match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])\.?$", cleaned_name)
+    # Ex: CONTI, A. ou CONTI, A. C. ou CONTI, A. C. M.
+    match = re.match(r"^([A-Z\-\s]+),\s+([A-Z](?:\.\s*[A-Z])*\.?)$", cleaned_name)
     if match:
         surname = match.group(1).strip()
         initial = match.group(2)
@@ -708,7 +708,8 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
             if c_match:
                 c_surname = c_match.group(1).strip()
                 c_initial = c_match.group(2)
-                if c_surname == surname and c_initial == initial:
+                input_first_initial = initial[0]
+            if c_surname == surname and c_initial == input_first_initial:
                     matching_candidates.append(c)
 
         if len(matching_candidates) > 1:
@@ -719,12 +720,12 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
             # Apenas um candidato correspondente — resolve direto (sem criar alias)
             chosen = matching_candidates[0]
             # Nomes abreviados sempre retornam ambiguidade=True
-            return chosen.id, is_abbreviated_name(raw_author)
+            return chosen.id, is_abbreviated_name(cleaned_name)
 
     # 4. Caso contrário, cria um novo autor canônico (alias será criado apenas pela curadoria)
     try:
         new_author = models.CanonicalAuthor(
-            canonical_name=raw_author.strip()
+            canonical_name=cleaned_name
         )
         db.add(new_author)
         db.commit()
@@ -734,7 +735,7 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
         # Fallback de segurança contra colisões
         fallback = (
             db.query(models.CanonicalAuthor)
-            .filter(models.CanonicalAuthor.canonical_name == raw_author.strip())
+            .filter(models.CanonicalAuthor.canonical_name == cleaned_name)
             .first()
         )
         if fallback:
@@ -770,7 +771,8 @@ def resolve_authors_entities(
 def is_abbreviated_name(name: str) -> bool:
     """
     Verifica se o nome contém apenas iniciais (abreviado).
-    Exemplos: "CONTI, A." → True, "CONTI, Alana" → False
+    Exemplos: "CONTI, A." → True, "CONTI, A. C." → True,
+              "CONTI, Alana" → False, "CONTI, Alana Clara" → False
     """
     if not name or "," not in name:
         return False
@@ -780,8 +782,13 @@ def is_abbreviated_name(name: str) -> bool:
         return False
 
     prenome = parts[1].strip()
-    # Se o prenome é só inicial(is) com ou sem ponto, é abreviado
-    return bool(re.match(r"^[A-Z]\.?\s*([A-Z]\.?\s*)*$", prenome))
+    # Tem ponto → abreviado (A., A. C., A.C.M.)
+    # Sem ponto e cada palavra tem 1 letra → abreviado (A, B, A B)
+    # Sem ponto e qualquer palavra tem >1 letra → nome completo
+    has_dot = "." in prenome
+    words = prenome.split()
+    all_single = all(len(w.rstrip(".")) == 1 for w in words)
+    return has_dot or all_single
 
 
 def normalize_title(title: str) -> str:

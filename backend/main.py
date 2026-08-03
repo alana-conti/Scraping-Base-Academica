@@ -1890,6 +1890,7 @@ class ResolveConflictDTO(BaseModel):
     action: str  # "associate" | "create_new" | "keep_current"
     candidate_author_id: Optional[int] = None
     new_author_name: Optional[str] = None
+    auto_resolve_alias: bool = False
 
 
 @app.post("/api/citations/extract-pagedetect", dependencies=[Depends(require_admin)])
@@ -2048,7 +2049,7 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
         # Verifica cada autor da referência para ambiguidade
         for author in ref.authors:
             name = author.canonical_name.upper()
-            match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])", name)
+            match = re.match(r"^([A-Z\-\s]+),\s+([A-Z](?:\.\s*[A-Z])*\.?)$", name)
             if not match:
                 continue
 
@@ -2070,9 +2071,10 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
                     c_surname = c_match.group(1).strip()
                     c_initial = c_match.group(2)
                     # Descarta o próprio autor de teste da citação
+                    input_first_initial = initial[0]
                     if (
                         c_surname == surname
-                        and c_initial == initial
+                        and c_initial == input_first_initial
                         and c.id != author.id
                     ):
                         first_ref = (
@@ -2195,24 +2197,49 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
         if candidate not in ref.authors:
             ref.authors.append(candidate)
 
-        # Cria alias para associar a grafia antiga à nova
-        alias_name = author_to_resolve.canonical_name
-        existing_alias = (
-            db.query(models.AuthorAlias)
-            .filter(
-                models.AuthorAlias.canonical_author_id == candidate.id,
-                models.AuthorAlias.alias_name == alias_name,
-            )
-            .first()
-        )
-        if not existing_alias:
-            try:
-                new_alias = models.AuthorAlias(
-                    canonical_author_id=candidate.id, alias_name=alias_name[:100]
+        # Cria alias apenas se auto_resolve_alias estiver ativo
+        if dto.auto_resolve_alias:
+            alias_name = author_to_resolve.canonical_name
+            existing_alias = (
+                db.query(models.AuthorAlias)
+                .filter(
+                    models.AuthorAlias.canonical_author_id == candidate.id,
+                    models.AuthorAlias.alias_name == alias_name,
                 )
-                db.add(new_alias)
-            except Exception:
-                db.rollback()
+                .first()
+            )
+            if not existing_alias:
+                try:
+                    new_alias = models.AuthorAlias(
+                        canonical_author_id=candidate.id, alias_name=alias_name[:100]
+                    )
+                    db.add(new_alias)
+                except Exception:
+                    db.rollback()
+
+            # Auto-resolve outros conflitos pendentes com o mesmo autor antigo
+            other_pending = db.execute(
+                select(models.cited_reference_authors).where(
+                    models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+                    models.cited_reference_authors.c.validation_need == 1,
+                    models.cited_reference_authors.c.cited_reference_id != dto.reference_id,
+                )
+            ).mappings().all()
+            for row in other_pending:
+                db.execute(
+                    delete(models.cited_reference_authors).where(
+                        models.cited_reference_authors.c.cited_reference_id == row["cited_reference_id"],
+                        models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+                    )
+                )
+                db.execute(
+                    insert(models.cited_reference_authors).values(
+                        cited_reference_id=row["cited_reference_id"],
+                        canonical_author_id=candidate.id,
+                        ordem=row["ordem"],
+                        validation_need=0,
+                    )
+                )
 
     elif dto.action == "create_new":
         if not dto.new_author_name:
@@ -2221,7 +2248,7 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
             )
 
         new_author = models.CanonicalAuthor(
-            canonical_name=dto.new_author_name
+            canonical_name=dto.new_author_name.strip().upper()
         )
         db.add(new_author)
         db.flush()

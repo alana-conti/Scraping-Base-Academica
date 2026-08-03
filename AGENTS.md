@@ -25,9 +25,12 @@ source .venv\bin\activate
 python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 
 # Run a single test
-python -m pytest backend/tests/test_uems_scraper.py -v
+python -m pytest backend/tests/utils/test_citation_parser.py -v
 # Or run the test directly:
-python backend/tests/test_uems_scraper.py
+python backend/tests/utils/test_citation_parser.py
+
+# Run all tests
+python -m pytest backend/tests/ -v
 ```
 
 ### Frontend (React 18 / Vite / Tailwind CSS)
@@ -72,7 +75,9 @@ npm run preview    # Preview production build
 │   │   ├── citation_parser.py     Reference extraction from PDFs
 │   │   └── admin_tasks.py        Async batch tasks
 │   ├── scripts/          Batch processing scripts (embeddings, NLP, 3D coords)
-│   ├── tests/            Test files
+│   ├── tests/            Test files (mirrors source structure)
+│   │   ├── utils/        Tests for backend/utils/ modules
+│   │   └── scrapers/     Tests for backend/scrapers/ modules
 │   └── requirements.txt  Python dependencies
 ├── frontend/             React SPA
 │   └── src/
@@ -168,6 +173,73 @@ ACCESS_TOKEN_EXPIRE_MINUTES=480
 
 ---
 
+## Testing
+
+### Stack
+
+- **Framework**: `unittest` (stdlib) — all tests use `unittest.TestCase`
+- **Runner**: `pytest` or `python <file>.py` directly (both work)
+- **DB**: in-memory SQLite via `create_engine("sqlite:///:memory:")` — no side effects on `academic_data.db`
+
+### Directory structure
+
+Tests mirror the source directory. Each test file covers one module:
+
+```
+backend/tests/
+├── utils/
+│   └── test_citation_parser.py   ← tests for backend/utils/citation_parser.py
+└── scrapers/
+    └── test_uems_scraper.py      ← tests for backend/scrapers/uems.py
+```
+
+**Rule**: when creating tests for `backend/<subdir>/<module>.py`, create `backend/tests/<subdir>/test_<module>.py`.
+
+### Naming conventions
+
+| Element | Convention | Example |
+|---------|-----------|---------|
+| File | `test_<module>.py` | `test_citation_parser.py` |
+| Class | `Test<FunctionOrConcept>` | `TestResolveAuthorEntity`, `TestFindSimilarCitedReference` |
+| Method | `test_<what_it_tests>` | `test_exact_canonical_match`, `test_title_year_mismatch` |
+
+### Pattern
+
+Each test class follows this structure:
+
+```python
+class TestSomething(unittest.TestCase):
+    def setUp(self):
+        # Create in-memory DB + tables
+        self.engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(bind=self.engine)
+        self.Session = sessionmaker(bind=self.engine)
+        self.db = self.Session()
+        # Seed test data...
+
+    def tearDown(self):
+        self.db.close()
+        self.engine.dispose()
+
+    def test_<case>(self):
+        # Arrange → Act → Assert
+```
+
+### Running tests
+
+```bash
+# Run all tests in a file
+python -m pytest backend/tests/utils/test_citation_parser.py -v
+
+# Run a single test class
+python -m pytest backend/tests/utils/test_citation_parser.py::TestResolveAuthorEntity -v
+
+# Run directly (no pytest needed)
+python backend/tests/utils/test_citation_parser.py
+```
+
+---
+
 ## Code Style — JavaScript/JSX (Frontend)
 
 ### General
@@ -195,6 +267,15 @@ ACCESS_TOKEN_EXPIRE_MINUTES=480
 - **Functions/variables**: camelCase — `fetchData`, `accessToken`
 - **Constants**: camelCase or UPPER_SNAKE_CASE for true constants
 - **CSS classes**: Tailwind utility classes (no custom CSS files)
+
+---
+
+## Response Guidelines
+
+AI responses in this project must be **objective and pragmatic**:
+- Answer directly and concisely; no unnecessary preamble or fluff.
+- Focus on actionable information and concrete solutions.
+- Avoid tangential explanations unless explicitly requested.
 
 ---
 
