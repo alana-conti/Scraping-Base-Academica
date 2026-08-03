@@ -175,7 +175,17 @@ const AdminControl = () => {
 
         setResolvingId(key);
         try {
-            const { action, candidateId, newName, autoResolveAlias } = actionState;
+            let { action, candidateId, newName, autoResolveAlias } = actionState;
+
+            // Se "Criar Novo" mas o nome não foi alterado, trata como "Aprovar"
+            if (action === 'create_new') {
+                const ref = conflicts.find(c => c.id === refId);
+                const author = ref?.authors?.find(a => a.author_id === authorId);
+                if (author && newName.trim() === author.author_name.trim()) {
+                    action = 'keep_current';
+                }
+            }
+
             const res = await resolveConflict(
                 refId,
                 authorId,
@@ -791,6 +801,7 @@ const AdminControl = () => {
                                                                             <button
                                                                                 type="button"
                                                                                 onClick={() => handleCurateChange(key, 'action', 'associate')}
+                                                                                title="Substitui este autor pelo candidato selecionado na lista"
                                                                                 className={`px-1.5 py-1.5 rounded border text-[9px] font-bold transition-all text-center ${
                                                                                     actionState.action === 'associate'
                                                                                         ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
@@ -802,6 +813,7 @@ const AdminControl = () => {
                                                                             <button
                                                                                 type="button"
                                                                                 onClick={() => handleCurateChange(key, 'action', 'create_new')}
+                                                                                title="Cria um novo autor canônico com o nome digitado abaixo"
                                                                                 className={`px-1.5 py-1.5 rounded border text-[9px] font-bold transition-all text-center ${
                                                                                     actionState.action === 'create_new'
                                                                                         ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'
@@ -813,6 +825,7 @@ const AdminControl = () => {
                                                                             <button
                                                                                 type="button"
                                                                                 onClick={() => handleCurateChange(key, 'action', 'keep_current')}
+                                                                                title="Mantém o autor atual como está, sem alterar"
                                                                                 className={`px-1.5 py-1.5 rounded border text-[9px] font-bold transition-all text-center ${
                                                                                     actionState.action === 'keep_current'
                                                                                         ? 'bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm'

@@ -2049,12 +2049,23 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
         # Verifica cada autor da referência para ambiguidade
         for author in ref.authors:
             name = author.canonical_name.upper()
-            match = re.match(r"^([A-Z\-\s]+),\s+([A-Z](?:\.\s*[A-Z])*\.?)$", name)
-            if not match:
-                continue
 
-            surname = match.group(1).strip()
-            initial = match.group(2)
+            # Extrai sobrenome e inicial: divide na última vírgula
+            comma_idx = name.rfind(",")
+            if comma_idx == -1:
+                # Sem vírgula — pega a primeira palavra como sobrenome
+                parts = name.split(None, 1)
+                if len(parts) < 2:
+                    continue
+                surname = parts[0].strip()
+                initial = parts[1][0] if parts[1] else ""
+            else:
+                surname = name[:comma_idx].strip()
+                after_comma = name[comma_idx + 1:].strip()
+                initial = after_comma[0] if after_comma else ""
+
+            if not surname or not initial:
+                continue
 
             author_candidates = []
             all_authors = (
@@ -2066,42 +2077,48 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
             )
             for c in all_authors:
                 c_upper = c.canonical_name.upper()
-                c_match = re.match(r"^([A-Z\-\s]+),\s+([A-Z])", c_upper)
-                if c_match:
-                    c_surname = c_match.group(1).strip()
-                    c_initial = c_match.group(2)
-                    # Descarta o próprio autor de teste da citação
-                    input_first_initial = initial[0]
-                    if (
-                        c_surname == surname
-                        and c_initial == input_first_initial
-                        and c.id != author.id
-                    ):
-                        first_ref = (
-                            db.query(models.CitedReference)
-                            .join(models.cited_reference_authors)
-                            .filter(
-                                models.cited_reference_authors.c.canonical_author_id == c.id,
-                            )
-                            .first()
-                        )
-                        source_title = first_ref.parsed_title if first_ref else ""
-                        author_candidates.append(
-                            {
-                                "candidate_id": c.id,
-                                "candidate_name": c.canonical_name,
-                                "source_publication_title": source_title,
-                            }
-                        )
+                c_comma = c_upper.rfind(",")
+                if c_comma == -1:
+                    c_parts = c_upper.split(None, 1)
+                    if len(c_parts) < 2:
+                        continue
+                    c_surname = c_parts[0].strip()
+                    c_initial = c_parts[1][0] if c_parts[1] else ""
+                else:
+                    c_surname = c_upper[:c_comma].strip()
+                    c_after = c_upper[c_comma + 1:].strip()
+                    c_initial = c_after[0] if c_after else ""
 
-            if author_candidates:
-                authors_grouped.append(
-                    {
-                        "author_id": author.id,
-                        "author_name": author.canonical_name,
-                        "candidates": author_candidates,
-                    }
-                )
+                # Descarta o próprio autor de teste da citação
+                if (
+                    c_surname == surname
+                    and c_initial == initial[0]
+                    and c.id != author.id
+                ):
+                    first_ref = (
+                        db.query(models.CitedReference)
+                        .join(models.cited_reference_authors)
+                        .filter(
+                            models.cited_reference_authors.c.canonical_author_id == c.id,
+                        )
+                        .first()
+                    )
+                    source_title = first_ref.parsed_title if first_ref else ""
+                    author_candidates.append(
+                        {
+                            "candidate_id": c.id,
+                            "candidate_name": c.canonical_name,
+                            "source_publication_title": source_title,
+                        }
+                    )
+
+            authors_grouped.append(
+                {
+                    "author_id": author.id,
+                    "author_name": author.canonical_name,
+                    "candidates": author_candidates,
+                }
+            )
 
         if authors_grouped:
             results.append(

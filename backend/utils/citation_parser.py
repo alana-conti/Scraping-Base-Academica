@@ -709,7 +709,7 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
                 c_surname = c_match.group(1).strip()
                 c_initial = c_match.group(2)
                 input_first_initial = initial[0]
-            if c_surname == surname and c_initial == input_first_initial:
+                if c_surname == surname and c_initial == input_first_initial:
                     matching_candidates.append(c)
 
         if len(matching_candidates) > 1:
@@ -1460,8 +1460,15 @@ def collect_citation_parsing_pipeline(
                         db.add(new_ref)
                         db.flush()
 
+                        # Deduplica author_ids, mantendo validation_need mais baixo (0 = aprovado)
+                        seen_authors: dict[int, int] = {}
+                        for author_id, val_need in zip(author_ids, validation_needs):
+                            if author_id not in seen_authors or val_need < seen_authors[author_id]:
+                                seen_authors[author_id] = val_need
+                        unique_authors = list(seen_authors.items())
+
                         # Adiciona autores via tabela associativa (com validation_need individual)
-                        for idx, (author_id, val_need) in enumerate(zip(author_ids, validation_needs)):
+                        for idx, (author_id, val_need) in enumerate(unique_authors):
                             db.execute(
                                 models.cited_reference_authors.insert().values(
                                     cited_reference_id=new_ref.id,
