@@ -9,8 +9,10 @@ import pdfplumber
 import fitz
 from math import ceil
 from datetime import datetime
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 from ..database import models, crud
+from .reference_identity import normalize_raw_text, raw_text_hash
 from .ai_handler import AIHandler
 
 DEFAULT_HEADERS = {
@@ -286,7 +288,8 @@ def create_vision_fallback_batch_file(
     data_list: [{"publication_id": int, "page_images": list}]
     Cada page_images item: {"page_num": int, "base64": str}
     """
-    with open(filename, "w", encoding="utf-8") as f:
+    file_path = AIHandler.get_batch_temp_path(filename)
+    with open(file_path, "w", encoding="utf-8") as f:
         for item in data_list:
             pub_id = item["publication_id"]
             page_images = item["page_images"]
@@ -323,7 +326,7 @@ def create_vision_fallback_batch_file(
             }
             f.write(json.dumps(request, ensure_ascii=False) + "\n")
 
-    return filename
+    return str(file_path)
 
 
 def start_vision_fallback_pipeline(db: Session, vision_candidates: list) -> dict:
@@ -403,8 +406,9 @@ def start_vision_fallback_pipeline(db: Session, vision_candidates: list) -> dict
             openai_batch_id=batch_job.id,
             model_used=MODEL_CITATION_PARSER,
             request_count_total=len(data_list),
-            batch_file_path=file_path,
+            batch_file_path=AIHandler.get_submitted_batch_reference(file_path),
         )
+        AIHandler.cleanup_batch_file(file_path)
 
         return {
             "status": "success",
@@ -464,6 +468,7 @@ def collect_vision_fallback_pipeline(
 
         success_count = 0
         total_references_inserted = 0
+        total_references_reused = 0
 
         for line in results_jsonl:
             if not line.strip():
@@ -518,11 +523,21 @@ def collect_vision_fallback_pipeline(
             for ref_text in citations:
                 if not ref_text or len(ref_text.strip()) < 15:
                     continue
+
+                existing = find_cited_reference_by_raw_text(db, ref_text)
+                if existing:
+                    link_publication_to_cited_reference(db, pub_id, existing.id)
+                    total_references_reused += 1
+                    continue
+
                 new_ref = models.CitedReference(
                     publication_id=pub_id,
                     raw_text=ref_text.strip(),
+                    raw_text_hash=raw_text_hash(ref_text),
                 )
                 db.add(new_ref)
+                db.flush()
+                link_publication_to_cited_reference(db, pub_id, new_ref.id)
                 total_references_inserted += 1
 
             log = models.ReferenceExtractionLog(
@@ -536,7 +551,7 @@ def collect_vision_fallback_pipeline(
             crud.update_batch_job_status(db, batch_job_id, "collected")
         return {
             "status": "success",
-            "message": f"Fallback vision concluído: {success_count} PDFs processados. {total_references_inserted} referências inseridas.",
+            "message": f"Fallback vision concluído: {success_count} PDFs processados. {total_references_inserted} referências inseridas, {total_references_reused} reaproveitadas.",
         }
     except Exception as e:
         db.rollback()
@@ -557,7 +572,8 @@ def create_page_detection_batch_file(
     Cria o arquivo JSONL para a fase 1 (gpt-5.4-nano)
     data_list: [{"publication_id": int, "pages_data": list}]
     """
-    with open(filename, "w", encoding="utf-8") as f:
+    file_path = AIHandler.get_batch_temp_path(filename)
+    with open(file_path, "w", encoding="utf-8") as f:
         for item in data_list:
             pub_id = item["publication_id"]
             prompt = build_page_detection_prompt(item["pages_data"])
@@ -581,7 +597,7 @@ def create_page_detection_batch_file(
             }
             f.write(json.dumps(request, ensure_ascii=False) + "\n")
 
-    return filename
+    return str(file_path)
 
 
 def create_citation_parser_batch_file(
@@ -591,7 +607,8 @@ def create_citation_parser_batch_file(
     Cria o arquivo JSONL para a fase 2 (gpt-5.4-mini).
     data_list: [{"publication_id": int, "page_start": int, "page_end": int, "raw_references_text": str}]
     """
-    with open(filename, "w", encoding="utf-8") as f:
+    file_path = AIHandler.get_batch_temp_path(filename)
+    with open(file_path, "w", encoding="utf-8") as f:
         for item in data_list:
             pub_id = item["publication_id"]
             page_start = item["page_start"]
@@ -655,7 +672,7 @@ def create_citation_parser_batch_file(
             }
             f.write(json.dumps(request, ensure_ascii=False) + "\n")
 
-    return filename
+    return str(file_path)
 
 
 def resolve_author_entity(db: Session, raw_author: str) -> tuple:
@@ -722,25 +739,12 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
             # Nomes abreviados sempre retornam ambiguidade=True
             return chosen.id, is_abbreviated_name(cleaned_name)
 
-    # 4. Caso contrário, cria um novo autor canônico (alias será criado apenas pela curadoria)
-    try:
-        new_author = models.CanonicalAuthor(
-            canonical_name=cleaned_name
-        )
-        db.add(new_author)
-        db.commit()
-        return new_author.id, False
-    except Exception:
-        db.rollback()
-        # Fallback de segurança contra colisões
-        fallback = (
-            db.query(models.CanonicalAuthor)
-            .filter(models.CanonicalAuthor.canonical_name == cleaned_name)
-            .first()
-        )
-        if fallback:
-            return fallback.id, False
-        return None, False
+    # 4. Caso contrário, cria um novo autor canônico (alias será criado apenas pela curadoria).
+    # O flush disponibiliza o ID sem confirmar a transação externa da coleta.
+    new_author = models.CanonicalAuthor(canonical_name=cleaned_name)
+    db.add(new_author)
+    db.flush()
+    return new_author.id, False
 
 
 def resolve_authors_entities(
@@ -800,6 +804,47 @@ def normalize_title(title: str) -> str:
     return t
 
 
+def find_cited_reference_by_raw_text(db: Session, raw_text: str):
+    """Busca a referência canônica pelo texto bruto normalizado.
+
+    O hash reduz a busca para poucas linhas. A comparação final pelo texto
+    normalizado protege contra uma colisão de hash e também permite reutilizar
+    registros legados cujo hash ainda não foi preenchido.
+    """
+    normalized_raw_text = normalize_raw_text(raw_text)
+    if not normalized_raw_text:
+        return None
+
+    reference_hash = raw_text_hash(raw_text)
+    candidates = (
+        db.query(models.CitedReference)
+        .filter(models.CitedReference.raw_text_hash == reference_hash)
+        .order_by(models.CitedReference.id)
+        .all()
+    )
+    for candidate in candidates:
+        if normalize_raw_text(candidate.raw_text) == normalized_raw_text:
+            return candidate
+
+    # Compatibilidade com bancos que ainda não receberam o backfill. Ao encontrar
+    # uma linha legada equivalente, preenche o hash na mesma transação corrente.
+    legacy_candidates = (
+        db.query(models.CitedReference)
+        .filter(
+            (models.CitedReference.raw_text_hash.is_(None))
+            | (models.CitedReference.raw_text_hash == "")
+        )
+        .order_by(models.CitedReference.id)
+        .all()
+    )
+    for candidate in legacy_candidates:
+        if normalize_raw_text(candidate.raw_text) == normalized_raw_text:
+            candidate.raw_text_hash = reference_hash
+            return candidate
+
+    return None
+
+
 def find_similar_cited_reference(
     db: Session, author_ids: list, parsed_title: str, parsed_year: int
 ):
@@ -841,20 +886,29 @@ def find_similar_cited_reference(
     return None
 
 
-def link_publication_to_cited_reference(db: Session, pub_id: int, ref_id: int):
-    ref = (
-        db.query(models.CitedReference)
-        .filter(models.CitedReference.id == ref_id)
-        .first()
-    )
-    if ref:
-        pub = (
-            db.query(models.Publication)
-            .filter(models.Publication.id == pub_id)
-            .first()
+def link_publication_to_cited_reference(db: Session, pub_id: int, ref_id: int) -> bool:
+    """
+    Cria o vínculo N:M apenas quando ele ainda não existe.
+
+    A verificação explícita evita trabalho duplicado e a chave primária composta da
+    tabela associativa continua sendo a garantia contra concorrência.
+    """
+    link_exists = db.execute(
+        select(models.publication_cited_references.c.cited_reference_id).where(
+            models.publication_cited_references.c.publication_id == pub_id,
+            models.publication_cited_references.c.cited_reference_id == ref_id,
         )
-        if pub and pub not in ref.publications:
-            ref.publications.append(pub)
+    ).first()
+    if link_exists:
+        return False
+
+    db.execute(
+        models.publication_cited_references.insert().values(
+            publication_id=pub_id,
+            cited_reference_id=ref_id,
+        )
+    )
+    return True
 
 
 def collect_citation_detection_results(
@@ -1060,11 +1114,6 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
             "vision_fallback": vision_result,
         }
 
-    # Salva o arquivo de lote JSONL
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"batch_pagedetect_{timestamp}.jsonl"
-    file_path = create_page_detection_batch_file(data_list, filename=filename)
-
     # Inicializa o AIHandler e dispara o job de Batch na OpenAI
     ai = AIHandler()
     if not ai.client:
@@ -1072,6 +1121,11 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
             "status": "error",
             "message": "Cliente OpenAI não configurado. Verifique o .env.",
         }
+
+    # Salva o arquivo de lote JSONL somente quando o cliente OpenAI está disponível.
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"batch_pagedetect_{timestamp}.jsonl"
+    file_path = create_page_detection_batch_file(data_list, filename=filename)
 
     try:
         # Faz upload e inicia o Batch Job no endpoint de Chat
@@ -1090,8 +1144,9 @@ def start_page_detection_pipeline(db: Session, limit: Optional[int] = None) -> d
             openai_batch_id=batch_job.id,
             model_used=MODEL_PAGE_DETECTOR,
             request_count_total=len(data_list),
-            batch_file_path=file_path,
+            batch_file_path=AIHandler.get_submitted_batch_reference(file_path),
         )
+        AIHandler.cleanup_batch_file(file_path)
 
         return {
             "status": "success",
@@ -1237,6 +1292,25 @@ def start_citation_parsing_pipeline(db: Session) -> dict:
     lê o PDF nas páginas identificadas e cria batch items de 4 páginas cada.
     A LLM segmenta + estrutura as referências numa única passada.
     """
+    active_job = (
+        db.query(models.BatchJob)
+        .filter(
+            models.BatchJob.job_type == "citation_parsing",
+            models.BatchJob.status.in_(("in_progress", "completed", "collecting")),
+        )
+        .order_by(models.BatchJob.id.desc())
+        .first()
+    )
+    if active_job:
+        return {
+            "status": "info",
+            "message": (
+                "Já existe um job de Fase 2 pendente de coleta "
+                f"(ID {active_job.id}, status '{active_job.status}')."
+            ),
+            "batch_job_id": active_job.id,
+        }
+
     pending_pubs = (
         db.query(models.Publication)
         .filter(
@@ -1309,13 +1383,13 @@ def start_citation_parsing_pipeline(db: Session) -> dict:
             "message": f"Nenhum batch item gerado. {skipped_count} publicações com falha.",
         }
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"batch_citparse_{timestamp}.jsonl"
-    file_path = create_citation_parser_batch_file(data_list, filename=filename)
-
     ai = AIHandler()
     if not ai.client:
         return {"status": "error", "message": "Cliente OpenAI não configurado."}
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"batch_citparse_{timestamp}.jsonl"
+    file_path = create_citation_parser_batch_file(data_list, filename=filename)
 
     try:
         with open(file_path, "rb") as f:
@@ -1333,8 +1407,9 @@ def start_citation_parsing_pipeline(db: Session) -> dict:
             openai_batch_id=batch_job.id,
             model_used=MODEL_CITATION_PARSER,
             request_count_total=len(data_list),
-            batch_file_path=file_path,
+            batch_file_path=AIHandler.get_submitted_batch_reference(file_path),
         )
+        AIHandler.cleanup_batch_file(file_path)
 
         return {
             "status": "success",
@@ -1352,36 +1427,40 @@ def start_citation_parsing_pipeline(db: Session) -> dict:
 
 
 def collect_citation_parsing_pipeline(
-    db: Session, batch_id: Optional[str] = None, batch_job_id: Optional[int] = None
+    db: Session, batch_job_id: Optional[int] = None
 ) -> dict:
     """
     Coleta os resultados da Fase 2, cria CitedReference individuais já estruturados,
     resolve autores canônicos e atualiza Publication.status = REFERENCES_COMPLETED.
     """
-    if not batch_id and batch_job_id:
-        job_row = (
-            db.query(models.BatchJob).filter(models.BatchJob.id == batch_job_id).first()
-        )
-        if job_row:
-            batch_id = job_row.openai_batch_id
-
-    if not batch_id:
-        # Fallback: Encontra o último batch job de parsing de citações
-        job_row = (
-            db.query(models.BatchJob)
-            .filter(models.BatchJob.job_type == "citation_parsing")
-            .order_by(models.BatchJob.id.desc())
-            .first()
-        )
-        if job_row:
-            batch_id = job_row.openai_batch_id
-            batch_job_id = job_row.id
-
-    if not batch_id:
+    if not batch_job_id:
         return {
             "status": "error",
-            "message": "Nenhum ID de lote ativo de parsing de citações encontrado.",
+            "message": "batch_job_id é obrigatório para coletar a Fase 2.",
         }
+
+    job_row = (
+        db.query(models.BatchJob).filter(models.BatchJob.id == batch_job_id).first()
+    )
+    if not job_row or job_row.job_type != "citation_parsing":
+        return {"status": "error", "message": "Job de Fase 2 não encontrado."}
+
+    if job_row.status == "collected":
+        return {
+            "status": "info",
+            "message": "Este job de Fase 2 já foi coletado.",
+        }
+
+    if job_row.status != "completed":
+        return {
+            "status": "info",
+            "message": f"O job de Fase 2 está em status: {job_row.status}.",
+        }
+
+    batch_id = job_row.openai_batch_id
+    # A consulta acima abre uma transação somente de leitura. Fecha-a antes de
+    # buscar a resposta OpenAI e de iniciar a transação exclusiva de importação.
+    db.rollback()
 
     ai = AIHandler()
     if not ai.client:
@@ -1401,6 +1480,31 @@ def collect_citation_parsing_pipeline(
     try:
         results_jsonl = ai.get_batch_results(job.output_file_id)
 
+        # SQLite usa um lock de escrita exclusivo durante a importação. Assim,
+        # uma segunda coleta espera a primeira terminar e falha ao reivindicar o job.
+        db.execute(text("BEGIN IMMEDIATE"))
+        claim = db.execute(
+            update(models.BatchJob)
+            .where(
+                models.BatchJob.id == batch_job_id,
+                models.BatchJob.job_type == "citation_parsing",
+                models.BatchJob.status == "completed",
+            )
+            .values(status="collecting", error_message=None)
+        )
+        if claim.rowcount != 1:
+            db.rollback()
+            current_job = (
+                db.query(models.BatchJob)
+                .filter(models.BatchJob.id == batch_job_id)
+                .first()
+            )
+            current_status = current_job.status if current_job else "desconhecido"
+            return {
+                "status": "info",
+                "message": f"O job de Fase 2 não pode ser coletado (status: {current_status}).",
+            }
+
         success_count = 0
         reused_count = 0
         ambiguity_count = 0
@@ -1409,80 +1513,87 @@ def collect_citation_parsing_pipeline(
         for line in results_jsonl:
             if not line.strip():
                 continue
+
             res = json.loads(line)
             custom_id = res.get("custom_id")
             if not custom_id or "response" not in res:
-                continue
+                raise ValueError("Resultado de citação sem custom_id ou response.")
 
             parts = custom_id.split("_")
+            if len(parts) < 2 or parts[0] != "citparse":
+                raise ValueError(f"custom_id inválido para Fase 2: {custom_id}")
             pub_id = int(parts[1])
 
             response_body = res["response"].get("body", {})
-
-            try:
-                message_content = response_body["choices"][0]["message"]["content"]
-                block_dict = json.loads(message_content)
-                structured_block = block_dict.get("references", [])
-            except Exception as e:
-                print(
-                    f"Erro ao ler JSON de citações estruturadas para pub {pub_id}: {e}"
-                )
-                continue
+            message_content = response_body["choices"][0]["message"]["content"]
+            block_dict = json.loads(message_content)
+            structured_block = block_dict.get("references")
+            if not isinstance(structured_block, list):
+                raise ValueError(f"Resposta de citações inválida para pub {pub_id}.")
 
             for item in structured_block:
-                try:
-                    raw_text = item.get("raw_text", "")
-                    if not raw_text or len(raw_text.strip()) < 15:
-                        continue
+                if not isinstance(item, dict):
+                    raise ValueError(f"Item de citação inválido para pub {pub_id}.")
 
-                    raw_authors = item.get("authors", [])
-                    author_ids, validation_needs = resolve_authors_entities(db, raw_authors)
+                raw_text = item.get("raw_text", "")
+                if not raw_text or len(raw_text.strip()) < 15:
+                    continue
 
-                    existing = find_similar_cited_reference(
-                        db, author_ids, item.get("title"), item.get("year")
+                existing_by_raw_text = find_cited_reference_by_raw_text(db, raw_text)
+                if existing_by_raw_text:
+                    link_publication_to_cited_reference(
+                        db, pub_id, existing_by_raw_text.id
+                    )
+                    reused_count += 1
+                    continue
+
+                raw_authors = item.get("authors", [])
+                author_ids, validation_needs = resolve_authors_entities(db, raw_authors)
+
+                existing = find_similar_cited_reference(
+                    db, author_ids, item.get("title"), item.get("year")
+                )
+
+                if existing:
+                    link_publication_to_cited_reference(db, pub_id, existing.id)
+                    reused_count += 1
+                    continue
+
+                if any(vn == 1 for vn in validation_needs):
+                    ambiguity_count += 1
+
+                new_ref = models.CitedReference(
+                    publication_id=pub_id,
+                    raw_text=raw_text.strip(),
+                    raw_text_hash=raw_text_hash(raw_text),
+                    parsed_title=item.get("title"),
+                    parsed_year=item.get("year"),
+                    publication_type=item.get("type", "Outros"),
+                    university=item.get("university"),
+                )
+                db.add(new_ref)
+                db.flush()
+
+                # Deduplica author_ids, mantendo validation_need mais baixo (0 = aprovado)
+                seen_authors: dict[int, int] = {}
+                for author_id, val_need in zip(author_ids, validation_needs):
+                    if author_id not in seen_authors or val_need < seen_authors[author_id]:
+                        seen_authors[author_id] = val_need
+                unique_authors = list(seen_authors.items())
+
+                # Adiciona autores via tabela associativa (com validation_need individual)
+                for idx, (author_id, val_need) in enumerate(unique_authors):
+                    db.execute(
+                        models.cited_reference_authors.insert().values(
+                            cited_reference_id=new_ref.id,
+                            canonical_author_id=author_id,
+                            ordem=idx + 1,
+                            validation_need=val_need,
+                        )
                     )
 
-                    if existing:
-                        link_publication_to_cited_reference(db, pub_id, existing.id)
-                        reused_count += 1
-                    else:
-                        if any(vn == 1 for vn in validation_needs):
-                            ambiguity_count += 1
-
-                        new_ref = models.CitedReference(
-                            publication_id=pub_id,
-                            raw_text=raw_text.strip(),
-                            parsed_title=item.get("title"),
-                            parsed_year=item.get("year"),
-                            publication_type=item.get("type", "Outros"),
-                            university=item.get("university"),
-                        )
-                        db.add(new_ref)
-                        db.flush()
-
-                        # Deduplica author_ids, mantendo validation_need mais baixo (0 = aprovado)
-                        seen_authors: dict[int, int] = {}
-                        for author_id, val_need in zip(author_ids, validation_needs):
-                            if author_id not in seen_authors or val_need < seen_authors[author_id]:
-                                seen_authors[author_id] = val_need
-                        unique_authors = list(seen_authors.items())
-
-                        # Adiciona autores via tabela associativa (com validation_need individual)
-                        for idx, (author_id, val_need) in enumerate(unique_authors):
-                            db.execute(
-                                models.cited_reference_authors.insert().values(
-                                    cited_reference_id=new_ref.id,
-                                    canonical_author_id=author_id,
-                                    ordem=idx + 1,
-                                    validation_need=val_need,
-                                )
-                            )
-
-                        link_publication_to_cited_reference(db, pub_id, new_ref.id)
-                        success_count += 1
-                except Exception as e:
-                    print(f"Erro ao criar CitedReference para pub {pub_id}: {e}")
-                    continue
+                link_publication_to_cited_reference(db, pub_id, new_ref.id)
+                success_count += 1
 
             pub_ids_processed.add(pub_id)
 
@@ -1495,17 +1606,20 @@ def collect_citation_parsing_pipeline(
             if pub:
                 pub.status = "REFERENCES_COMPLETED"
 
+        db.query(models.BatchJob).filter(models.BatchJob.id == batch_job_id).update(
+            {
+                "status": "collected",
+                "completed_at": datetime.utcnow(),
+                "error_message": None,
+            }
+        )
         db.commit()
-        if batch_job_id:
-            crud.update_batch_job_status(db, batch_job_id, "collected")
         return {
             "status": "success",
             "message": f"Processamento concluído. {success_count} citações novas, {reused_count} reaproveitadas. {ambiguity_count} ambiguidades detectadas.",
         }
     except Exception as e:
         db.rollback()
-        if batch_job_id:
-            crud.update_batch_job_status(
-                db, batch_job_id, "failed", error_message=str(e)
-            )
+        # Como a reivindicação do job faz parte da mesma transação, o rollback
+        # mantém seu status anterior ('completed') e permite uma nova tentativa.
         return {"status": "error", "message": f"Erro grave ao coletar Fase 2: {str(e)}"}

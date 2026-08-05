@@ -120,6 +120,10 @@ Para cada referência extraída:
 └─────────────────────────────────────────────────────────────┘
 ```
 
+Durante a coleta da Fase 2, autores novos recebem `flush` para obter o ID,
+mas não recebem `commit` próprio. Eles só são persistidos junto com as
+referências e os vínculos quando toda a coleta do job é confirmada.
+
 ### 3. Contadores retornados
 
 - **`success_count`** — referências novas criadas
@@ -317,10 +321,12 @@ com a lista de publicações que compartilham cada referência (via N:M).
 2. **Iniciais ambíguas → revisão humana.** Se "CONTI, A." pode ser Alana ou
    Amanda, o sistema marca como `pending` e aguarda curadoria manual.
 
-3. **Referência compartilhada = dedup automático.** Se duas publicações citam
-   o mesmo artigo (mesmo título normalizado + mesmo ano), uma única `CitedReference` é
-   criada e vinculada a ambas via tabela N:M. Autores não são verificados
-   nesta etapa — a correspondência de título + ano é suficiente.
+3. **`raw_text` é a identidade primária da referência compartilhada.** Se duas
+   publicações tiverem o mesmo texto bruto após normalização Unicode, espaços e caixa,
+   uma única `CitedReference` é vinculada a ambas via tabela N:M. Essa verificação
+   ocorre antes da resolução de autores, portanto uma reapresentação não cria autores
+   ou conflitos de autor desnecessários. Título normalizado + ano permanecem como
+   fallback para textos brutos distintos.
 
 4. **Alias são criados apenas pela curadoria.** O pipeline automático nunca
    cria alias. Alias são adicionados quando o curador escolhe "Mesclar" no

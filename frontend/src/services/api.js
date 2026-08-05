@@ -353,13 +353,8 @@ export const startParsingBatch = async () => {
     return response.data;
 };
 
-export const collectParsingBatch = async (batchId = null, batchJobId = null) => {
-    let url = '/api/citations/collect-parsing';
-    const params = [];
-    if (batchId) params.push(`batch_id=${batchId}`);
-    if (batchJobId) params.push(`batch_job_id=${batchJobId}`);
-    if (params.length > 0) url += `?${params.join('&')}`;
-    const response = await api.post(url);
+export const collectParsingBatch = async (batchJobId) => {
+    const response = await api.post(`/api/citations/collect-parsing?batch_job_id=${batchJobId}`);
     return response.data;
 };
 

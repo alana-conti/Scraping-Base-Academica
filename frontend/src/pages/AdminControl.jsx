@@ -135,7 +135,7 @@ const AdminControl = () => {
             } else if (job.job_type === 'page_detection' || job.job_type === 'vision_fallback') {
                 res = await collectCitationDetectionResults(job.id);
             } else if (job.job_type === 'citation_parsing') {
-                res = await collectParsingBatch(null, job.id);
+                res = await collectParsingBatch(job.id);
             }
             if (res?.status === 'success') {
                 setMessage({ type: 'success', text: res.message });
@@ -711,7 +711,28 @@ const AdminControl = () => {
                     </Card>
 
                     {/* CURATION OF CONFLICTS CARD */}
-                    <Card title="Curadoria de Conflitos e Iniciais Parecidas" className="lg:col-span-2 text-left">
+                    <Card 
+                        title="Curadoria de Conflitos e Iniciais Parecidas" 
+                        className="lg:col-span-2 text-left"
+                        headerExtra={
+                            loadingConflicts ? (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-500 border border-gray-200 animate-pulse">
+                                    Carregando...
+                                </span>
+                            ) : (
+                                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
+                                    conflicts.length > 0 
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200' 
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                }`}>
+                                    <span className={`w-2 h-2 rounded-full ${
+                                        conflicts.length > 0 ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'
+                                    }`} />
+                                    {conflicts.length} {conflicts.length === 1 ? 'conflito a ser analisado' : 'conflitos a serem analisados'}
+                                </span>
+                            )
+                        }
+                    >
                         <div className="p-4 space-y-6">
                             {/* Alert explaining curatorship */}
                             <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 flex gap-3 text-indigo-900 text-xs">

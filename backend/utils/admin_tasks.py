@@ -19,6 +19,11 @@ def start_openai_batch(
     db: Session, university_name: str = None, limit: int = None, mode: str = "completo"
 ):
     ai = AIHandler()
+    if not ai.client:
+        return {
+            "status": "error",
+            "message": "Cliente OpenAI não configurado. Verifique o .env.",
+        }
 
     # 1. Escolher o modelo correto de acordo com o modo
     if mode == "reduzido":
@@ -57,7 +62,7 @@ def start_openai_batch(
 
     # 4. Criar e enviar lote
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"batch_input_{timestamp}.jsonl"
+    filename = f"batch_input{'_reduzido' if mode == 'reduzido' else ''}_{timestamp}.jsonl"
     file_path = ai.create_batch_file(data_list, filename=filename)
 
     batch_job = ai.start_batch_job(file_path)
@@ -68,10 +73,9 @@ def start_openai_batch(
         openai_batch_id=batch_job.id,
         model_used="text-embedding-3-large",
         request_count_total=len(pending),
-        batch_file_path=file_path,
+        batch_file_path=AIHandler.get_submitted_batch_reference(file_path),
     )
-
-    # Limpa o arquivo de input temporário local se desejar, mas vamos manter por log
+    AIHandler.cleanup_batch_file(file_path)
     return {
         "status": "success",
         "message": f"Job de lote enviado para OpenAI no modo '{mode}'.",

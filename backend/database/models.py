@@ -282,6 +282,7 @@ class CitedReference(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     publication_id = Column(Integer, ForeignKey("publications.id"), nullable=True)
     raw_text = Column(Text, nullable=False)  # Texto bruto na íntegra
+    raw_text_hash = Column(String(64), nullable=True, index=True)
     parsed_title = Column(String, nullable=True)
     parsed_year = Column(Integer, nullable=True)
     publication_type = Column(String, nullable=True)
@@ -358,7 +359,7 @@ class BatchJob(Base):
     )  # embeddings | page_detection | citation_parsing | vision_fallback
     status = Column(
         String, nullable=False, default="pending"
-    )  # pending | in_progress | completed | failed | expired | cancelled
+    )  # pending | in_progress | completed | collecting | collected | failed | expired | cancelled
     model_used = Column(String, nullable=True)
     request_count_total = Column(Integer, default=0)
     request_count_completed = Column(Integer, default=0)

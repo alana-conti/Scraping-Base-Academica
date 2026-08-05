@@ -54,6 +54,7 @@ from datetime import datetime
 from dotenv import load_dotenv
 from .utils import admin_tasks
 from .utils import citation_parser
+from .topology import service as topology_service
 
 load_dotenv()
 
@@ -1821,6 +1822,97 @@ def get_vectorization_summary(
     }
 
 
+# --- TOPOLOGY ANALYTICS ENDPOINTS ---
+
+
+@app.get("/analytics/topology/summary")
+def get_topology_summary(
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 15,
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Retorna o resumo global da análise topológica do campo (médias, contagem dos 4 quadrantes e limiares).
+    """
+    return topology_service.get_topology_summary(
+        db, engine=engine, dataset=dataset, k=k, university=university, ppg=ppg
+    )
+
+
+@app.get("/analytics/topology/documents")
+def get_topology_documents(
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 15,
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+    skip: int = 0,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+):
+    """
+    Retorna a lista de publicações enriquecida com métricas topológicas.
+    """
+    topo_data = topology_service.get_topology_data(
+        db, engine=engine, dataset=dataset, k=k, university=university, ppg=ppg
+    )
+    metadata = topo_data["metadata"]
+    total = len(metadata)
+    sliced = metadata[skip : skip + limit]
+    return {"total": total, "data": sliced}
+
+
+@app.get("/analytics/topology/groups")
+def get_topology_groups(
+    group_by: str = "ppg",
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 15,
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Retorna as métricas topológicas agregadas por PPG, Região ou Nota CAPES.
+    """
+    return topology_service.get_topology_groups(
+        db,
+        group_by=group_by,
+        engine=engine,
+        dataset=dataset,
+        k=k,
+        university=university,
+        ppg=ppg,
+    )
+
+
+@app.get("/analytics/topology/robustness")
+def get_topology_robustness(
+    balance_by: str = "ppg",
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 15,
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Retorna a análise de robustez comparando a Estrutura Observada com a Estrutura Balanceada.
+    """
+    return topology_service.get_topology_robustness(
+        db,
+        balance_by=balance_by,
+        engine=engine,
+        dataset=dataset,
+        k=k,
+        university=university,
+        ppg=ppg,
+    )
+
+
 # --- ADMIN ENDPOINTS ---
 
 
@@ -1931,16 +2023,13 @@ def extract_parsing(db: Session = Depends(get_db)):
 
 @app.post("/api/citations/collect-parsing", dependencies=[Depends(require_admin)])
 def collect_parsing(
-    batch_id: Optional[str] = None,
-    batch_job_id: Optional[int] = None,
+    batch_job_id: int,
     db: Session = Depends(get_db),
 ):
     """
     Fase 2 (Coleta): Coleta as citações estruturadas, executa o algoritmo de resolução de entidades e lida com ambiguidades.
     """
-    return citation_parser.collect_citation_parsing_pipeline(
-        db, batch_id=batch_id, batch_job_id=batch_job_id
-    )
+    return citation_parser.collect_citation_parsing_pipeline(db, batch_job_id=batch_job_id)
 
 
 @app.get("/api/batch-jobs", dependencies=[Depends(require_admin)])

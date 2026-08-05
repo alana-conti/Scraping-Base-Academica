@@ -48,9 +48,8 @@ Cada fase tem um par de funções: `start_*` (envia o lote para a OpenAI) e `col
 
 5. **Coleta dos resultados:**
    - IA retorna JSON com `pagina_inicio`, `pagina_fim` e `is_valid`
-   - Se válido: reabre o PDF, lê a faixa exata de páginas
-   - Chama `segment_references_into_blocks()` para quebrar o texto em citações individuais
-   - Salva cada citação como `CitedReference` (status `pending_parsing`)
+   - Se válido: grava a faixa em `Publication` e define `status = REFERENCES_PARSING`
+   - Não cria `CitedReference` nesta fase; ela é criada apenas quando a Fase 2 é coletada
 
 ### Verificação de densidade textual e fallback vision
 
@@ -133,7 +132,7 @@ Quando a densidade textual extraída é inferior a 150 chars/página, as publica
 
 ### Fluxo
 
-1. **Seleção:** Busca `CitedReference` com status `pending_parsing`
+1. **Seleção:** Busca `Publication` com status `REFERENCES_PARSING` e páginas de referências detectadas
 
 2. **Agrupamento:** Divide o intervalo de páginas de referências em blocos de 4 páginas cada
 
@@ -144,10 +143,11 @@ Quando a densidade textual extraída é inferior a 150 chars/página, as publica
 
 4. **Coleta dos resultados:**
    - Extrai o array JSON da resposta
-   - Mapeia cada item para o `CitedReference` correspondente
-   - Atualiza os campos estruturados no banco
-   - Chama `resolve_author_entity()` para associar/desambiguar autores
-   - Marca como `approved` ou `pending` (se ambiguidade detectada)
+   - Antes de resolver autores, normaliza `raw_text` (NFKC, colapsamento de espaços e `casefold`) e busca seu hash global
+   - Se o texto bruto já existir, reaproveita a mesma `CitedReference` e cria apenas o vínculo N:M com a publicação atual
+   - Apenas para uma referência nova chama `resolve_author_entity()` para associar/desambiguar autores
+   - Executa uma transação única: autores, referências, vínculos, status das publicações e status do job são confirmados juntos
+   - Exige `batch_job_id`; um job já coletado ou em coleta não é processado novamente
 
 ### Resolução de autores (`resolve_author_entity`)
 

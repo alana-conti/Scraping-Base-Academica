@@ -1,8 +1,12 @@
 import os
+import json
+from pathlib import Path
 from openai import OpenAI
 from dotenv import load_dotenv
 
 load_dotenv()
+
+BATCH_TMP_DIR = Path(__file__).resolve().parents[2] / "tmp"
 
 class AIHandler:
     def __init__(self):
@@ -64,11 +68,11 @@ class AIHandler:
 
     def create_batch_file(self, data_list, filename="batch_input.jsonl"):
         """
-        Cria um arquivo .jsonl no formato exigido pela OpenAI Batch API.
+        Cria um arquivo .jsonl temporário no formato exigido pela OpenAI Batch API.
         data_list: lista de dicionários com {"id": db_id, "text": "..."}
         """
-        import json
-        with open(filename, 'w', encoding='utf-8') as f:
+        file_path = self.get_batch_temp_path(filename)
+        with open(file_path, 'w', encoding='utf-8') as f:
             for item in data_list:
                 # Esquema oficial: https://platform.openai.com/docs/guides/batch
                 request = {
@@ -81,7 +85,26 @@ class AIHandler:
                     }
                 }
                 f.write(json.dumps(request) + '\n')
-        return filename
+        return str(file_path)
+
+    @staticmethod
+    def get_batch_temp_path(filename: str) -> Path:
+        """Retorna um caminho seguro para arquivos JSONL temporários de batch."""
+        BATCH_TMP_DIR.mkdir(parents=True, exist_ok=True)
+        return BATCH_TMP_DIR / Path(filename).name
+
+    @staticmethod
+    def cleanup_batch_file(file_path: str) -> None:
+        """Remove o arquivo local de batch depois de sua submissão bem-sucedida."""
+        try:
+            Path(file_path).unlink(missing_ok=True)
+        except OSError as e:
+            print(f"Aviso: não foi possível remover o arquivo temporário {file_path}: {e}")
+
+    @staticmethod
+    def get_submitted_batch_reference(file_path: str) -> str:
+        """Gera uma referência de auditoria que não aponta para um arquivo local removido."""
+        return f"submitted://{Path(file_path).name}"
 
     def start_batch_job(self, file_path):
         """
