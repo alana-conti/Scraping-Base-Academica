@@ -3,6 +3,7 @@ import { Settings, Cpu, RefreshCw, CheckCircle, AlertCircle, Clock, Filter, List
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
 import Button from '../components/Button';
+import Pagination from '../components/Pagination';
 import ScrapeModal from '../components/ScrapeModal';
 import { AuthContext } from '../contexts/AuthContext';
 import { 
@@ -40,6 +41,8 @@ const StatCard = ({ title, value, icon: Icon, colorClass, loading = false, isId 
     </div>
 );
 
+const CONFLICTS_PAGE_SIZE = 25;
+
 const AdminControl = () => {
     const { user } = useContext(AuthContext);
     const [scraping, setScraping] = useState(false);
@@ -65,6 +68,9 @@ const AdminControl = () => {
 
     // Curation State
     const [conflicts, setConflicts] = useState([]);
+    const [conflictsPage, setConflictsPage] = useState(1);
+    const [totalConflictReferences, setTotalConflictReferences] = useState(0);
+    const [totalConflictAuthors, setTotalConflictAuthors] = useState(0);
     const [loadingConflicts, setLoadingConflicts] = useState(false);
     const [resolvingId, setResolvingId] = useState(null);
     const [curateActions, setCurateActions] = useState({});
@@ -75,26 +81,36 @@ const AdminControl = () => {
     const [checkingJobId, setCheckingJobId] = useState(null);
     const [collectingJobId, setCollectingJobId] = useState(null);
 
-    const fetchConflicts = async () => {
+    const fetchConflicts = async (page = conflictsPage) => {
         setLoadingConflicts(true);
         try {
-            const data = await getPendingConflicts();
-            setConflicts(data || []);
+            const data = await getPendingConflicts(
+                (page - 1) * CONFLICTS_PAGE_SIZE,
+                CONFLICTS_PAGE_SIZE
+            );
+            const items = data?.items || [];
+            setConflicts(items);
+            setTotalConflictReferences(data?.total || 0);
+            setTotalConflictAuthors(data?.total_authors || 0);
             
-            // Initialize curate actions: one entry per (refId-authorId)
-            const initialActions = {};
-            (data || []).forEach(c => {
-                (c.authors || []).forEach(a => {
-                    const key = `${c.id}-${a.author_id}`;
-                    initialActions[key] = {
-                        action: a.candidates && a.candidates.length > 0 ? 'associate' : 'create_new',
-                        candidateId: a.candidates && a.candidates.length > 0 ? a.candidates[0].candidate_id : '',
-                        newName: a.author_name || '',
-                        autoResolveAlias: false
-                    };
+            // Preserva decisões não enviadas ao navegar entre páginas.
+            setCurateActions(prev => {
+                const nextActions = { ...prev };
+                items.forEach(c => {
+                    (c.authors || []).forEach(a => {
+                        const key = `${c.id}-${a.author_id}`;
+                        if (!nextActions[key]) {
+                            nextActions[key] = {
+                                action: a.candidates && a.candidates.length > 0 ? 'associate' : 'create_new',
+                                candidateId: a.candidates && a.candidates.length > 0 ? a.candidates[0].candidate_id : '',
+                                newName: a.author_name || '',
+                                autoResolveAlias: false
+                            };
+                        }
+                    });
                 });
+                return nextActions;
             });
-            setCurateActions(initialActions);
         } catch (error) {
             console.error("Erro ao buscar conflitos de autor:", error);
             setMessage({ type: 'error', text: "Erro ao buscar conflitos de autor." });
@@ -197,7 +213,42 @@ const AdminControl = () => {
 
             if (res.status === 'success') {
                 setMessage({ type: 'success', text: "Conflito resolvido com sucesso!" });
-                await fetchConflicts();
+
+                const removeAllAuthorOccurrences = action === 'associate' && autoResolveAlias;
+
+                setConflicts(prev => prev.reduce((updatedConflicts, conflict) => {
+                    const shouldRemoveAuthor = conflict.id === refId || removeAllAuthorOccurrences;
+                    const authors = shouldRemoveAuthor
+                        ? conflict.authors.filter(author => author.author_id !== authorId)
+                        : conflict.authors;
+
+                    if (authors.length > 0) {
+                        updatedConflicts.push(authors === conflict.authors ? conflict : { ...conflict, authors });
+                    }
+
+                    return updatedConflicts;
+                }, []));
+
+                setCurateActions(prev => Object.fromEntries(
+                    Object.entries(prev).filter(([actionKey]) => {
+                        const [conflictRefId, conflictAuthorId] = actionKey.split('-').map(Number);
+                        const isResolvedAuthor = conflictAuthorId === authorId;
+                        const isCurrentConflict = conflictRefId === refId;
+
+                        return !(isResolvedAuthor && (isCurrentConflict || removeAllAuthorOccurrences));
+                    })
+                ));
+
+                if (typeof res.total === 'number') {
+                    setTotalConflictReferences(res.total);
+                    const lastValidPage = Math.max(1, Math.ceil(res.total / CONFLICTS_PAGE_SIZE));
+                    if (conflictsPage > lastValidPage) {
+                        setConflictsPage(lastValidPage);
+                    }
+                }
+                if (typeof res.total_authors === 'number') {
+                    setTotalConflictAuthors(res.total_authors);
+                }
             } else {
                 setMessage({ type: 'error', text: res.message || "Erro ao resolver conflito." });
             }
@@ -218,7 +269,6 @@ const AdminControl = () => {
             ]);
             setBatchStatus(statusData);
             setUniversitiesList(univsData);
-            await fetchConflicts();
             await fetchBatchJobs();
         } catch (error) {
             console.error("Erro ao buscar dados iniciais", error);
@@ -232,6 +282,12 @@ const AdminControl = () => {
             fetchInitialData();
         }
     }, [user]);
+
+    useEffect(() => {
+        if (user && user.role === 'admin') {
+            fetchConflicts(conflictsPage);
+        }
+    }, [user, conflictsPage]);
 
     const handleScrape = async (universitiesToScrape) => {
         setIsScrapeModalOpen(false);
@@ -643,6 +699,7 @@ const AdminControl = () => {
 
                                                 const isCollected = job.status === 'collected';
                                                 const canCollect = job.status === 'completed';
+                                                const canCheckStatus = !['completed', 'collecting', 'collected'].includes(job.status);
 
                                                 return (
                                                     <tr key={job.id} className="border-b border-gray-50 hover:bg-gray-50 transition-colors">
@@ -668,10 +725,14 @@ const AdminControl = () => {
                                                         </td>
                                                         <td className="py-2.5 px-3">
                                                             <div className="flex gap-1.5 justify-end">
-                                                                 <button
+                                                                <button
                                                                     onClick={() => handleCheckJobStatus(job.id)}
-                                                                    disabled={checkingJobId === job.id}
-                                                                    className="px-2.5 py-1 rounded border text-[10px] font-bold transition-all bg-white border-gray-200 text-gray-600 hover:bg-slate-50 hover:text-gray-900 disabled:opacity-50 flex items-center gap-1"
+                                                                    disabled={checkingJobId === job.id || !canCheckStatus}
+                                                                    className={`px-2.5 py-1 rounded border text-[10px] font-bold transition-all flex items-center gap-1 ${
+                                                                        canCheckStatus
+                                                                            ? 'bg-white border-gray-200 text-gray-600 hover:bg-slate-50 hover:text-gray-900 disabled:opacity-50'
+                                                                            : 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
+                                                                    }`}
                                                                 >
                                                                     {checkingJobId === job.id ? (
                                                                         <RefreshCw size={10} className="animate-spin" />
@@ -721,14 +782,15 @@ const AdminControl = () => {
                                 </span>
                             ) : (
                                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
-                                    conflicts.length > 0 
+                                    totalConflictAuthors > 0
                                         ? 'bg-rose-50 text-rose-700 border-rose-200' 
                                         : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 }`}>
                                     <span className={`w-2 h-2 rounded-full ${
-                                        conflicts.length > 0 ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'
+                                        totalConflictAuthors > 0 ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'
                                     }`} />
-                                    {conflicts.length} {conflicts.length === 1 ? 'conflito a ser analisado' : 'conflitos a serem analisados'}
+                                    {totalConflictAuthors} {totalConflictAuthors === 1 ? 'autor pendente' : 'autores pendentes'}
+                                    {totalConflictReferences > 0 && ` em ${totalConflictReferences} ${totalConflictReferences === 1 ? 'referência' : 'referências'}`}
                                 </span>
                             )
                         }
@@ -751,13 +813,18 @@ const AdminControl = () => {
                                     <RefreshCw className="animate-spin text-indigo-600 inline mb-2" size={24} />
                                     <p className="text-sm font-semibold">Carregando conflitos pendentes...</p>
                                 </div>
-                            ) : conflicts.length === 0 ? (
+                            ) : totalConflictAuthors === 0 ? (
                                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6 flex flex-col items-center justify-center text-center">
                                     <div className="bg-emerald-100 text-emerald-800 p-3 rounded-full mb-3 shadow-inner">
                                         <Check size={28} />
                                     </div>
                                     <p className="text-sm font-extrabold text-emerald-800">Nenhum conflito de autor pendente!</p>
                                     <p className="text-xs text-emerald-600 font-bold mt-1">A integridade e desambiguação de autores de referência canônicos está 100% garantida.</p>
+                                </div>
+                            ) : conflicts.length === 0 ? (
+                                <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 text-center">
+                                    <p className="text-sm font-extrabold text-slate-700">Nenhum conflito restante nesta página.</p>
+                                    <p className="text-xs text-slate-500 font-medium mt-1">Use a paginação abaixo para continuar a curadoria.</p>
                                 </div>
                             ) : (
                                 <div className="space-y-6">
@@ -960,6 +1027,15 @@ const AdminControl = () => {
                                         );
                                     })}
                                 </div>
+                            )}
+
+                            {!loadingConflicts && (
+                                <Pagination
+                                    currentPage={conflictsPage}
+                                    totalCount={totalConflictReferences}
+                                    pageSize={CONFLICTS_PAGE_SIZE}
+                                    onPageChange={setConflictsPage}
+                                />
                             )}
                         </div>
                     </Card>

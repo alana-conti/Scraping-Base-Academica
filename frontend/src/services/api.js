@@ -358,8 +358,10 @@ export const collectParsingBatch = async (batchJobId) => {
     return response.data;
 };
 
-export const getPendingConflicts = async () => {
-    const response = await api.get('/api/citations/pending-conflicts');
+export const getPendingConflicts = async (skip = 0, limit = 25) => {
+    const response = await api.get('/api/citations/pending-conflicts', {
+        params: { skip, limit }
+    });
     return response.data;
 };
 
@@ -406,5 +408,47 @@ export const getBatchJobs = async (limit = 20) => {
 
 export const checkBatchJobStatus = async (batchJobId) => {
     const response = await api.post(`/api/batch-jobs/check-status?batch_job_id=${batchJobId}`);
+    return response.data;
+};
+
+// --- TOPOLOGY API ---
+
+export const getTopologySummary = async (engine = 'ai', dataset = 'completo', k = 10, university = null, ppg = null, thresholdMethod = 'mean') => {
+    let url = `/analytics/topology/summary?engine=${engine}&dataset=${dataset}&k=${k}&threshold_method=${thresholdMethod}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
+    const response = await api.get(url);
+    return response.data;
+};
+
+export const getTopologyDocuments = async (engine = 'ai', dataset = 'completo', k = 10, university = null, ppg = null, skip = 0, limit = 100, thresholdMethod = 'mean') => {
+    let url = `/analytics/topology/documents?engine=${engine}&dataset=${dataset}&k=${k}&skip=${skip}&limit=${limit}&threshold_method=${thresholdMethod}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
+    const response = await api.get(url);
+    return response.data;
+};
+
+export const getTopologyGroups = async (groupBy = 'ppg', engine = 'ai', dataset = 'completo', k = 10, university = null, ppg = null, thresholdMethod = 'mean') => {
+    let url = `/analytics/topology/groups?group_by=${groupBy}&engine=${engine}&dataset=${dataset}&k=${k}&threshold_method=${thresholdMethod}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
+    const response = await api.get(url);
+    return response.data;
+};
+
+export const getTopologyRobustness = async (balanceBy = 'ppg', engine = 'ai', dataset = 'completo', k = 10, university = null, ppg = null, thresholdMethod = 'mean') => {
+    let url = `/analytics/topology/robustness?balance_by=${balanceBy}&engine=${engine}&dataset=${dataset}&k=${k}&threshold_method=${thresholdMethod}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
+    const response = await api.get(url);
+    return response.data;
+};
+
+export const getTopologyRobustnessMulticriteria = async (engine = 'ai', dataset = 'completo', k = 10, university = null, ppg = null, thresholdMethod = 'mean') => {
+    let url = `/analytics/topology/robustness/multicriteria?engine=${engine}&dataset=${dataset}&k=${k}&threshold_method=${thresholdMethod}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
+    const response = await api.get(url);
     return response.data;
 };
