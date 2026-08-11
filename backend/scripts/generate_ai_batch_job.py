@@ -16,6 +16,10 @@ def start_batch_processing():
     ai = AIHandler()
     
     try:
+        if not ai.client:
+            print("Cliente OpenAI não configurado. Verifique o .env.")
+            return
+
         # 1. Buscar registros pendentes
         pending = db.query(models.PublicationEmbedding).filter(
             (models.PublicationEmbedding.embeddings_ia == None) | 
@@ -46,10 +50,12 @@ def start_batch_processing():
         confirm = input(f"Deseja enviar {len(data_list)} registros para a OpenAI via Batch API? (Custo aproximado: 50% de desconto) (S/N): ")
         if confirm.upper() != 'S':
             print("Operação cancelada.")
+            AIHandler.cleanup_batch_file(file_path)
             return
             
         print("Enviando arquivo e iniciando job...")
         batch_job = ai.start_batch_job(file_path)
+        AIHandler.cleanup_batch_file(file_path)
         
         batch_id = batch_job.id
         print(f"\n✅ Job de Lote iniciado com sucesso!")
