@@ -696,6 +696,19 @@ def trigger_scrape(university: str, current_user: models.User = Depends(require_
         return {"message": f"Scraping failed: {str(e)}"}
 
 
+_IPG_CACHE = {}
+
+def get_ipg_map(db: Session):
+    global _IPG_CACHE
+    if not _IPG_CACHE:
+        try:
+            topo_data = topology_service.get_topology_data(db, engine="ai", dataset="completo")
+            _IPG_CACHE = {item["id"]: item["ipg"] for item in topo_data.get("metadata", [])}
+        except Exception as e:
+            print(f"Erro ao gerar IPG map: {e}")
+    return _IPG_CACHE
+
+
 @app.get("/publications/")
 def read_publications(
     skip: int = 0,
@@ -735,6 +748,9 @@ def read_publications(
         search=search,
     )
 
+    # Mapeamento do IPG topológico
+    ipg_map = get_ipg_map(db)
+
     # Map to DTO
     publications_dto = []
     for pub in result["data"]:
@@ -760,6 +776,7 @@ def read_publications(
             "universidade": pub.ppg.university.name
             if pub.ppg and pub.ppg.university
             else "N/A",
+            "ipg": ipg_map.get(pub.id),
             "status": pub.status,
         }
         publications_dto.append(dtos.PublicationDTO(**pub_data))
@@ -820,29 +837,27 @@ def semantic_search(
         if not results:
             return {"data": [], "total": 0}
 
+        # Extrair vetores e calcular similaridade
         vectors = []
         pub_records = []
         for r in results:
             try:
-                v = json.loads(r.embeddings_ia)
-                if v and len(v) > 0:
-                    vectors.append(v)
-                    pub_records.append(r.publication)
+                vec = json.loads(r.embeddings_ia)
+                vectors.append(vec)
+                pub_records.append(r.publication)
             except:
                 continue
 
         if not vectors:
             return {"data": [], "total": 0}
 
-        # Cálculo de similaridade
-        X = np.array(vectors)
-        Q = np.array([query_vector])
-        similarities = cosine_similarity(X, Q).flatten()
+        vectors = np.array(vectors)
+        query_vec = np.array(query_vector).reshape(1, -1)
 
-        # Filtragem por relevância (Threshold)
-        # 0.35 garante resultados mais focados
-        threshold = 0.35
-        relevant_indices = np.where(similarities >= threshold)[0]
+        similarities = cosine_similarity(query_vec, vectors)[0]
+
+        # Filtrar por threshold de relevância (>= 0.3)
+        relevant_indices = np.where(similarities >= 0.3)[0]
 
         if len(relevant_indices) == 0:
             return {"data": [], "total": 0}
@@ -855,6 +870,8 @@ def semantic_search(
 
         # Aplicar paginação (skip/limit)
         paginated_indices = sorted_rel_indices[skip : skip + limit]
+
+        ipg_map = get_ipg_map(db)
 
         final_pubs = []
         for idx in paginated_indices:
@@ -880,6 +897,7 @@ def semantic_search(
                     "link_pdf": pub.link_pdf,
                     "caminho_local": pub.caminho_local,
                     "fonte_url": pub.fonte_url,
+                    "ipg": ipg_map.get(pub.id),
                     "status": pub.status,
                     "similarity": sim,
                 }
@@ -1829,7 +1847,8 @@ def get_vectorization_summary(
 def get_topology_summary(
     engine: str = "ai",
     dataset: str = "completo",
-    k: int = 15,
+    k: int = Query(10, ge=1, le=50),
+    threshold_method: str = Query("mean", pattern="^(mean|median)$"),
     university: Optional[str] = None,
     ppg: Optional[str] = None,
     db: Session = Depends(get_db),
@@ -1838,7 +1857,7 @@ def get_topology_summary(
     Retorna o resumo global da análise topológica do campo (médias, contagem dos 4 quadrantes e limiares).
     """
     return topology_service.get_topology_summary(
-        db, engine=engine, dataset=dataset, k=k, university=university, ppg=ppg
+        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
     )
 
 
@@ -1846,22 +1865,23 @@ def get_topology_summary(
 def get_topology_documents(
     engine: str = "ai",
     dataset: str = "completo",
-    k: int = 15,
+    k: int = Query(10, ge=1, le=50),
+    threshold_method: str = Query("mean", pattern="^(mean|median)$"),
     university: Optional[str] = None,
     ppg: Optional[str] = None,
     skip: int = 0,
-    limit: int = 100,
+    limit: int = 10000,
     db: Session = Depends(get_db),
 ):
     """
     Retorna a lista de publicações enriquecida com métricas topológicas.
     """
     topo_data = topology_service.get_topology_data(
-        db, engine=engine, dataset=dataset, k=k, university=university, ppg=ppg
+        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
     )
     metadata = topo_data["metadata"]
     total = len(metadata)
-    sliced = metadata[skip : skip + limit]
+    sliced = metadata[skip:] if limit >= 10000 or limit <= 0 else metadata[skip : skip + limit]
     return {"total": total, "data": sliced}
 
 
@@ -1870,7 +1890,8 @@ def get_topology_groups(
     group_by: str = "ppg",
     engine: str = "ai",
     dataset: str = "completo",
-    k: int = 15,
+    k: int = Query(10, ge=1, le=50),
+    threshold_method: str = Query("mean", pattern="^(mean|median)$"),
     university: Optional[str] = None,
     ppg: Optional[str] = None,
     db: Session = Depends(get_db),
@@ -1884,6 +1905,7 @@ def get_topology_groups(
         engine=engine,
         dataset=dataset,
         k=k,
+        threshold_method=threshold_method,
         university=university,
         ppg=ppg,
     )
@@ -1894,7 +1916,8 @@ def get_topology_robustness(
     balance_by: str = "ppg",
     engine: str = "ai",
     dataset: str = "completo",
-    k: int = 15,
+    k: int = Query(10, ge=1, le=50),
+    threshold_method: str = Query("mean", pattern="^(mean|median)$"),
     university: Optional[str] = None,
     ppg: Optional[str] = None,
     db: Session = Depends(get_db),
@@ -1908,9 +1931,35 @@ def get_topology_robustness(
         engine=engine,
         dataset=dataset,
         k=k,
+        threshold_method=threshold_method,
         university=university,
         ppg=ppg,
     )
+
+
+@app.get("/analytics/topology/robustness/multicriteria")
+def get_topology_robustness_multicriteria(
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = Query(10, ge=1, le=50),
+    threshold_method: str = Query("mean", pattern="^(mean|median)$"),
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Retorna a análise de robustez sintética comparando simultaneamente PPG, Região Geográfica e Nota CAPES.
+    """
+    return topology_service.get_topology_robustness_multicriteria(
+        db,
+        engine=engine,
+        dataset=dataset,
+        k=k,
+        threshold_method=threshold_method,
+        university=university,
+        ppg=ppg,
+    )
+
 
 
 # --- ADMIN ENDPOINTS ---
@@ -1983,6 +2032,12 @@ class ResolveConflictDTO(BaseModel):
     candidate_author_id: Optional[int] = None
     new_author_name: Optional[str] = None
     auto_resolve_alias: bool = False
+    apply_to_all_pending: bool = False
+
+
+class ConflictResolutionPreviewDTO(BaseModel):
+    reference_id: int
+    author_id: int
 
 
 @app.post("/api/citations/extract-pagedetect", dependencies=[Depends(require_admin)])
@@ -2109,26 +2164,69 @@ def check_batch_job_status(batch_job_id: int, db: Session = Depends(get_db)):
     }
 
 
+def get_pending_conflict_totals(db: Session):
+    pending_references = (
+        db.query(models.cited_reference_authors.c.cited_reference_id)
+        .filter(models.cited_reference_authors.c.validation_need == 1)
+        .distinct()
+        .count()
+    )
+    pending_authors = (
+        db.query(func.count())
+        .select_from(models.cited_reference_authors)
+        .filter(models.cited_reference_authors.c.validation_need == 1)
+        .scalar()
+        or 0
+    )
+    return {
+        "total": pending_references,
+        "total_authors": pending_authors,
+    }
+
+
 @app.get("/api/citations/pending-conflicts")
-def get_pending_conflicts(db: Session = Depends(get_db)):
+def get_pending_conflicts(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(25, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
     """
     Retorna as citações pendentes de validação manual devido a homônimos ou iniciais parecidas.
     """
-    # Busca referências que têm pelo menos um autor com validation_need=1
+    # Pagina primeiro os IDs distintos. A montagem dos candidatos abaixo é a parte
+    # mais cara deste endpoint e deve acontecer somente para a página solicitada.
+    pending_ref_ids_query = (
+        db.query(models.CitedReference.id)
+        .join(
+            models.cited_reference_authors,
+            models.CitedReference.id
+            == models.cited_reference_authors.c.cited_reference_id,
+        )
+        .filter(models.cited_reference_authors.c.validation_need == 1)
+        .distinct()
+    )
+    totals = get_pending_conflict_totals(db)
+    pending_ref_ids = [
+        reference_id
+        for (reference_id,) in (
+            pending_ref_ids_query.order_by(models.CitedReference.id)
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+    ]
+
+    if not pending_ref_ids:
+        return {"items": [], **totals}
+
     pending_refs = (
         db.query(models.CitedReference)
         .options(
             joinedload(models.CitedReference.authors),
             joinedload(models.CitedReference.publication),
         )
-        .join(
-            models.cited_reference_authors,
-            models.CitedReference.id == models.cited_reference_authors.c.cited_reference_id,
-        )
-        .filter(
-            models.cited_reference_authors.c.validation_need == 1,
-        )
-        .distinct()
+        .filter(models.CitedReference.id.in_(pending_ref_ids))
+        .order_by(models.CitedReference.id)
         .all()
     )
 
@@ -2237,7 +2335,41 @@ def get_pending_conflicts(db: Session = Depends(get_db)):
                     "authors": authors_grouped,
                 }
             )
-    return results
+    return {"items": results, **totals}
+
+
+def get_pending_author_links(db: Session, author_id: int):
+    return db.execute(
+        select(models.cited_reference_authors).where(
+            models.cited_reference_authors.c.canonical_author_id == author_id,
+            models.cited_reference_authors.c.validation_need == 1,
+        )
+    ).mappings().all()
+
+
+@app.post("/api/citations/resolve-conflict-preview")
+def preview_conflict_resolution(
+    dto: ConflictResolutionPreviewDTO, db: Session = Depends(get_db)
+):
+    """
+    Retorna a quantidade de vínculos pendentes que uma resolução em lote afetará.
+    """
+    current_link = db.execute(
+        select(models.cited_reference_authors).where(
+            models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
+            models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+            models.cited_reference_authors.c.validation_need == 1,
+        )
+    ).mappings().first()
+    if not current_link:
+        raise HTTPException(
+            status_code=404,
+            detail="Vínculo pendente do autor não encontrado na referência.",
+        )
+
+    return {
+        "pending_links": len(get_pending_author_links(db, dto.author_id)),
+    }
 
 
 @app.post("/api/citations/resolve-conflict")
@@ -2265,6 +2397,17 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
             status_code=404,
             detail="Autor não encontrado na referência.",
         )
+
+    resolved_links = 1
+    pending_links_for_batch = []
+    if dto.apply_to_all_pending and dto.action in {"create_new", "keep_current"}:
+        pending_links_for_batch = get_pending_author_links(db, dto.author_id)
+        if not pending_links_for_batch:
+            raise HTTPException(
+                status_code=409,
+                detail="Não há mais vínculos pendentes para resolver em lote.",
+            )
+        resolved_links = len(pending_links_for_batch)
 
     if dto.action == "associate":
         if not dto.candidate_author_id:
@@ -2343,6 +2486,7 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
                     models.cited_reference_authors.c.cited_reference_id != dto.reference_id,
                 )
             ).mappings().all()
+            resolved_links += len(other_pending)
             for row in other_pending:
                 db.execute(
                     delete(models.cited_reference_authors).where(
@@ -2365,34 +2509,52 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
                 status_code=400, detail="new_author_name é necessário para criar."
             )
 
-        new_author = models.CanonicalAuthor(
-            canonical_name=dto.new_author_name.strip().upper()
+        canonical_name = dto.new_author_name.strip().upper()
+        if not canonical_name:
+            raise HTTPException(
+                status_code=400, detail="new_author_name é necessário para criar."
+            )
+
+        existing_author = (
+            db.query(models.CanonicalAuthor)
+            .filter(models.CanonicalAuthor.canonical_name == canonical_name)
+            .first()
         )
+        if existing_author:
+            raise HTTPException(
+                status_code=409,
+                detail="Já existe um autor canônico com este nome. Use Mesclar para selecioná-lo.",
+            )
+
+        new_author = models.CanonicalAuthor(canonical_name=canonical_name)
         db.add(new_author)
         db.flush()
 
-        # Atualiza a linha na tabela associativa PRIMEIRO (Core), antes de tocar na relationship ORM
-        old_link = db.execute(
-            select(models.cited_reference_authors).where(
-                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
-                models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+        links_to_replace = pending_links_for_batch
+        if not dto.apply_to_all_pending:
+            current_link = db.execute(
+                select(models.cited_reference_authors).where(
+                    models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
+                    models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+                )
+            ).mappings().first()
+            links_to_replace = [current_link] if current_link else []
+
+        for link in links_to_replace:
+            db.execute(
+                delete(models.cited_reference_authors).where(
+                    models.cited_reference_authors.c.cited_reference_id == link["cited_reference_id"],
+                    models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+                )
             )
-        ).mappings().first()
-        old_ordem = old_link["ordem"] if old_link else None
-        db.execute(
-            delete(models.cited_reference_authors).where(
-                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
-                models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+            db.execute(
+                insert(models.cited_reference_authors).values(
+                    cited_reference_id=link["cited_reference_id"],
+                    canonical_author_id=new_author.id,
+                    ordem=link["ordem"],
+                    validation_need=0,
+                )
             )
-        )
-        db.execute(
-            insert(models.cited_reference_authors).values(
-                cited_reference_id=dto.reference_id,
-                canonical_author_id=new_author.id,
-                ordem=old_ordem,
-                validation_need=0,
-            )
-        )
         db.flush()
 
         # Agora sincroniza a relationship ORM
@@ -2405,16 +2567,29 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
             ref.authors.append(new_author)
 
     elif dto.action == "keep_current":
-        # Atualiza validation_need na tabela associativa
+        # Atualiza validation_need no vínculo atual ou em todos os pendentes do autor.
+        filters = [
+            models.cited_reference_authors.c.canonical_author_id == dto.author_id,
+        ]
+        if dto.apply_to_all_pending:
+            filters.append(models.cited_reference_authors.c.validation_need == 1)
+        else:
+            filters.append(
+                models.cited_reference_authors.c.cited_reference_id == dto.reference_id
+            )
         db.execute(
-            update(models.cited_reference_authors).where(
-                models.cited_reference_authors.c.cited_reference_id == dto.reference_id,
-                models.cited_reference_authors.c.canonical_author_id == dto.author_id,
-            ).values(validation_need=0)
+            update(models.cited_reference_authors)
+            .where(*filters)
+            .values(validation_need=0)
         )
 
     db.commit()
-    return {"status": "success", "message": "Conflito resolvido com sucesso."}
+    return {
+        "status": "success",
+        "message": "Conflito resolvido com sucesso.",
+        "resolved_links": resolved_links,
+        **get_pending_conflict_totals(db),
+    }
 
 
 @app.get("/api/citations/list")

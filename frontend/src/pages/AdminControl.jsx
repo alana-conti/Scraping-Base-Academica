@@ -18,6 +18,7 @@ import {
     startParsingBatch,
     collectParsingBatch,
     getPendingConflicts,
+    previewConflictResolution,
     resolveConflict,
     getBatchJobs,
     checkBatchJobStatus
@@ -104,7 +105,8 @@ const AdminControl = () => {
                                 action: a.candidates && a.candidates.length > 0 ? 'associate' : 'create_new',
                                 candidateId: a.candidates && a.candidates.length > 0 ? a.candidates[0].candidate_id : '',
                                 newName: a.author_name || '',
-                                autoResolveAlias: false
+                                autoResolveAlias: false,
+                                applyToAllPending: false
                             };
                         }
                     });
@@ -191,7 +193,7 @@ const AdminControl = () => {
 
         setResolvingId(key);
         try {
-            let { action, candidateId, newName, autoResolveAlias } = actionState;
+            let { action, candidateId, newName, autoResolveAlias, applyToAllPending } = actionState;
 
             // Se "Criar Novo" mas o nome não foi alterado, trata como "Aprovar"
             if (action === 'create_new') {
@@ -202,19 +204,36 @@ const AdminControl = () => {
                 }
             }
 
+            const shouldApplyToAllPending = applyToAllPending
+                && (action === 'create_new' || action === 'keep_current');
+
+            if (shouldApplyToAllPending) {
+                const preview = await previewConflictResolution(refId, authorId);
+                const actionLabel = action === 'create_new' ? 'criar o novo autor para' : 'aprovar';
+                const confirmed = window.confirm(
+                    `Esta ação irá ${actionLabel} ${preview.pending_links} vínculo(s) pendente(s) deste autor provisório. Deseja continuar?`
+                );
+                if (!confirmed) return;
+            }
+
             const res = await resolveConflict(
                 refId,
                 authorId,
                 action,
                 action === 'associate' ? parseInt(candidateId) : null,
                 action === 'create_new' ? newName : null,
-                action === 'associate' ? (autoResolveAlias || false) : false
+                action === 'associate' ? (autoResolveAlias || false) : false,
+                shouldApplyToAllPending
             );
 
             if (res.status === 'success') {
-                setMessage({ type: 'success', text: "Conflito resolvido com sucesso!" });
+                const resolvedMessage = res.resolved_links > 1
+                    ? `${res.resolved_links} conflitos resolvidos com sucesso!`
+                    : "Conflito resolvido com sucesso!";
+                setMessage({ type: 'success', text: resolvedMessage });
 
-                const removeAllAuthorOccurrences = action === 'associate' && autoResolveAlias;
+                const removeAllAuthorOccurrences = (action === 'associate' && autoResolveAlias)
+                    || shouldApplyToAllPending;
 
                 setConflicts(prev => prev.reduce((updatedConflicts, conflict) => {
                     const shouldRemoveAuthor = conflict.id === refId || removeAllAuthorOccurrences;
@@ -254,7 +273,10 @@ const AdminControl = () => {
             }
         } catch (error) {
             console.error("Erro ao resolver conflito:", error);
-            setMessage({ type: 'error', text: "Falha na comunicação com o servidor." });
+            setMessage({
+                type: 'error',
+                text: error.response?.data?.detail || "Falha na comunicação com o servidor."
+            });
         } finally {
             setResolvingId(null);
         }
@@ -974,13 +996,37 @@ const AdminControl = () => {
                                                                                         className="w-full bg-white border border-gray-200 rounded-lg px-2 py-1 text-[11px] focus:ring-2 focus:ring-indigo-500 outline-none font-bold text-gray-700"
                                                                                         placeholder="Ex: CONTI, Alana"
                                                                                     />
+                                                                                    <label className="flex items-center gap-1.5 mt-1 cursor-pointer select-none">
+                                                                                        <input
+                                                                                            type="checkbox"
+                                                                                            checked={actionState.applyToAllPending || false}
+                                                                                            onChange={(e) => handleCurateChange(key, 'applyToAllPending', e.target.checked)}
+                                                                                            className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                                        />
+                                                                                        <span className="text-[10px] text-gray-500 font-medium">
+                                                                                            Aplicar a todos os vínculos pendentes deste autor provisório
+                                                                                        </span>
+                                                                                    </label>
                                                                                 </div>
                                                                             )}
 
                                                                             {actionState.action === 'keep_current' && (
-                                                                                <p className="text-[10px] text-indigo-700 font-bold">
-                                                                                    Aprovar: <span className="font-extrabold">{author.author_name}</span>
-                                                                                </p>
+                                                                                <div className="space-y-1">
+                                                                                    <p className="text-[10px] text-indigo-700 font-bold">
+                                                                                        Aprovar: <span className="font-extrabold">{author.author_name}</span>
+                                                                                    </p>
+                                                                                    <label className="flex items-center gap-1.5 mt-1 cursor-pointer select-none">
+                                                                                        <input
+                                                                                            type="checkbox"
+                                                                                            checked={actionState.applyToAllPending || false}
+                                                                                            onChange={(e) => handleCurateChange(key, 'applyToAllPending', e.target.checked)}
+                                                                                            className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                                        />
+                                                                                        <span className="text-[10px] text-gray-500 font-medium">
+                                                                                            Aplicar a todos os vínculos pendentes deste autor provisório
+                                                                                        </span>
+                                                                                    </label>
+                                                                                </div>
                                                                             )}
                                                                         </div>
 

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Table, UniqueConstraint
+from sqlalchemy import Column, Integer, Float, String, Text, DateTime, ForeignKey, Table, UniqueConstraint
 from sqlalchemy.orm import relationship, declarative_base
 from datetime import datetime
 
@@ -368,3 +368,40 @@ class BatchJob(Base):
     submitted_at = Column(DateTime, default=datetime.utcnow)
     completed_at = Column(DateTime, nullable=True)
     error_message = Column(Text, nullable=True)
+
+
+class TopologyAnalysisRun(Base):
+    __tablename__ = "topology_analysis_runs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    engine = Column(String, nullable=False)  # "ai" | "tfidf"
+    dataset = Column(String, nullable=False)  # "completo" | "reduzido" | "pares"
+    k_neighbors = Column(Integer, nullable=False, default=15)
+    balance_by = Column(String, nullable=True)  # "none" | "ppg" | "regiao" | "nota"
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    cache_entries = relationship(
+        "PublicationTopologyCache",
+        back_populates="run",
+        cascade="all, delete-orphan",
+    )
+
+
+class PublicationTopologyCache(Base):
+    __tablename__ = "publication_topology_cache"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    run_id = Column(Integer, ForeignKey("topology_analysis_runs.id"), nullable=False)
+    publication_id = Column(
+        Integer, ForeignKey("publications.id"), nullable=False
+    )
+    centralidade_global = Column(Float, nullable=False)
+    centralidade_percentil = Column(Float, nullable=False)
+    densidade_local = Column(Float, nullable=False)
+    integracao = Column(Float, nullable=False)
+    homofilia = Column(Float, nullable=False)
+    tipologia_quadrante = Column(String, nullable=False)
+
+    run = relationship("TopologyAnalysisRun", back_populates="cache_entries")
+    publication = relationship("Publication")
+

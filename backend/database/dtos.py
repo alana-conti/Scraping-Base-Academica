@@ -26,4 +26,5 @@ class PublicationDTO(BaseModel):
     universidade: Optional[str] = None
     ppg: Optional[str] = None
     sigla: Optional[str] = None
+    ipg: Optional[float] = None
     status: Optional[str] = "REFERENCES_IDENTIFICATION"

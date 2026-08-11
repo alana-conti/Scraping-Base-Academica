@@ -4,7 +4,8 @@ import unittest
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from sqlalchemy import create_engine
+from fastapi import HTTPException
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from backend.database.models import (
@@ -13,7 +14,13 @@ from backend.database.models import (
     CitedReference,
     cited_reference_authors,
 )
-from backend.main import ResolveConflictDTO, get_pending_conflicts, resolve_conflict
+from backend.main import (
+    ConflictResolutionPreviewDTO,
+    ResolveConflictDTO,
+    get_pending_conflicts,
+    preview_conflict_resolution,
+    resolve_conflict,
+)
 
 
 class TestCitationConflictsPagination(unittest.TestCase):
@@ -27,7 +34,7 @@ class TestCitationConflictsPagination(unittest.TestCase):
         self.db.close()
         self.engine.dispose()
 
-    def add_pending_reference(self, author):
+    def add_pending_reference(self, author, order=1, validation_need=1):
         reference = CitedReference(raw_text=f"Referência {author.id}")
         self.db.add(reference)
         self.db.flush()
@@ -35,8 +42,8 @@ class TestCitationConflictsPagination(unittest.TestCase):
             cited_reference_authors.insert().values(
                 cited_reference_id=reference.id,
                 canonical_author_id=author.id,
-                ordem=1,
-                validation_need=1,
+                ordem=order,
+                validation_need=validation_need,
             )
         )
         return reference
@@ -110,6 +117,137 @@ class TestCitationConflictsPagination(unittest.TestCase):
         self.assertEqual(result["status"], "success")
         self.assertEqual(result["total"], 0)
         self.assertEqual(result["total_authors"], 0)
+
+    def test_preview_counts_all_pending_links_for_the_provisional_author(self):
+        provisional_author = CanonicalAuthor(canonical_name="SILVA, A")
+        unrelated_author = CanonicalAuthor(canonical_name="SOUZA, B")
+        self.db.add_all([provisional_author, unrelated_author])
+        self.db.flush()
+        first_reference = self.add_pending_reference(provisional_author)
+        self.add_pending_reference(provisional_author)
+        self.add_pending_reference(unrelated_author)
+        self.db.commit()
+
+        result = preview_conflict_resolution(
+            ConflictResolutionPreviewDTO(
+                reference_id=first_reference.id,
+                author_id=provisional_author.id,
+            ),
+            db=self.db,
+        )
+
+        self.assertEqual(result["pending_links"], 2)
+
+    def test_keep_current_in_batch_approves_only_pending_links_for_same_author(self):
+        provisional_author = CanonicalAuthor(canonical_name="SILVA, A")
+        unrelated_author = CanonicalAuthor(canonical_name="SOUZA, B")
+        self.db.add_all([provisional_author, unrelated_author])
+        self.db.flush()
+        first_reference = self.add_pending_reference(provisional_author)
+        second_reference = self.add_pending_reference(provisional_author)
+        approved_reference = self.add_pending_reference(provisional_author, validation_need=0)
+        unrelated_reference = self.add_pending_reference(unrelated_author)
+        self.db.commit()
+
+        result = resolve_conflict(
+            ResolveConflictDTO(
+                reference_id=first_reference.id,
+                author_id=provisional_author.id,
+                action="keep_current",
+                apply_to_all_pending=True,
+            ),
+            db=self.db,
+        )
+
+        self.assertEqual(result["resolved_links"], 2)
+        for reference in [first_reference, second_reference, approved_reference]:
+            link = self.db.execute(
+                select(cited_reference_authors).where(
+                    cited_reference_authors.c.cited_reference_id == reference.id,
+                    cited_reference_authors.c.canonical_author_id == provisional_author.id,
+                )
+            ).mappings().one()
+            self.assertEqual(link["validation_need"], 0)
+
+        unrelated_link = self.db.execute(
+            select(cited_reference_authors).where(
+                cited_reference_authors.c.cited_reference_id == unrelated_reference.id,
+                cited_reference_authors.c.canonical_author_id == unrelated_author.id,
+            )
+        ).mappings().one()
+        self.assertEqual(unrelated_link["validation_need"], 1)
+
+    def test_create_new_in_batch_moves_pending_links_and_preserves_order(self):
+        provisional_author = CanonicalAuthor(canonical_name="SILVA, A")
+        unrelated_author = CanonicalAuthor(canonical_name="SOUZA, B")
+        self.db.add_all([provisional_author, unrelated_author])
+        self.db.flush()
+        first_reference = self.add_pending_reference(provisional_author, order=1)
+        second_reference = self.add_pending_reference(provisional_author, order=2)
+        unrelated_reference = self.add_pending_reference(unrelated_author, order=3)
+        self.db.commit()
+
+        result = resolve_conflict(
+            ResolveConflictDTO(
+                reference_id=first_reference.id,
+                author_id=provisional_author.id,
+                action="create_new",
+                new_author_name="SILVA, ANA PAULA",
+                apply_to_all_pending=True,
+            ),
+            db=self.db,
+        )
+
+        new_author = self.db.query(CanonicalAuthor).filter_by(
+            canonical_name="SILVA, ANA PAULA"
+        ).one()
+        self.assertEqual(result["resolved_links"], 2)
+        for reference, expected_order in [(first_reference, 1), (second_reference, 2)]:
+            link = self.db.execute(
+                select(cited_reference_authors).where(
+                    cited_reference_authors.c.cited_reference_id == reference.id,
+                    cited_reference_authors.c.canonical_author_id == new_author.id,
+                )
+            ).mappings().one()
+            self.assertEqual(link["ordem"], expected_order)
+            self.assertEqual(link["validation_need"], 0)
+
+        old_links = self.db.execute(
+            select(cited_reference_authors).where(
+                cited_reference_authors.c.canonical_author_id == provisional_author.id,
+            )
+        ).mappings().all()
+        self.assertEqual(old_links, [])
+
+        unrelated_link = self.db.execute(
+            select(cited_reference_authors).where(
+                cited_reference_authors.c.cited_reference_id == unrelated_reference.id,
+                cited_reference_authors.c.canonical_author_id == unrelated_author.id,
+            )
+        ).mappings().one()
+        self.assertEqual(unrelated_link["validation_need"], 1)
+
+    def test_create_new_rejects_existing_canonical_name(self):
+        provisional_author = CanonicalAuthor(canonical_name="SILVA, A")
+        existing_author = CanonicalAuthor(canonical_name="SILVA, ANA")
+        self.db.add_all([provisional_author, existing_author])
+        self.db.flush()
+        reference = self.add_pending_reference(provisional_author)
+        self.db.commit()
+
+        with self.assertRaises(HTTPException) as context:
+            resolve_conflict(
+                ResolveConflictDTO(
+                    reference_id=reference.id,
+                    author_id=provisional_author.id,
+                    action="create_new",
+                    new_author_name="silva, ana",
+                ),
+                db=self.db,
+            )
+
+        self.assertEqual(context.exception.status_code, 409)
+        self.assertIn("Use Mesclar", context.exception.detail)
 
 
 if __name__ == "__main__":

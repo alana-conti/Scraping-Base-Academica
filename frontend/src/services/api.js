@@ -365,14 +365,23 @@ export const getPendingConflicts = async (skip = 0, limit = 25) => {
     return response.data;
 };
 
-export const resolveConflict = async (referenceId, authorId, action, candidateAuthorId = null, newAuthorName = null, autoResolveAlias = false) => {
+export const previewConflictResolution = async (referenceId, authorId) => {
+    const response = await api.post('/api/citations/resolve-conflict-preview', {
+        reference_id: referenceId,
+        author_id: authorId
+    });
+    return response.data;
+};
+
+export const resolveConflict = async (referenceId, authorId, action, candidateAuthorId = null, newAuthorName = null, autoResolveAlias = false, applyToAllPending = false) => {
     const response = await api.post('/api/citations/resolve-conflict', {
         reference_id: referenceId,
         author_id: authorId,
         action,
         candidate_author_id: candidateAuthorId,
         new_author_name: newAuthorName,
-        auto_resolve_alias: autoResolveAlias
+        auto_resolve_alias: autoResolveAlias,
+        apply_to_all_pending: applyToAllPending
     });
     return response.data;
 };

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { Search, Bookmark, BookmarkCheck, Sparkles, Database } from 'lucide-react';
+import { Search, Bookmark, BookmarkCheck, Sparkles, Database, HelpCircle } from 'lucide-react';
 import axios from 'axios';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
@@ -311,6 +311,38 @@ const Dashboard = () => {
                 <span className="text-gray-400 text-xs italic">N/A</span>
             ),
             className: 'min-w-[300px] whitespace-normal'
+        },
+        {
+            header: (
+                <div className="flex items-center gap-1 group relative cursor-help">
+                    <span>IPG</span>
+                    <HelpCircle size={14} className="text-indigo-500" />
+                    <div className="absolute left-0 top-full mt-1 hidden group-hover:block w-72 p-3.5 bg-gray-900 text-white text-[11px] font-normal normal-case rounded-xl shadow-2xl z-50 leading-relaxed border border-gray-700 pointer-events-none">
+                        <b>Indicador de Posição Global (IPG):</b> Similaridade de cosseno de cada publicação em relação ao Centroide Geral do campo.
+                        <ul className="mt-1.5 list-disc pl-4 space-y-0.5 text-[10px] text-gray-200">
+                            <li><b>Núcleo:</b> Top 20% com maior IPG (≥ P80)</li>
+                            <li><b>Intermediário:</b> 60% centrais (P20 a P80)</li>
+                            <li><b>Periferia:</b> Bottom 20% com menor IPG (&lt; P20)</li>
+                        </ul>
+                    </div>
+                </div>
+            ),
+            accessor: 'ipg',
+            sortable: true,
+            sortKey: 'ipg',
+            render: (row) => {
+                const val = row.ipg ?? row.similarity;
+                if (val !== undefined && val !== null) {
+                    const num = Number(val);
+                    return (
+                        <span className="font-mono font-bold text-indigo-600 text-xs" title={`Indicador de Posição Global: ${num.toFixed(6)}`}>
+                            {num.toFixed(4)}
+                        </span>
+                    );
+                }
+                return <span className="text-gray-400 text-xs italic">N/A</span>;
+            },
+            className: 'w-28 whitespace-nowrap text-center'
         },
         {
             header: 'Status',

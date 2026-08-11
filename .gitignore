@@ -41,3 +41,4 @@ run_backend_local.bat
 graphify-out/
 pdf_downloads/
 tmp/
+/scratch/

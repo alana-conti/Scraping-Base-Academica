@@ -7,10 +7,11 @@ import Amostra from '../components/Amostra';
 import Tematica from '../components/Tematica';
 import TopicoEspecifico from '../components/TopicoEspecifico';
 import CitationsAnalysis from '../components/CitationsAnalysis';
+import Topologia from '../components/Topologia';
 import DashboardHeader from '../components/DashboardHeader';
 import GlobalFilters from '../components/GlobalFilters';
 import { getAnalysisTrackingStats, getUniversities, getPpgTypesStats } from '../services/api';
-import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2, Sparkles, BookOpen, Layers } from 'lucide-react';
+import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2, Sparkles, BookOpen, Layers, Compass } from 'lucide-react';
 
 const Analises = () => {
     const location = useLocation();
@@ -111,6 +112,8 @@ const Analises = () => {
                 return <PalavrasChave filters={filters} refreshKey={refreshKey} engine={engine} />;
             case 'tematica':
                 return <Tematica filters={filters} refreshKey={refreshKey} engine={engine} dataset={dataset} />;
+            case 'topologia':
+                return <Topologia filters={filters} refreshKey={refreshKey} engine={engine} dataset={dataset} />;
             case 'referencias':
                 return <CitationsAnalysis filters={filters} refreshKey={refreshKey} />;
             case 'topico_especifico':
@@ -161,6 +164,7 @@ const Analises = () => {
                             <nav className="space-y-2">
                                 <button
                                     onClick={() => setSelectedAspect('amostra')}
+                                    title="Amostra: Visão quantitativa da distribuição de teses e dissertações coletadas por universidade e programa."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'amostra'
                                         ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
@@ -171,6 +175,7 @@ const Analises = () => {
                                 </button>
                                 <button
                                     onClick={() => setSelectedAspect('dados_ppgs')}
+                                    title="Dados por PPG: Detalhamento institucional com produções acadêmicas, docentes e métricas por programa."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'dados_ppgs'
                                         ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
@@ -181,6 +186,7 @@ const Analises = () => {
                                 </button>
                                 <button
                                     onClick={() => setSelectedAspect('palavras_chave')}
+                                    title="Palavras-chave: Frequência, nuvem de palavras e termos emergentes extraídos dos resumos."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'palavras_chave'
                                         ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
@@ -191,6 +197,7 @@ const Analises = () => {
                                 </button>
                                 <button
                                     onClick={() => setSelectedAspect('tematica')}
+                                    title="Temática: Agrupamento semântico (K-Means), clusters e projeção 3D do espaço conceitual."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'tematica'
                                         ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
@@ -200,7 +207,19 @@ const Analises = () => {
                                     <span>Temática</span>
                                 </button>
                                 <button
+                                    onClick={() => setSelectedAspect('topologia')}
+                                    title="Topologia: Estudo das posições relativas, centralidade, densidade e integração dos trabalhos no espaço vetorial."
+                                    className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'topologia'
+                                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
+                                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                                        }`}
+                                >
+                                    <Compass size={18} />
+                                    <span>Topologia</span>
+                                </button>
+                                <button
                                     onClick={() => setSelectedAspect('referencias')}
+                                    title="Referências: Análise bibliométrica das citações e referências extraídas dos PDFs."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'referencias'
                                         ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
@@ -211,6 +230,7 @@ const Analises = () => {
                                 </button>
                                 <button
                                     onClick={() => setSelectedAspect('topico_especifico')}
+                                    title="Tópico Específico: Filtro avançado e cesta de trabalhos para investigação aprofundada."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'topico_especifico'
                                         ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100'
                                         : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
@@ -225,8 +245,8 @@ const Analises = () => {
 
                     {/* Main Content Area */}
                     <main className="flex-1 min-w-0">
-                        {/* Control Selectors - Only for Tematica */}
-                        {selectedAspect === 'tematica' && (
+                        {/* Control Selectors - For Tematica & Topologia */}
+                        {(selectedAspect === 'tematica' || selectedAspect === 'topologia') && (
                             <div className="mb-6 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-2 duration-500">
                                 {/* Motor de Análise Base */}
                                 <div className="flex flex-col bg-white p-5 rounded-2xl shadow-sm border border-gray-100 justify-between h-full hover:border-gray-200 hover:shadow-md transition-all duration-300 group">
