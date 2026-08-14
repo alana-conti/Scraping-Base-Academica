@@ -3,6 +3,8 @@ import createPlotlyComponent from 'react-plotly.js/factory';
 import Plotly from 'plotly.js-dist-min';
 import Card from '../Card';
 import { Award, ShieldCheck, Sliders, Target, BarChart2 } from 'lucide-react';
+import HelpTooltip from './HelpTooltip';
+import TopologyProximity3DContainer from './TopologyProximity3DContainer';
 
 const Plot = createPlotlyComponent(Plotly);
 
@@ -359,7 +361,7 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
             hovertext: selectedCapesDocs.map(d =>
                 `<span style="font-size:11px;"><b>${d.titulo}</b><br>` +
                 `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano})<br>` +
-                `PPG: <b>${d.sigla_ppg || d.ppg}</b> (Nota ${d.nota_capes})<br>` +
+                `PPG: <b>${d.sigla_ppg || d.ppg}</b> (${d.sigla_uni || d.universidade || 'N/A'}) · Nota ${d.nota_capes}<br>` +
                 `IPLNC (Posição Local na Nota CAPES): <b>${(d.ipl_nc ?? d.centralidade_global ?? 0).toFixed(4)}</b><br>` +
                 `Densidade (${densityMode === 'intragroup' ? 'Intragrupo' : densityMode === 'intergroup' ? 'Intergrupo' : 'Global'}): <b>${(getDocDensityVal(d) ?? 0).toFixed(4)}</b></span>`
             )
@@ -412,14 +414,25 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
     }, [groups, centroidMode]);
 
     // Dados para o Gráfico Dinâmico por Nota CAPES
+    const maxCapesValue = Math.max(
+        1,
+        ...sortedGroups.flatMap((g) => [getCentralityVal(g), g.ipl_medio ?? 0, getDensityVal(g)])
+    );
+
     const chartData = useMemo(() => {
         if (!sortedGroups || sortedGroups.length === 0) return [];
         const densLabel = densityMode === 'intragroup' ? 'Intragrupo' : densityMode === 'intergroup' ? 'Intergrupo' : 'Global';
+        const valueLabelStyle = { size: 10, color: '#0F172A', family: 'Inter, sans-serif' };
 
         return [
             {
                 x: sortedGroups.map(g => g.group_key),
                 y: sortedGroups.map(g => getCentralityVal(g)),
+                text: sortedGroups.map(g => getCentralityVal(g).toFixed(4)),
+                textposition: 'outside',
+                textangle: -90,
+                textfont: valueLabelStyle,
+                cliponaxis: false,
                 name: `Centralidade (${getCentroidModeLabel()})`,
                 type: 'bar',
                 marker: { color: centroidMode === 'bal' ? '#0EA5E9' : centroidMode === 'sub' ? '#F59E0B' : '#4F46E5' },
@@ -427,6 +440,11 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
             {
                 x: sortedGroups.map(g => g.group_key),
                 y: sortedGroups.map(g => g.ipl_medio),
+                text: sortedGroups.map(g => (g.ipl_medio ?? 0).toFixed(4)),
+                textposition: 'outside',
+                textangle: -90,
+                textfont: valueLabelStyle,
+                cliponaxis: false,
                 name: 'Posição Local (IPLNC)',
                 type: 'bar',
                 marker: { color: '#8B5CF6' },
@@ -434,6 +452,11 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
             {
                 x: sortedGroups.map(g => g.group_key),
                 y: sortedGroups.map(g => getDensityVal(g)),
+                text: sortedGroups.map(g => getDensityVal(g).toFixed(4)),
+                textposition: 'outside',
+                textangle: -90,
+                textfont: valueLabelStyle,
+                cliponaxis: false,
                 name: `Densidade ${densLabel}`,
                 type: 'bar',
                 marker: { color: densityMode === 'intragroup' ? '#10B981' : densityMode === 'intergroup' ? '#0284C7' : '#059669' },
@@ -443,19 +466,20 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
 
     const chartLayout = {
         autosize: true,
-        height: 380,
+        height: 420,
         barmode: 'group',
-        margin: { l: 50, r: 30, b: 60, t: 20 },
+        margin: { l: 50, r: 30, b: 70, t: 30 },
         xaxis: {
             tickfont: { size: 12, color: '#1E293B', weight: 'bold' },
         },
         yaxis: {
             title: 'Índice (0 a 1)',
+            range: [0, maxCapesValue * 1.15],
             tickformat: '.2f',
         },
         legend: {
             orientation: 'h',
-            y: -0.2,
+            y: -0.22,
             x: 0.5,
             xanchor: 'center',
             font: { size: 11 },
@@ -481,18 +505,21 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
                         <button
                             onClick={() => setCentroidMode('obs')}
                             className={`flex-1 px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all ${centroidMode === 'obs' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Centroide Observado: Média simples de todas as publicações do corpus (reflete o volume real de trabalhos, mas pode ser influenciado por estratos com mais publicações)."
                         >
                             1. Observado
                         </button>
                         <button
                             onClick={() => setCentroidMode('bal')}
                             className={`flex-1 px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all ${centroidMode === 'bal' ? 'bg-sky-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Centroide Balanceado: Média não ponderada dos centroides dos estratos CAPES (atribui peso igual a cada nota da avaliação)."
                         >
                             2. Balanceado
                         </button>
                         <button
                             onClick={() => setCentroidMode('sub')}
                             className={`flex-1 px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all ${centroidMode === 'sub' ? 'bg-amber-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Centroide Amostrado (Monte Carlo): Subamostragem iterativa de 10 publicações por nota CAPES em 20 iterações (neutraliza diferenças de volume entre notas)."
                         >
                             3. Monte Carlo
                         </button>
@@ -512,18 +539,21 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
                         <button
                             onClick={() => setDensityMode('global')}
                             className={`flex-1 px-2 py-1.5 text-[10px] font-bold rounded-lg transition-all ${densityMode === 'global' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Densidade Global: Média das similaridades considerando os k vizinhos mais próximos em todo o corpus de publicações."
                         >
                             1. Global (Corpus)
                         </button>
                         <button
                             onClick={() => setDensityMode('intragroup')}
                             className={`flex-1 px-2 py-1.5 text-[10px] font-bold rounded-lg transition-all ${densityMode === 'intragroup' ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Densidade Intragrupo: Média das similaridades considerando apenas os vizinhos k-NN pertencentes ao mesmo estrato CAPES."
                         >
                             2. Intragrupo (Mesma Nota)
                         </button>
                         <button
                             onClick={() => setDensityMode('intergroup')}
                             className={`flex-1 px-2 py-1.5 text-[10px] font-bold rounded-lg transition-all ${densityMode === 'intergroup' ? 'bg-sky-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Densidade Intergrupo: Média das similaridades considerando apenas os vizinhos k-NN pertencentes a outros estratos CAPES."
                         >
                             3. Intergrupo (Outras Notas)
                         </button>
@@ -533,10 +563,11 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
 
             {/* Mapa Teórico dos 4 Quadrantes por Nota CAPES */}
             <Card title={
-                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap md:flex-row items-start md:items-center justify-between gap-3 w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Award size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Topologia dos Estratos CAPES nos 4 Quadrantes</span>
+                        <HelpTooltip text="Posiciona os estratos de avaliação da CAPES (Notas 3 a 7) no plano 2D de Centralidade vs. Densidade." title="Topologia dos Estratos CAPES" />
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -558,7 +589,23 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
                         <Plot
                             data={scatter2DTraces}
                             layout={scatter2DLayout}
-                            config={{ responsive: true, displayModeBar: true, editable: true }}
+                            config={{
+                                responsive: true,
+                                displayModeBar: true,
+                                editable: true,
+                                edits: {
+                                    annotationPosition: false,
+                                    annotationTail: true,
+                                    annotationText: false,
+                                    axisTitleText: false,
+                                    colorbarPosition: false,
+                                    colorbarTitleText: false,
+                                    legendPosition: false,
+                                    legendText: false,
+                                    shapePosition: false,
+                                    titleText: false,
+                                },
+                            }}
                             onLegendClick={handleLegendClick}
                             onLegendDoubleClick={handleLegendDoubleClick}
                             onRelayout={handleGroupLabelRelayout}
@@ -571,10 +618,11 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
 
             {/* Publicações da Nota CAPES Selecionada */}
             <Card title={
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Target size={18} className="text-purple-600" />
                         <span className="font-bold text-gray-900">Publicações do Estrato CAPES Selecionado</span>
+                        <HelpTooltip text="Dispersão individual dos trabalhos pertencentes à nota CAPES selecionada, comparando o alinhamento local (IPLNC) com a densidade." title="Publicações por Nota CAPES" />
                     </div>
 
                     <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -593,29 +641,64 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
                     </div>
                 </div>
             }>
-                <div className="w-full h-[440px]">
-                    {capesDocsScatterData.traces.length > 0 ? (
-                        <Plot
-                            data={capesDocsScatterData.traces}
-                            layout={capesDocsScatterData.layout}
-                            config={{ responsive: true, displayModeBar: true }}
-                            style={{ width: '100%', height: '100%' }}
-                            useResizeHandler={true}
-                        />
-                    ) : null}
+                <div className="space-y-3">
+                    <div className="w-full h-[440px]">
+                        {capesDocsScatterData.traces.length > 0 ? (
+                            <Plot
+                                data={capesDocsScatterData.traces}
+                                layout={capesDocsScatterData.layout}
+                                config={{ responsive: true, displayModeBar: true }}
+                                style={{ width: '100%', height: '100%' }}
+                                useResizeHandler={true}
+                            />
+                        ) : null}
+                    </div>
+
+                    {/* Legenda explicativa das cores da Tipologia Cognitiva */}
+                    <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-gray-500">
+                        <span className="font-bold text-gray-700">Legenda de Cores (Tipologia Cognitiva):</span>
+                        <div className="flex flex-wrap items-center gap-3 text-[10px]">
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#4F46E5]"></span>
+                                <b>Q1:</b> Núcleo Consolidado
+                            </span>
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#0284C7]"></span>
+                                <b>Q2:</b> Núcleo Heterogêneo
+                            </span>
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#059669]"></span>
+                                <b>Q3:</b> Especialidade Consolidada
+                            </span>
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]"></span>
+                                <b>Q4:</b> Periferia Dispersa
+                            </span>
+                        </div>
+                    </div>
                 </div>
             </Card>
 
+            {/* Análise de Proximidade ao Centroide do Estrato CAPES Selecionado (3D) */}
+            {selectedCapes && (
+                <TopologyProximity3DContainer
+                    documents={documents}
+                    centroidType="capes"
+                    selectedGroupKey={selectedCapes}
+                />
+            )}
+
             {/* Gráfico Comparativo por Nota CAPES */}
             <Card title={
-                <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <BarChart2 size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Comparativo dos Estratos CAPES</span>
+                        <HelpTooltip text="Gráfico de barras relacionando Centralidade, Posição Local (IPLNC) e Densidade entre as notas de avaliação CAPES." title="Comparativo dos Estratos CAPES" />
                     </div>
                 </div>
             }>
-                <div className="w-full h-[380px]">
+                <div className="w-full h-[420px]">
                     {chartData.length > 0 ? (
                         <Plot
                             data={chartData}
@@ -630,9 +713,10 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
 
             {/* Painel de Métricas Sintéticas de Desempenho CAPES */}
             <Card title={
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <ShieldCheck size={18} className="text-indigo-600" />
                     <span className="font-bold text-gray-900">Matriz de Desempenho e Coesão Cognitiva por Nota CAPES</span>
+                    <HelpTooltip text="Tabela analítica relacionando notas CAPES com centroides, densidades intragrupo/intergrupo, integração e presença no Núcleo vs. Periferia Globais." title="Matriz de Desempenho CAPES" />
                 </div>
             }>
                 <div className="overflow-x-auto">
@@ -645,9 +729,9 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
                                 <th className={`p-3 text-right ${centroidMode === 'obs' ? 'bg-indigo-100/70 border-b-2 border-indigo-600' : 'bg-indigo-50/30'} font-bold text-indigo-700`}>Centroide Observado</th>
                                 <th className={`p-3 text-right ${centroidMode === 'bal' ? 'bg-sky-100/70 border-b-2 border-sky-600' : 'bg-sky-50/30'} font-bold text-sky-700`}>Centroide Balanceado</th>
                                 <th className={`p-3 text-right ${centroidMode === 'sub' ? 'bg-amber-100/70 border-b-2 border-amber-600' : 'bg-amber-50/30'} font-bold text-amber-700`}>Centroide Amostrado</th>
-                                <th className="p-3 text-right">Dens. Global</th>
-                                <th className="p-3 text-right bg-emerald-50/40 font-bold text-emerald-800">Dens. Intragrupo</th>
-                                <th className="p-3 text-right bg-sky-50/40 font-bold text-sky-800">Dens. Intergrupo</th>
+                                <th className="p-3 text-right">Densidade Global</th>
+                                <th className="p-3 text-right bg-emerald-50/40 font-bold text-emerald-800">Densidade Intragrupo</th>
+                                <th className="p-3 text-right bg-sky-50/40 font-bold text-sky-800">Densidade Intergrupo</th>
                                 <th className="p-3 text-right font-bold text-emerald-600">Integração</th>
                                 <th className="p-3 text-right font-bold text-amber-600">Homofilia</th>
                                 <th className="p-3 text-center font-bold text-indigo-700">Núcleo (Top 20%)</th>

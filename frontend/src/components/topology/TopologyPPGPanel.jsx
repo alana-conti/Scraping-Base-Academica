@@ -3,6 +3,8 @@ import createPlotlyComponent from 'react-plotly.js/factory';
 import Plotly from 'plotly.js-dist-min';
 import Card from '../Card';
 import { Building2, ArrowUpDown, Search, BarChart2, Sliders, Compass, Target } from 'lucide-react';
+import HelpTooltip from './HelpTooltip';
+import TopologyProximity3DContainer from './TopologyProximity3DContainer';
 
 const Plot = createPlotlyComponent(Plotly);
 
@@ -564,18 +566,21 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                         <button
                             onClick={() => handleCentroidModeChange('obs')}
                             className={`flex-1 px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-all ${centroidMode === 'obs' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Centroide Observado: Média simples de todas as publicações do corpus (reflete o volume real de trabalhos, mas pode ser influenciado por grupos com maior volume)."
                         >
                             1. Observado
                         </button>
                         <button
                             onClick={() => handleCentroidModeChange('bal')}
                             className={`flex-1 px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-all ${centroidMode === 'bal' ? 'bg-sky-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Centroide Balanceado: Média não ponderada dos centroides dos subgrupos (atribui peso igual a cada PPG, eliminando a distorção por volume desigual)."
                         >
                             2. Balanceado
                         </button>
                         <button
                             onClick={() => handleCentroidModeChange('sub')}
                             className={`flex-1 px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-all ${centroidMode === 'sub' ? 'bg-amber-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Centroide Amostrado (Monte Carlo): Subamostragem iterativa de 10 publicações por grupo em 20 iterações (reduz assimetrias de tamanho do programa)."
                         >
                             3. Monte Carlo
                         </button>
@@ -596,21 +601,21 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                         <button
                             onClick={() => setDensityMode('global')}
                             className={`flex-1 px-2 py-1.5 text-[10px] font-bold rounded-lg transition-all ${densityMode === 'global' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-                            title="Densidade calculada sobre todo o corpus de publicações"
+                            title="Densidade Global: Média das similaridades considerando os k vizinhos mais próximos em todo o corpus de publicações."
                         >
                             1. Global (Corpus)
                         </button>
                         <button
                             onClick={() => setDensityMode('intragroup')}
                             className={`flex-1 px-2 py-1.5 text-[10px] font-bold rounded-lg transition-all ${densityMode === 'intragroup' ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-                            title="Densidade calculada apenas entre vizinhos pertencentes ao mesmo PPG"
+                            title="Densidade Intragrupo: Média das similaridades considerando apenas os vizinhos k-NN pertencentes ao mesmo PPG."
                         >
                             2. Intragrupo (Mesmo PPG)
                         </button>
                         <button
                             onClick={() => setDensityMode('intergroup')}
                             className={`flex-1 px-2 py-1.5 text-[10px] font-bold rounded-lg transition-all ${densityMode === 'intergroup' ? 'bg-sky-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-                            title="Densidade calculada apenas entre vizinhos de outros PPGs"
+                            title="Densidade Intergrupo: Média das similaridades considerando apenas os vizinhos k-NN pertencentes a outros PPGs (conectividade externa)."
                         >
                             3. Intergrupo (Outros PPGs)
                         </button>
@@ -620,10 +625,11 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
 
             {/* Mapa Teórico dos 4 Quadrantes por PPG */}
             <Card title={
-                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap md:flex-row items-start md:items-center justify-between gap-3 w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Compass size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Mapa Teórico dos 4 Quadrantes por PPG ({densityMode === 'intragroup' ? 'Densidade Intragrupo' : densityMode === 'intergroup' ? 'Densidade Intergrupo' : 'Densidade Global'})</span>
+                        <HelpTooltip text="Posiciona cada Programa de Pós-Graduação (PPG) no plano 2D de Centralidade no Campo vs. Densidade Semântica." title="Mapa Teórico dos PPGs" />
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -690,10 +696,11 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
 
             {/* Distribuição das Publicações em Relação ao Centroide do PPG Selecionado */}
             <Card title={
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Target size={18} className="text-purple-600" />
                         <span className="font-bold text-gray-900">Distribuição das Publicações em Relação ao Centroide do PPG Selecionado</span>
+                        <HelpTooltip text="Exibe a dispersão das teses e dissertações do PPG selecionado comparando o alinhamento com seu centroide interno (IPLPPG) e a densidade local." title="Dispersão do PPG Selecionado" />
                     </div>
 
                     <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -738,15 +745,48 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                             </div>
                         )}
                     </div>
+
+                    {/* Legenda explicativa das cores da Tipologia Cognitiva */}
+                    <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-gray-500">
+                        <span className="font-bold text-gray-700">Legenda de Cores (Tipologia Cognitiva):</span>
+                        <div className="flex flex-wrap items-center gap-3 text-[10px]">
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#4F46E5]"></span>
+                                <b>Q1:</b> Núcleo Consolidado
+                            </span>
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#0284C7]"></span>
+                                <b>Q2:</b> Núcleo Heterogêneo
+                            </span>
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#059669]"></span>
+                                <b>Q3:</b> Especialidade Consolidada
+                            </span>
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]"></span>
+                                <b>Q4:</b> Periferia Dispersa
+                            </span>
+                        </div>
+                    </div>
                 </div>
             </Card>
 
+            {/* Análise de Proximidade ao Centroide do PPG Selecionado (3D) */}
+            {selectedPPG && (
+                <TopologyProximity3DContainer
+                    documents={documents}
+                    centroidType="ppg"
+                    selectedGroupKey={selectedPPG}
+                />
+            )}
+
             {/* Gráfico Comparativo de Todos os PPGs */}
             <Card title={
-                <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <BarChart2 size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Perfil Topológico por PPG ({groups.length}) — <span className="text-indigo-600">{getCentroidModeLabel()}</span></span>
+                        <HelpTooltip text="Gráfico comparativo em barras dos índices de Centralidade, Posição Local (IPLPPG) e Densidade de cada PPG, com valores no topo das barras." title="Perfil Comparativo dos PPGs" />
                     </div>
                 </div>
             }>
@@ -765,10 +805,11 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
 
             {/* Tabela de PPGs */}
             <Card title={
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap sm:flex-row items-center justify-between w-full gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Building2 size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Programas de Pós-Graduação ({filteredGroups.length})</span>
+                        <HelpTooltip text="Tabela completa de dados agrupados por PPG, incluindo centroides observado/balanceado/amostrado, densidades intragrupo/intergrupo e participação no Núcleo e Periferia Globais." title="Tabela de Dados por PPG" />
                     </div>
 
                     <div className="relative w-full sm:w-64">
@@ -806,13 +847,13 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                                     <div className="flex items-center justify-end gap-1 font-bold text-amber-700">Centroide Amostrado <ArrowUpDown size={12} /></div>
                                 </th>
                                 <th className="p-3 cursor-pointer hover:text-indigo-600 text-right" onClick={() => handleSort('densidade_media')}>
-                                    <div className="flex items-center justify-end gap-1">Dens. Global <ArrowUpDown size={12} /></div>
+                                    <div className="flex items-center justify-end gap-1">Densidade Global <ArrowUpDown size={12} /></div>
                                 </th>
                                 <th className="p-3 cursor-pointer hover:text-emerald-600 text-right bg-emerald-50/40" onClick={() => handleSort('densidade_intragrupo_media')}>
-                                    <div className="flex items-center justify-end gap-1 text-emerald-800 font-bold">Dens. Intragrupo <ArrowUpDown size={12} /></div>
+                                    <div className="flex items-center justify-end gap-1 text-emerald-800 font-bold">Densidade Intragrupo <ArrowUpDown size={12} /></div>
                                 </th>
                                 <th className="p-3 cursor-pointer hover:text-sky-600 text-right bg-sky-50/40" onClick={() => handleSort('densidade_intergrupo_media')}>
-                                    <div className="flex items-center justify-end gap-1 text-sky-800 font-bold">Dens. Intergrupo <ArrowUpDown size={12} /></div>
+                                    <div className="flex items-center justify-end gap-1 text-sky-800 font-bold">Densidade Intergrupo <ArrowUpDown size={12} /></div>
                                 </th>
                                 <th className="p-3 cursor-pointer hover:text-indigo-600 text-center" onClick={() => handleSort('participacao_nucleo_global')}>
                                     <div className="flex items-center justify-center gap-1 text-indigo-700 font-bold">Núcleo (Top 20%) <ArrowUpDown size={12} /></div>

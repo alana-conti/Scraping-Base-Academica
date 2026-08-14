@@ -4,6 +4,8 @@ import Plotly from 'plotly.js-dist-min';
 import Card from '../Card';
 import MetricCard from '../MetricCard';
 import { Compass, Target, Network, Layers, PieChart, Info, HelpCircle, Search, Globe, ChevronLeft, ChevronRight } from 'lucide-react';
+import HelpTooltip from './HelpTooltip';
+import TopologyProximity3DContainer from './TopologyProximity3DContainer';
 
 const Plot = createPlotlyComponent(Plotly);
 
@@ -306,10 +308,11 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
 
             {/* Painel da Posição Global no Corpus Teórico (3 Zonas & IPG) */}
             <Card title={
-                <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Globe size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Estrutura Teórica Global — Posição em 3 Zonas (IPG)</span>
+                        <HelpTooltip text="Classificação percentual das publicações do corpus em 3 quantis de centralidade: Núcleo Global (Top 20% com maior alinhamento), Zona Intermediária (60% centrais) e Periferia Global (Bottom 20% mais distantes)." title="3 Zonas Globais (IPG)" />
                     </div>
                 </div>
             }>
@@ -368,14 +371,21 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                         <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mt-1">Distribuição no Corpus Teórico</span>
                     </div>
                 </div>
+
+                {/* Visualização Tridimensional (3D) de Proximidade e Posição em 3 Zonas */}
+                <TopologyProximity3DContainer
+                    documents={documents}
+                    centroidType="global"
+                />
             </Card>
 
             {/* Painel da Tipologia (4 Quadrantes) */}
             <Card title={
-                <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <PieChart size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Distribuição da Tipologia Cognitiva</span>
+                        <HelpTooltip text="Mapeia a quantidade e proporção de trabalhos categorizados nos 4 Quadrantes Teóricos (Q1 Núcleo Consolidado, Q2 Núcleo Heterogêneo, Q3 Especialidade Consolidada e Q4 Periferia Dispersa)." title="Tipologia dos 4 Quadrantes" />
                     </div>
                 </div>
             }>
@@ -448,14 +458,15 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
 
             {/* Grafico Scatter de Dispersao Topologica */}
             <Card title={
-                <div className="flex flex-col sm:flex-row items-center justify-between w-full gap-3">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between w-full gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Compass size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">
                             {chartView === '2d'
                                 ? 'Mapa Teórico dos 4 Quadrantes (Centralidade vs. Densidade)'
                                 : 'Espaço Vetorial Cognitivo 3D (Projeção PCA)'}
                         </span>
+                        <HelpTooltip text="Visualização gráfica do campo semântico. No plano 2D, cruza Centralidade Global vs. Densidade Local k-NN. No modo 3D, projeta os vetores em coordenadas PCA 3D." title="Mapa de Dispersão Semântica" />
                     </div>
 
                     <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-xl">
@@ -509,10 +520,11 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
 
             {/* Tabela Principal de Publicações com IPG e IPLs */}
             <Card title={
-                <div className="flex flex-col sm:flex-row items-center justify-between w-full gap-3">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between w-full gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Globe size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Tabela de Publicações — Indicadores de Posição Global (IPG) e Posição Local (IPLs)</span>
+                        <HelpTooltip text="Lista detalhada de publicações contendo o Indicador de Posição Global (IPG) e os Índices de Posição Local em relação ao próprio PPG (IPLPPG), Região (IPLRG) e Nota CAPES (IPLNC)." title="Tabela de Publicações e Posições" />
                     </div>
 
                     <div className="relative w-full sm:w-64">

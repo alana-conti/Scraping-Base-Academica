@@ -15,7 +15,11 @@ class BaseScraper(ABC):
         
         # Diretório de download centralizado — pode ser sobrescrito via env var DOWNLOAD_DIR
         self.download_dir = os.environ.get("DOWNLOAD_DIR", DEFAULT_DOWNLOAD_DIR)
-        if not os.path.exists(self.download_dir):
+        try:
+            if not os.path.exists(self.download_dir):
+                os.makedirs(self.download_dir, exist_ok=True)
+        except Exception:
+            self.download_dir = os.path.abspath("./downloads_temp")
             os.makedirs(self.download_dir, exist_ok=True)
 
     @staticmethod

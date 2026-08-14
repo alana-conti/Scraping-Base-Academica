@@ -2,13 +2,13 @@
 
 Este documento descreve a fundamentação teórico-metodológica, os algoritmos, a arquitetura de backend e as visualizações frontend do módulo de **Análises de Topologia** da plataforma *Scraping-Base-Academica*.
 
-A documentação reflete fielmente o código-fonte presente no repositório (`backend/topology/` e `frontend/src/components/topology/`), consolidado com os preceitos do documento metodológico de referência (*Sugestões Alana 24 07.docx*).
+Ele registra o comportamento atualmente implementado em `backend/topology/` e `frontend/src/components/topology/`. O documento metodológico de referência (*Sugestões Alana 24 07.docx*) é uma fonte conceitual separada; esta página não implica que todos os seus preceitos tenham sido implementados.
 
 ---
 
 ## 1. Visão Geral e Fundamentação Metodológica
 
-A análise de **Topologia Semântica** mapeia a produção acadêmica de teses e dissertações em um espaço vetorial contínuo $\mathbb{R}^D$, derivado de modelos de linguagem de grande porte (embeddings de IA da OpenAI) ou de modelos frequenciais (TF-IDF com bi-gramas). 
+A análise de **Topologia Semântica** mapeia a produção acadêmica de teses e dissertações em um espaço vetorial contínuo $\mathbb{R}^D$, formado pelos vetores persistidos de embeddings de IA ou de TF-IDF. Para cada consulta, todos os vetores selecionados precisam ter a mesma dimensionalidade.
 
 Nesse espaço vetorial, a distribuição das publicações, dos Programas de Pós-Graduação (PPGs), das Regiões Geográficas e das Notas CAPES é avaliada em três escalas complementares:
 
@@ -31,10 +31,10 @@ Nesse espaço vetorial, a distribuição das publicações, dos Programas de Pó
 ### 2.1. Representação Vetorial ($X$)
 
 Seja $\mathcal{P} = \{p_1, p_2, \dots, p_N\}$ o conjunto de $N$ publicações. Cada publicação é representada por um vetor $v_i \in \mathbb{R}^D$:
-- **Engine IA (`engine=ai`)**: Embeddings OpenAI (`text-embedding-3-large`), com $D = 1536$ dimensões.
+- **Engine IA (`engine=ai`)**: Vetores persistidos no campo `embeddings_ia`. A geração usa, por padrão, o modelo OpenAI configurado como `text-embedding-3-large`, mas o serviço de topologia não fixa nem valida o valor de $D$.
 - **Engine TF-IDF (`engine=tfidf`)**: Vetores TF-IDF unigramas ou 2-grams (bi-gramas).
 - **Datasets**:
-  - `completo`: Título + Palavras-chave + Resumo (LLM).
+  - `completo`: Título + Palavras-chave + Resumo.
   - `reduzido`: Título + Palavras-chave.
   - `pares`: Título + Palavras-chave com TF-IDF 2-grams.
 
@@ -57,7 +57,7 @@ Média não ponderada dos centroides de cada grupo. Elimina o viés de volume de
 $$c_{\text{bal}} = \text{normalize}\left( \frac{1}{K_{\text{grupos}}} \sum_{g=1}^{K_{\text{grupos}}} c_g \right)$$
 
 #### D. Centroide Subamostrado via Monte Carlo / Bootstrap ($c_{\text{sub}}$)
-Realiza $n_{\text{iterations}}$ (padrão: 20) iterações. Em cada iteração, sorteia $k_{\text{sample}}$ (padrão: 10) publicações sem reposição de cada grupo $g$, calcula o vetor médio dos elementos sorteados e obtém a média final das iterações.
+Realiza $n_{\text{iterations}}$ (padrão: 20) iterações. Em cada iteração, sorteia sem reposição até $k_{\text{sample}}$ publicações por grupo ($k_{\text{sample}}=10$, ou o total do grupo quando menor), calcula o vetor médio dos elementos sorteados e obtém a média final das iterações. A interface denomina esta variação de Monte Carlo / Bootstrap, embora a amostragem de cada iteração seja sem reposição.
 
 ---
 
@@ -86,11 +86,11 @@ Mede a similaridade da publicação $v_i$ em relação ao centroide do seu próp
 
 ### 2.4. Grafo de Vizinhança $k$-NN e Densidades Semânticas
 
-Usando o algoritmo *Brute-Force Nearest Neighbors* com métrica de distância de cosseno $d_{\text{cos}}(u, v) = 1 - \text{sim}(u, v)$, constrói-se o grafo $k$-NN com $k=10$ (configurável):
+Usando o algoritmo *Brute-Force Nearest Neighbors* com métrica de distância de cosseno $d_{\text{cos}}(u, v) = 1 - \text{sim}(u, v)$, constrói-se o grafo $k$-NN. Nas APIs e na interface, o padrão efetivo é $k=10$ (configurável de 1 a 50 na API e de 5 a 50 no controle visual); a função interna `build_knn_graph()` tem padrão próprio de $k=15$.
 
 #### A. Densidade Local Global
-Média das similaridades de cosseno dos $k$ vizinhos mais próximos no corpus total:
-$$\text{Densidade Local}_i = \frac{1}{k} \sum_{j \in \text{kNN}(i)} (1 - d_{\text{cos}}(v_i, v_j))$$
+Em corpus com ao menos dois documentos, calcula a média das similaridades de cosseno dos vizinhos mais próximos. A implementação usa $k_i = \min(k, N - 1)$, isto é, a quantidade de vizinhos efetivamente disponível após remover o próprio documento:
+$$\text{Densidade Local}_i = \frac{1}{k_i} \sum_{j \in \text{kNN}(i)} (1 - d_{\text{cos}}(v_i, v_j))$$
 
 #### B. Densidade Intragrupo ($k$-NN Interna)
 Calcula a densidade semântica de $v_i$ considerando apenas os vizinhos mais próximos pertencentes ao **mesmo subgrupo** (mesmo PPG, mesma Região ou mesma Nota CAPES).
@@ -107,10 +107,10 @@ $$\text{Coesão}_G = \frac{1}{\binom{|G|}{2}} \sum_{i, j \in G, i < j} \text{sim
 
 ### 2.5. Integração Externa e Homofilia
 
-Para cada documento $i$ com vizinhos $\text{kNN}(i)$:
+Para cada documento $i$ com $k_i$ vizinhos disponíveis em $\text{kNN}(i)$:
 - **Integração Externa**: Proporção de vizinhos $k$-NN que pertencem a grupos distintos do documento $i$:
-  $$\text{Integração}_i = \frac{|\{j \in \text{kNN}(i) : \text{grupo}(j) \neq \text{grupo}(i)\}|}{k}$$
-- **Homofilia**: Proporção de vizinhos $k$-NN do mesmo grupo:
+   $$\text{Integração}_i = \frac{|\{j \in \text{kNN}(i) : \text{grupo}(j) \neq \text{grupo}(i)\}|}{k_i}$$
+- **Homofilia**: Proporção de vizinhos $k$-NN do mesmo grupo, complementar à integração quando há vizinhos disponíveis:
   $$\text{Homofilia}_i = 1.0 - \text{Integração}_i$$
 
 ---
@@ -134,7 +134,7 @@ Para avaliar se o volume de publicações de um grupo distorce a estrutura do ca
 1. **Centroid Drift ($\Delta c$)**:
    $$\text{Drift} = 1.0 - \text{sim}(c_{\text{obs}}, c_{\text{bal}})$$
 2. **Correlação de Postos de Spearman ($r_s$)**:
-   Compara as ordenações (*ranks*) dos grupos obtidas pelo Centroide Observado vs. Centroide Balanceado vs. Centroide Subamostrado (Monte Carlo).
+   Calcula as correlações Observado vs. Balanceado e Observado vs. Subamostrado (Monte Carlo). O índice de estabilidade abaixo é definido exclusivamente pela correlação Observado vs. Balanceado; a correlação subamostrada é informativa e também é retornada pela API.
 3. **Índice de Estabilidade**:
    - **ALTA**: $r_s \ge 0.88$
    - **MODERADA**: $0.70 \le r_s < 0.88$
@@ -148,7 +148,7 @@ O backend é modularizado em 8 arquivos Python dentro de `backend/topology/`:
 
 ```
 backend/topology/
-├── __init__.py           # Exportação das funções públicas dos módulos
+├── __init__.py           # Documentação do pacote (não reexporta funções públicas)
 ├── centroids.py          # Cálculo de centroides global, grupo, balanceado e Monte Carlo
 ├── centrality.py         # Similaridade de cosseno, percentis e centralidade por grupo
 ├── density.py            # Densidade local k-NN, intragrupo, intergrupo e coesão interna
@@ -163,16 +163,16 @@ backend/topology/
 | Endpoint | Método | Parâmetros | Descrição |
 | :--- | :---: | :--- | :--- |
 | `/analytics/topology/summary` | `GET` | `engine`, `dataset`, `k`, `threshold_method`, `university`, `ppg` | Estatísticas macro do campo, médias, desvio padrão, IQR e contagem por quadrante. |
-| `/analytics/topology/documents` | `GET` | `engine`, `dataset`, `k`, `threshold_method`, `university`, `ppg` | Lista de todas as publicações enriquecidas com 3D PCA, IPL, densidades, homofilia e quadrante. |
-| `/analytics/topology/groups` | `GET` | `group_by` (`ppg`\|`regiao`\|`nota`), `engine`, `dataset`, `k`, `threshold_method` | Agregação por subgrupo com participações globais (% Núcleo, % Periferia), densidades e centroides nas 3 variações. |
-| `/analytics/topology/robustness` | `GET` | `balance_by` (`ppg`\|`regiao`\|`nota`), `engine`, `dataset`, `k`, `threshold_method` | Diagnóstico de estabilidade e ordenação dos grupos por um critério específico. |
-| `/analytics/topology/robustness/multicriteria` | `GET` | `engine`, `dataset`, `k`, `threshold_method` | Diagnóstico simultâneo de estabilidade para os 3 critérios (PPG, Região e CAPES). |
+| `/analytics/topology/documents` | `GET` | `engine`, `dataset`, `k`, `threshold_method`, `university`, `ppg`, `skip`, `limit` | Lista paginável de publicações enriquecidas com 3D PCA, IPL, densidades, homofilia e quadrante. |
+| `/analytics/topology/groups` | `GET` | `group_by` (`ppg`\|`regiao`\|`nota`; também aceita `nota_capes`), `engine`, `dataset`, `k`, `threshold_method`, `university`, `ppg` | Agregação por subgrupo com participações globais (% Núcleo, % Periferia), densidades e centralidades do centroide de cada grupo contra as referências observada, balanceada e amostrada. |
+| `/analytics/topology/robustness` | `GET` | `balance_by` (`ppg`\|`regiao`\|`nota`), `engine`, `dataset`, `k`, `threshold_method`, `university`, `ppg` | Diagnóstico de estabilidade e ordenação dos grupos por um critério específico. |
+| `/analytics/topology/robustness/multicriteria` | `GET` | `engine`, `dataset`, `k`, `threshold_method`, `university`, `ppg` | Diagnóstico simultâneo de estabilidade para os 3 critérios (PPG, Região e CAPES). |
 
 ---
 
 ## 4. Estrutura e Painéis do Frontend (`frontend/src/components/topology/`)
 
-O frontend é composto por 5 painéis React principais controlados pela aba pai [Topologia.jsx](file:///c:/Users/Guilherme/Documents/Git/Scraping-Base-Academica/frontend/src/components/Topologia.jsx):
+O frontend é composto por 5 painéis React principais controlados pela aba pai `Topologia.jsx`. A página `Analises.jsx` fornece os seletores de engine e dataset; `TopologyControls.jsx` controla apenas $k$ e o método de limiar dos quadrantes:
 
 ```
 frontend/src/components/topology/
@@ -181,14 +181,14 @@ frontend/src/components/topology/
 ├── TopologyRegionPanel.jsx      # Sub-aba "Regiões Geográficas"
 ├── TopologyCapesPanel.jsx       # Sub-aba "Nota CAPES"
 ├── TopologyRobustnessPanel.jsx  # Sub-aba "Análise de Robustez"
-└── TopologyControls.jsx        # Barra de filtros global (Engine, Dataset, k, Limiar)
+└── TopologyControls.jsx        # Barra de parâmetros do módulo (k e limiar)
 ```
 
 ### Detalhamento das Telas:
 
 1. **Visão do Campo (`TopologyFieldPanel.jsx`)**:
-   - Cards de estatísticas macro (Total de Documentos, Densidade Média, Homofilia Média).
-   - Visualizador de Projeção 3D PCA (*Plotly*) com coloração por Quadrante ou PPG.
+   - Cards de estatísticas macro (Total de Documentos, Centralidade Média, Densidade Média e Integração Global).
+   - Visualizador de Projeção 3D PCA (*Plotly*) com coloração por Quadrante.
    - Gráficos de rosca da Distribuição por Quadrantes e Zonas de Posição Global.
 
 2. **Análise por PPGs (`TopologyPPGPanel.jsx`)**:
@@ -204,11 +204,11 @@ frontend/src/components/topology/
    - Densidade Inter-regional e participação relativa no Núcleo/Periferia Global.
 
 4. **Nota CAPES (`TopologyCapesPanel.jsx`)**:
-   - Análise pelos estratos de avaliação da CAPES (*Notas 3, 4, 5, 6 e 7*).
+   - Análise pelos estratos de avaliação da CAPES (*Notas 3, 4, 5, 6 e 7*), podendo também exibir o grupo `Sem Nota` quando houver registros sem nota.
    - Matriz de Desempenho e Coesão Cognitiva por nota.
 
 5. **Análise de Robustez (`TopologyRobustnessPanel.jsx`)**:
-   - Gráficos comparativos de estabilidade e deslocamento de centroide (*Centroid Drift*).
+   - Cards de métricas e tabelas comparativas de estabilidade e deslocamento de centroide (*Centroid Drift*).
    - Tabela de variação de ranqueamento de Spearman (*Observed Rank vs Balanced Rank vs Subsampled Rank*).
    - Card sintético com o Diagnóstico Multicritério.
 
@@ -216,10 +216,12 @@ frontend/src/components/topology/
 
 ## 5. Estrutura de Banco de Dados (`models.py`)
 
-No banco de dados SQLite (`academic_data.db`), a infraestrutura de suporte à topologia inclui as seguintes tabelas principais em `backend/database/models.py`:
+No schema do banco SQLite (`academic_data.db`), a infraestrutura de suporte à topologia inclui as seguintes tabelas principais em `backend/database/models.py`:
 
-- **`topology_analysis_runs`**: Registra execuções completas de análise topológica (`engine`, `dataset`, `k_neighbors`, `balance_by`, `created_at`).
-- **`publication_topology_cache`**: Tabela de cache de métricas por publicação para otimização de consultas repetidas (`centralidade_global`, `centralidade_percentil`, `densidade_local`, `integracao`, `homofilia`, `tipologia_quadrante`).
+- **`topology_analysis_runs`**: Schema para registrar execuções de análise topológica (`engine`, `dataset`, `k_neighbors`, `balance_by`, `created_at`).
+- **`publication_topology_cache`**: Schema para armazenar métricas por publicação (`centralidade_global`, `centralidade_percentil`, `densidade_local`, `integracao`, `homofilia`, `tipologia_quadrante`).
+
+No estado atual, o serviço de topologia não cria registros nessas tabelas nem os consulta: as métricas são recalculadas a cada requisição.
 
 ---
 
@@ -229,9 +231,29 @@ No banco de dados SQLite (`academic_data.db`), a infraestrutura de suporte à to
 | :--- | :--- | :---: |
 | **Similaridade de Cosseno** | $\text{sim}(u, v) = \frac{u \cdot v}{\|u\| \|v\|}$ | $[-1.0, 1.0]$ |
 | **Percentil Global** | $\text{Percentil}_i = \frac{\text{rank}(\text{sim}_i) - 1}{N - 1} \times 100$ | $[0.0, 100.0]\%$ |
-| **Densidade Local $k$-NN** | $\frac{1}{k} \sum_{j \in \text{kNN}(i)} \text{sim}(v_i, v_j)$ | $[-1.0, 1.0]$ |
-| **Integração Externa** | $\frac{\text{vizinhos de outros grupos}}{k}$ | $[0.0, 1.0]$ |
+| **Densidade Local $k$-NN** | $\frac{1}{k_i} \sum_{j \in \text{kNN}(i)} \text{sim}(v_i, v_j)$, com $k_i=\min(k,N-1)$ | $[-1.0, 1.0]$ |
+| **Integração Externa** | $\frac{\text{vizinhos de outros grupos}}{k_i}$, com $k_i$ igual ao número de vizinhos disponíveis | $[0.0, 1.0]$ |
 | **Homofilia** | $1.0 - \text{Integração}$ | $[0.0, 1.0]$ |
 | **Coesão Interna de Grupo** | $\frac{1}{\binom{\|G\|}{2}} \sum_{i < j \in G} \text{sim}(v_i, v_j)$ | $[-1.0, 1.0]$ |
 | **Centroid Drift** | $1.0 - \text{sim}(c_{\text{obs}}, c_{\text{bal}})$ | $[0.0, 2.0]$ |
-| **Correlação de Spearman ($r_s$)** | $1 - \frac{6 \sum d_i^2}{n(n^2 - 1)}$ entre postos observados e balanceados | $[-1.0, 1.0]$ |
+| **Correlação de Spearman ($r_s$)** | `scipy.stats.spearmanr` entre postos observados e balanceados (o rótulo de estabilidade usa esta comparação) | $[-1.0, 1.0]$ |
+
+---
+
+## 7. Divergências Mapeadas e Backlog de Código
+
+Esta seção separa a documentação do comportamento atual das mudanças que poderiam ser realizadas no código. Os itens marcados como documentação já estão descritos nas seções anteriores e não exigem alteração de implementação.
+
+| Divergência mapeada | Situação atual | Encaminhamento de código |
+| :--- | :--- | :--- |
+| Dimensão fixa de embeddings IA | O serviço consome vetores persistidos e não valida dimensionalidade. | **Melhoria recomendada:** validar que os vetores selecionados possuem forma consistente antes dos cálculos e retornar erro explicativo quando não possuírem. |
+| Padrão de $k$ | APIs/UI usam 10; `build_knn_graph()` usa 15 como padrão interno. | **Melhoria de consistência:** alinhar o padrão interno a 10 ou tornar o argumento obrigatório; incluir testes para o valor efetivamente aplicado. |
+| Densidade e integração em corpus pequeno | O código usa a quantidade de vizinhos disponíveis, o que corresponde à documentação atualizada. | **Correção recomendada:** tratar explicitamente corpus com menos de dois documentos, evitando cálculos sem vizinhos e respostas de API incompletas. |
+| Estabilidade com subamostragem | O rótulo ALTA/MODERADA/BAIXA considera apenas Observado × Balanceado. | **Decisão metodológica pendente:** só alterar o algoritmo se a regra de estabilidade também precisar considerar a correlação subamostrada. |
+| `__init__.py` sem reexportações | O pacote não define uma API pública por reexportação. | **Sem correção necessária.** Reexportar funções é uma melhoria arquitetural opcional, caso consumidores externos precisem dessa interface. |
+| Parâmetros e aliases dos endpoints | As rotas aceitam mais parâmetros/aliases do que a tabela inicial documentava. | **Sem correção necessária.** A melhoria futura é validar estritamente `engine`, `dataset`, `group_by` e `balance_by`, em vez de aceitar valores não reconhecidos com fallback. |
+| Centralidades de grupo versus vetores de centroide | A API retorna métricas escalares, não os vetores dos centroides. | **Sem correção necessária.** Expor os vetores seria uma extensão de API, caso alguma visualização ou integração realmente necessite deles. |
+| Localização dos controles de engine/dataset | Esses controles pertencem a `Analises.jsx`, não a `TopologyControls.jsx`. | **Sem correção necessária.** Unificá-los no módulo seria somente uma mudança de experiência de uso. |
+| Cor da projeção 3D e card de integração | A projeção 3D é agrupada por quadrante e o quarto card mostra integração global. | **Sem correção necessária.** Oferecer coloração por PPG ou um card de homofilia seria melhoria de visualização. |
+| Robustez sem gráficos Plotly | O painel usa cards e tabelas comparativas. | **Melhoria de frontend opcional:** criar gráficos de Spearman e *drift* somente se forem requisitos de leitura visual. |
+| Tabelas de execução e cache não utilizadas | O schema existe, mas o serviço recalcula os dados em cada requisição. | **Melhoria de backend pendente:** persistir `TopologyAnalysisRun` e `PublicationTopologyCache`, definir invalidação por parâmetros/dados de origem e reutilizar entradas válidas. |

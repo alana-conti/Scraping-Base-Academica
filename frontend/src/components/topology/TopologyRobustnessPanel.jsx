@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Card from '../Card';
 import MetricCard from '../MetricCard';
 import { Activity, ShieldCheck, Scale, AlertCircle, Layers, Sliders, Globe, Building2, Award, RefreshCw } from 'lucide-react';
+import HelpTooltip from './HelpTooltip';
 import { getTopologyRobustness, getTopologyRobustnessMulticriteria } from '../../services/api';
 
 const TopologyRobustnessPanel = ({ robustness: initialRobustness, engine = 'ai', dataset = 'completo', k = 10, filters = {}, thresholdMethod = 'mean' }) => {
@@ -161,9 +162,10 @@ const TopologyRobustnessPanel = ({ robustness: initialRobustness, engine = 'ai',
                     {/* Visão de Matriz Comparativa Multicritério */}
                     {partitionMode === 'multicriteria' && (
                         <Card title={
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <Layers size={18} className="text-purple-600" />
                                 <span className="font-bold text-gray-900">Matriz Comparativa Sintética de Estabilidade Multicritério</span>
+                                <HelpTooltip text="Síntese comparativa de estabilidade avaliada simultaneamente pelos 3 critérios de partição do corpus (PPGs, Regiões Geográficas e Notas CAPES)." title="Matriz Comparativa Multicritério" />
                             </div>
                         }>
                             <div className="overflow-x-auto">
@@ -208,9 +210,10 @@ const TopologyRobustnessPanel = ({ robustness: initialRobustness, engine = 'ai',
 
                     {/* Quadro Explicativo Distintivo das 3 Técnicas de Centroide */}
                     <Card title={
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Layers size={18} className="text-indigo-600" />
                             <span className="font-bold text-gray-900">Distinção Metodológica entre as 3 Técnicas de Análise Topológica</span>
+                            <HelpTooltip text="Explicação metodológica detalhada comparando a estrutura bruta (Observada), a média não ponderada (Balanceada) e a amostragem por simulação (Monte Carlo)." title="Distinção das 3 Técnicas" />
                         </div>
                     }>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -279,10 +282,11 @@ const TopologyRobustnessPanel = ({ robustness: initialRobustness, engine = 'ai',
                     {/* Tabela de Comparação Completa da Partição Selecionada */}
                     {partitionMode !== 'multicriteria' && (
                         <Card title={
-                            <div className="flex items-center justify-between w-full">
-                                <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center justify-between w-full">
+                                <div className="flex flex-wrap items-center gap-2">
                                     <Scale size={18} className="text-indigo-600" />
                                     <span className="font-bold text-gray-900">Deslocamento de Centralidade e Rankings — {getPartitionLabel()} ({list.length})</span>
+                                    <HelpTooltip text="Compara a variação de posição no ranking de cada grupo sob as 3 técnicas de centroide para verificar se o volume documental distorce a classificação." title="Deslocamento de Centralidade e Rankings" />
                                 </div>
                             </div>
                         }>

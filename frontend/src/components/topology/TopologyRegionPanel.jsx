@@ -3,6 +3,8 @@ import createPlotlyComponent from 'react-plotly.js/factory';
 import Plotly from 'plotly.js-dist-min';
 import Card from '../Card';
 import { Globe, MapPin, Sliders, Target, BarChart2 } from 'lucide-react';
+import HelpTooltip from './HelpTooltip';
+import TopologyProximity3DContainer from './TopologyProximity3DContainer';
 
 const Plot = createPlotlyComponent(Plotly);
 
@@ -360,7 +362,7 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
             hovertext: selectedRegionDocs.map(d =>
                 `<span style="font-size:11px;"><b>${d.titulo}</b><br>` +
                 `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano})<br>` +
-                `PPG: <b>${d.sigla_ppg || d.ppg}</b> (${d.instituicao})<br>` +
+                `PPG: <b>${d.sigla_ppg || d.ppg}</b> (${d.sigla_uni || d.universidade || 'N/A'})<br>` +
                 `IPLRG (Posição Local na Região): <b>${(d.ipl_rg ?? d.centralidade_global ?? 0).toFixed(4)}</b><br>` +
                 `Densidade (${densityMode === 'intragroup' ? 'Intragrupo' : densityMode === 'intergroup' ? 'Intergrupo' : 'Global'}): <b>${(getDocDensityVal(d) ?? 0).toFixed(4)}</b></span>`
             )
@@ -413,14 +415,25 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
     }, [groups, centroidMode]);
 
     // Dados para o Gráfico Dinâmico por Região
+    const maxRegionValue = Math.max(
+        1,
+        ...sortedGroups.flatMap((g) => [getCentralityVal(g), g.ipl_medio ?? 0, getDensityVal(g)])
+    );
+
     const chartData = useMemo(() => {
         if (!sortedGroups || sortedGroups.length === 0) return [];
         const densLabel = densityMode === 'intragroup' ? 'Intragrupo' : densityMode === 'intergroup' ? 'Intergrupo' : 'Global';
+        const valueLabelStyle = { size: 10, color: '#0F172A', family: 'Inter, sans-serif' };
 
         return [
             {
                 x: sortedGroups.map(g => g.group_key),
                 y: sortedGroups.map(g => getCentralityVal(g)),
+                text: sortedGroups.map(g => getCentralityVal(g).toFixed(4)),
+                textposition: 'outside',
+                textangle: -90,
+                textfont: valueLabelStyle,
+                cliponaxis: false,
                 name: `Centralidade (${getCentroidModeLabel()})`,
                 type: 'bar',
                 marker: { color: centroidMode === 'bal' ? '#0EA5E9' : centroidMode === 'sub' ? '#F59E0B' : '#4F46E5' },
@@ -428,6 +441,11 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
             {
                 x: sortedGroups.map(g => g.group_key),
                 y: sortedGroups.map(g => g.ipl_medio),
+                text: sortedGroups.map(g => (g.ipl_medio ?? 0).toFixed(4)),
+                textposition: 'outside',
+                textangle: -90,
+                textfont: valueLabelStyle,
+                cliponaxis: false,
                 name: 'Posição Local (IPLRG)',
                 type: 'bar',
                 marker: { color: '#8B5CF6' },
@@ -435,6 +453,11 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
             {
                 x: sortedGroups.map(g => g.group_key),
                 y: sortedGroups.map(g => getDensityVal(g)),
+                text: sortedGroups.map(g => getDensityVal(g).toFixed(4)),
+                textposition: 'outside',
+                textangle: -90,
+                textfont: valueLabelStyle,
+                cliponaxis: false,
                 name: `Densidade ${densLabel}`,
                 type: 'bar',
                 marker: { color: densityMode === 'intragroup' ? '#10B981' : densityMode === 'intergroup' ? '#0284C7' : '#059669' },
@@ -444,19 +467,20 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
 
     const chartLayout = {
         autosize: true,
-        height: 380,
+        height: 420,
         barmode: 'group',
-        margin: { l: 50, r: 30, b: 60, t: 20 },
+        margin: { l: 50, r: 30, b: 70, t: 30 },
         xaxis: {
             tickfont: { size: 12, color: '#1E293B', weight: 'bold' },
         },
         yaxis: {
             title: 'Índice (0 a 1)',
+            range: [0, maxRegionValue * 1.15],
             tickformat: '.2f',
         },
         legend: {
             orientation: 'h',
-            y: -0.2,
+            y: -0.22,
             x: 0.5,
             xanchor: 'center',
             font: { size: 11 },
@@ -482,18 +506,21 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
                         <button
                             onClick={() => setCentroidMode('obs')}
                             className={`flex-1 px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all ${centroidMode === 'obs' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Centroide Observado: Média simples de todas as publicações do corpus (reflete o volume real de trabalhos, mas pode ser influenciado por regiões mais populosas)."
                         >
                             1. Observado
                         </button>
                         <button
                             onClick={() => setCentroidMode('bal')}
                             className={`flex-1 px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all ${centroidMode === 'bal' ? 'bg-sky-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Centroide Balanceado: Média não ponderada dos centroides regionais (atribui peso igual a cada uma das 5 regiões geográficas)."
                         >
                             2. Balanceado
                         </button>
                         <button
                             onClick={() => setCentroidMode('sub')}
                             className={`flex-1 px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all ${centroidMode === 'sub' ? 'bg-amber-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Centroide Amostrado (Monte Carlo): Subamostragem iterativa de 10 publicações por região em 20 iterações (neutraliza assimetrias de produção regional)."
                         >
                             3. Monte Carlo
                         </button>
@@ -505,7 +532,7 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
                         <BarChart2 size={18} className="text-emerald-600" />
                         <div>
                             <h4 className="font-bold text-gray-900 text-xs">Modo de Densidade Semântica (Regiões)</h4>
-                            <p className="text-[11px] text-gray-500">Define se o adensamento é global ou intrarefechado.</p>
+                            <p className="text-[11px] text-gray-500">Define se o adensamento é global ou fechado.</p>
                         </div>
                     </div>
 
@@ -513,18 +540,21 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
                         <button
                             onClick={() => setDensityMode('global')}
                             className={`flex-1 px-2 py-1.5 text-[10px] font-bold rounded-lg transition-all ${densityMode === 'global' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Densidade Global: Média das similaridades considerando os k vizinhos mais próximos em todo o corpus de publicações."
                         >
                             1. Global (Corpus)
                         </button>
                         <button
                             onClick={() => setDensityMode('intragroup')}
                             className={`flex-1 px-2 py-1.5 text-[10px] font-bold rounded-lg transition-all ${densityMode === 'intragroup' ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Densidade Intragrupo: Média das similaridades considerando apenas os vizinhos k-NN pertencentes à mesma região geográfica."
                         >
                             2. Intragrupo (Mesma Região)
                         </button>
                         <button
                             onClick={() => setDensityMode('intergroup')}
                             className={`flex-1 px-2 py-1.5 text-[10px] font-bold rounded-lg transition-all ${densityMode === 'intergroup' ? 'bg-sky-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            title="Densidade Intergrupo: Média das similaridades considerando apenas os vizinhos k-NN pertencentes a outras regiões geográficas (integração nacional)."
                         >
                             3. Intergrupo (Outras Regiões)
                         </button>
@@ -534,10 +564,11 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
 
             {/* Mapa Teórico dos 4 Quadrantes por Região */}
             <Card title={
-                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap md:flex-row items-start md:items-center justify-between gap-3 w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Globe size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Topologia das Regiões Geográficas nos 4 Quadrantes</span>
+                        <HelpTooltip text="Mapeia a posição topológica das 5 Regiões Geográficas brasileiras no plano 2D de Centralidade vs. Densidade." title="Topologia das Regiões" />
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -559,7 +590,23 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
                         <Plot
                             data={scatter2DTraces}
                             layout={scatter2DLayout}
-                            config={{ responsive: true, displayModeBar: true, editable: true }}
+                            config={{
+                                responsive: true,
+                                displayModeBar: true,
+                                editable: true,
+                                edits: {
+                                    annotationPosition: false,
+                                    annotationTail: true,
+                                    annotationText: false,
+                                    axisTitleText: false,
+                                    colorbarPosition: false,
+                                    colorbarTitleText: false,
+                                    legendPosition: false,
+                                    legendText: false,
+                                    shapePosition: false,
+                                    titleText: false,
+                                },
+                            }}
                             onLegendClick={handleLegendClick}
                             onLegendDoubleClick={handleLegendDoubleClick}
                             onRelayout={handleGroupLabelRelayout}
@@ -572,10 +619,11 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
 
             {/* Distribuição das Publicações da Região Selecionada */}
             <Card title={
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Target size={18} className="text-purple-600" />
                         <span className="font-bold text-gray-900">Publicações da Região Selecionada</span>
+                        <HelpTooltip text="Dispersão das publicações pertencentes à região geográfica selecionada, comparando o alinhamento regional (IPLRG) com a densidade." title="Publicações da Região" />
                     </div>
 
                     <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -594,29 +642,64 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
                     </div>
                 </div>
             }>
-                <div className="w-full h-[440px]">
-                    {regionDocsScatterData.traces.length > 0 ? (
-                        <Plot
-                            data={regionDocsScatterData.traces}
-                            layout={regionDocsScatterData.layout}
-                            config={{ responsive: true, displayModeBar: true }}
-                            style={{ width: '100%', height: '100%' }}
-                            useResizeHandler={true}
-                        />
-                    ) : null}
+                <div className="space-y-3">
+                    <div className="w-full h-[440px]">
+                        {regionDocsScatterData.traces.length > 0 ? (
+                            <Plot
+                                data={regionDocsScatterData.traces}
+                                layout={regionDocsScatterData.layout}
+                                config={{ responsive: true, displayModeBar: true }}
+                                style={{ width: '100%', height: '100%' }}
+                                useResizeHandler={true}
+                            />
+                        ) : null}
+                    </div>
+
+                    {/* Legenda explicativa das cores da Tipologia Cognitiva */}
+                    <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-gray-500">
+                        <span className="font-bold text-gray-700">Legenda de Cores (Tipologia Cognitiva):</span>
+                        <div className="flex flex-wrap items-center gap-3 text-[10px]">
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#4F46E5]"></span>
+                                <b>Q1:</b> Núcleo Consolidado
+                            </span>
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#0284C7]"></span>
+                                <b>Q2:</b> Núcleo Heterogêneo
+                            </span>
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#059669]"></span>
+                                <b>Q3:</b> Especialidade Consolidada
+                            </span>
+                            <span className="flex items-center gap-1.5 font-medium text-gray-700">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]"></span>
+                                <b>Q4:</b> Periferia Dispersa
+                            </span>
+                        </div>
+                    </div>
                 </div>
             </Card>
 
+            {/* Análise de Proximidade ao Centroide da Região Selecionada (3D) */}
+            {selectedRegion && (
+                <TopologyProximity3DContainer
+                    documents={documents}
+                    centroidType="regiao"
+                    selectedGroupKey={selectedRegion}
+                />
+            )}
+
             {/* Gráfico Comparativo das 5 Regiões */}
             <Card title={
-                <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between w-full">
+                    <div className="flex flex-wrap items-center gap-2">
                         <BarChart2 size={18} className="text-indigo-600" />
                         <span className="font-bold text-gray-900">Comparativo das 5 Regiões Geográficas</span>
+                        <HelpTooltip text="Gráfico comparativo em barras dos índices de Centralidade, Posição Local (IPLRG) e Densidade entre as 5 regiões do Brasil, com valores exibidos sobre as barras." title="Comparativo Regional" />
                     </div>
                 </div>
             }>
-                <div className="w-full h-[380px]">
+                <div className="w-full h-[420px]">
                     {chartData.length > 0 ? (
                         <Plot
                             data={chartData}
@@ -631,9 +714,10 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
 
             {/* Tabela de Regiões */}
             <Card title={
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <MapPin size={18} className="text-indigo-600" />
                     <span className="font-bold text-gray-900">Métricas Detalhadas por Região Geográfica</span>
+                    <HelpTooltip text="Tabela de indicadores regionais incluindo centroides nas 3 variações, densidades intragrupo/intergrupo, índices de Integração e Homofilia Regional." title="Métricas Detalhadas por Região" />
                 </div>
             }>
                 <div className="overflow-x-auto">
@@ -646,9 +730,9 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
                                 <th className={`p-3 text-right ${centroidMode === 'obs' ? 'bg-indigo-100/70 border-b-2 border-indigo-600' : 'bg-indigo-50/30'} font-bold text-indigo-700`}>Centroide Observado</th>
                                 <th className={`p-3 text-right ${centroidMode === 'bal' ? 'bg-sky-100/70 border-b-2 border-sky-600' : 'bg-sky-50/30'} font-bold text-sky-700`}>Centroide Balanceado</th>
                                 <th className={`p-3 text-right ${centroidMode === 'sub' ? 'bg-amber-100/70 border-b-2 border-amber-600' : 'bg-amber-50/30'} font-bold text-amber-700`}>Centroide Amostrado</th>
-                                <th className="p-3 text-right">Dens. Global</th>
-                                <th className="p-3 text-right bg-emerald-50/40 font-bold text-emerald-800">Dens. Intragrupo</th>
-                                <th className="p-3 text-right bg-sky-50/40 font-bold text-sky-800">Dens. Intergrupo</th>
+                                <th className="p-3 text-right">Densidade Global</th>
+                                <th className="p-3 text-right bg-emerald-50/40 font-bold text-emerald-800">Densidade Intragrupo</th>
+                                <th className="p-3 text-right bg-sky-50/40 font-bold text-sky-800">Densidade Intergrupo</th>
                                 <th className="p-3 text-right text-emerald-600 font-bold">Integração</th>
                                 <th className="p-3 text-right text-amber-600 font-bold">Homofilia</th>
                                 <th className="p-3 text-center font-bold text-indigo-700">Núcleo (Top 20%)</th>
