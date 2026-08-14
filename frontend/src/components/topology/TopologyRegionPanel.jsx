@@ -680,7 +680,7 @@ const TopologyRegionPanel = ({ groups = [], documents = [], thresholdMethod = 'm
                 </div>
             </Card>
 
-            {/* Análise de Proximidade ao Centroide da Região Selecionada (3D) */}
+            {/* Análise de Proximidade ao Centroide da Região Selecionada (3D & Histograma 2D) */}
             {selectedRegion && (
                 <TopologyProximity3DContainer
                     documents={documents}

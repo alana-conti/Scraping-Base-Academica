@@ -1,4 +1,5 @@
 import json
+import math
 import numpy as np
 from sqlalchemy.orm import Session, joinedload
 from typing import Dict, List, Any, Optional
@@ -260,6 +261,65 @@ def _finite_or_none(value):
     return float(value) if value is not None and np.isfinite(value) else None
 
 
+def compute_similarity_histogram(
+    centralities: np.ndarray,
+    bin_size: float = 0.02,
+) -> List[Dict[str, Any]]:
+    """Calcula a distribuição em frequência da similaridade (IPG) em intervalos de tamanho bin_size."""
+    if centralities is None or centralities.size == 0:
+        return []
+
+    min_sim = float(np.min(centralities))
+    max_sim = 1.00
+
+    start_bin = math.floor(min_sim / bin_size) * bin_size
+    bins = []
+    curr = start_bin
+    while curr < max_sim:
+        b_min = round(curr, 4)
+        b_max = round(min(curr + bin_size, max_sim), 4)
+        bins.append((b_min, b_max))
+        curr += bin_size
+
+    p20_val = float(np.percentile(centralities, 20))
+    p80_val = float(np.percentile(centralities, 80))
+
+    total = len(centralities)
+    histogram = []
+
+    for b_min, b_max in bins:
+        if b_max == max_sim:
+            mask = (centralities >= b_min) & (centralities <= b_max)
+        else:
+            mask = (centralities >= b_min) & (centralities < b_max)
+
+        count = int(np.sum(mask))
+        perc = round(float((count / total) * 100), 2) if total > 0 else 0.0
+
+        mid_point = round((b_min + b_max) / 2, 4)
+        if mid_point >= p80_val:
+            zona = "nucleo"
+            zona_label = "Núcleo Global (Top 20%)"
+        elif mid_point < p20_val:
+            zona = "periferia"
+            zona_label = "Periferia Global (Bottom 20%)"
+        else:
+            zona = "intermediario"
+            zona_label = "Zona Intermediária (60%)"
+
+        histogram.append({
+            "bin_label": f"{b_min:.2f} - {b_max:.2f}",
+            "min_sim": b_min,
+            "max_sim": b_max,
+            "count": count,
+            "percentage": perc,
+            "zona": zona,
+            "zona_label": zona_label,
+        })
+
+    return histogram
+
+
 def _distribution_stats(values: np.ndarray) -> Dict[str, float]:
     values = np.asarray(values, dtype=float)
     if values.size == 0:
@@ -345,6 +405,7 @@ def get_topology_summary(
             "field_integration_mean": 0.0,
             "typology_counts": {},
             "posicao_global_distribution": {},
+            "similarity_histogram": [],
         }
 
     typology_counts = get_typology_counts(topo_data["typologies"])
@@ -356,6 +417,7 @@ def get_topology_summary(
 
     density_stats = _distribution_stats(topo_data["densities"])
     centrality_stats = _distribution_stats(topo_data["centralities"])
+    similarity_histogram = compute_similarity_histogram(topo_data["centralities"], bin_size=0.05)
 
     return {
         "total_documents": len(metadata),
@@ -376,6 +438,7 @@ def get_topology_summary(
         "typology_counts": typology_counts,
         "typology_distribution": typology_counts,
         "posicao_global_distribution": pos_counts,
+        "similarity_histogram": similarity_histogram,
         "thresholds": topo_data["thresholds"],
     }
 

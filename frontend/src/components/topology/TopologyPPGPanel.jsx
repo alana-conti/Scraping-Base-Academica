@@ -771,7 +771,7 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                 </div>
             </Card>
 
-            {/* Análise de Proximidade ao Centroide do PPG Selecionado (3D) */}
+            {/* Análise de Proximidade ao Centroide do PPG Selecionado (3D & Histograma 2D) */}
             {selectedPPG && (
                 <TopologyProximity3DContainer
                     documents={documents}

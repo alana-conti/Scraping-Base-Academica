@@ -79,6 +79,9 @@ class TestTopologyService(unittest.TestCase):
         self.assertIn("field_density_median", summary)
         self.assertIn("field_density_iqr", summary)
         self.assertIn("typology_distribution", summary)
+        self.assertIn("similarity_histogram", summary)
+        self.assertIsInstance(summary["similarity_histogram"], list)
+        self.assertGreater(len(summary["similarity_histogram"]), 0)
 
     def test_get_topology_documents(self):
         topo_data = get_topology_data(self.db, engine="ai", dataset="completo", k=2)

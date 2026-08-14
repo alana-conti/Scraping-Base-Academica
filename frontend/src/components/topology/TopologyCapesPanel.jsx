@@ -679,7 +679,7 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
                 </div>
             </Card>
 
-            {/* Análise de Proximidade ao Centroide do Estrato CAPES Selecionado (3D) */}
+            {/* Análise de Proximidade ao Centroide do Estrato CAPES Selecionado (3D & Histograma 2D) */}
             {selectedCapes && (
                 <TopologyProximity3DContainer
                     documents={documents}

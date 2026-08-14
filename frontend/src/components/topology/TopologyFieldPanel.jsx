@@ -372,8 +372,9 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                     </div>
                 </div>
 
-                {/* Visualização Tridimensional (3D) de Proximidade e Posição em 3 Zonas */}
+                {/* Análise Espacial & Frequência de Similaridade (IPG) */}
                 <TopologyProximity3DContainer
+                    summary={summary}
                     documents={documents}
                     centroidType="global"
                 />
