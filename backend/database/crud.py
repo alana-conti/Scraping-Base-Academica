@@ -2031,3 +2031,112 @@ def get_batch_jobs(db: Session, limit: int = 20) -> list:
         .limit(limit)
         .all()
     )
+
+
+# --- Citation Analytics & Network CRUD Functions ---
+
+
+def get_citations_analytics_summary(db: Session) -> dict:
+    """
+    Retorna métricas estatísticas globais sobre as referências bibliográficas do acervo:
+    - Distribuição e idade média das citações (meia-vida bibliográfica).
+    - Proporção por tipo de publicação citada (Artigo, Livro, Tese, etc.).
+    - Top universidades/instituições citadas.
+    - Top autores mais citados.
+    """
+    from collections import Counter
+    from sqlalchemy.orm import joinedload
+
+    # Busca referências que possuem vínculo com publicação
+    refs = (
+        db.query(models.CitedReference)
+        .options(joinedload(models.CitedReference.publication))
+        .all()
+    )
+
+    total_refs = len(refs)
+    ages = []
+    type_counter = Counter()
+    uni_counter = Counter()
+    ppg_age_sums = {}
+
+    for r in refs:
+        pub_type = r.publication_type or "Outros"
+        type_counter[pub_type] += 1
+
+        if r.university and r.university.strip() and r.university != "N/A":
+            uni_counter[r.university.strip()] += 1
+
+        # Cálculo da idade da citação (Ano da tese - Ano da obra citada)
+        if r.publication and r.publication.ano and r.parsed_year:
+            age = r.publication.ano - r.parsed_year
+            if 0 <= age <= 100:  # Descarta valores inconsistentes de parsing
+                ages.append(age)
+                ppg_name = (
+                    r.publication.ppg.nome_programa
+                    if r.publication.ppg
+                    else "Desconhecido"
+                )
+                if ppg_name not in ppg_age_sums:
+                    ppg_age_sums[ppg_name] = []
+                ppg_age_sums[ppg_name].append(age)
+
+    avg_age = round(float(sum(ages) / len(ages)), 2) if ages else 0.0
+    median_age = (
+        round(float(sorted(ages)[len(ages) // 2]), 2) if ages else 0.0
+    )
+
+    # Histograma da idade das citações (intervalos de 5 anos)
+    age_bins = {
+        "0-5 anos (Recente)": 0,
+        "6-10 anos": 0,
+        "11-15 anos": 0,
+        "16-20 anos": 0,
+        "21-30 anos": 0,
+        "> 30 anos (Clássicos)": 0,
+    }
+    for a in ages:
+        if a <= 5:
+            age_bins["0-5 anos (Recente)"] += 1
+        elif a <= 10:
+            age_bins["6-10 anos"] += 1
+        elif a <= 15:
+            age_bins["11-15 anos"] += 1
+        elif a <= 20:
+            age_bins["16-20 anos"] += 1
+        elif a <= 30:
+            age_bins["21-30 anos"] += 1
+        else:
+            age_bins["> 30 anos (Clássicos)"] += 1
+
+    ppg_half_life = [
+        {
+            "ppg": ppg,
+            "idade_media": round(float(sum(vals) / len(vals)), 2),
+            "total_citacoes": len(vals),
+        }
+        for ppg, vals in ppg_age_sums.items()
+        if len(vals) >= 3
+    ]
+    ppg_half_life.sort(key=lambda x: x["idade_media"])
+
+    return {
+        "total_references": total_refs,
+        "citation_half_life": {
+            "average_age_years": avg_age,
+            "median_age_years": median_age,
+            "age_distribution": [
+                {"faixa": k, "quantidade": v} for k, v in age_bins.items()
+            ],
+            "ppg_half_life": ppg_half_life,
+        },
+        "publication_types": [
+            {"tipo": k, "quantidade": v}
+            for k, v in type_counter.most_common()
+        ],
+        "top_cited_universities": [
+            {"universidade": k, "quantidade": v}
+            for k, v in uni_counter.most_common(10)
+        ],
+    }
+

@@ -398,17 +398,39 @@ export const getCitationsList = async (page = 1, limit = 50, filters = {}) => {
     return response.data;
 };
 
-export const getCitationNetwork = async (limitNodes = 100) => {
-    const response = await api.get(`/api/citations/network?limit_nodes=${limitNodes}`);
+export const getCitationNetwork = async (params = {}) => {
+    const {
+        networkType = 'publication_reference_bipartite',
+        limitNodes = 25,
+        refsPerPub = 3,
+        jaccardThreshold = 0.05,
+        ppg = null,
+        university = null,
+        region = null,
+        startYear = null,
+        endYear = null
+    } = typeof params === 'object' ? params : { limitNodes: params };
+
+    let url = `/api/citations/network?network_type=${networkType}&limit_nodes=${limitNodes}&refs_per_pub=${refsPerPub}&jaccard_threshold=${jaccardThreshold}`;
+    if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
+    if (university) url += `&university=${encodeURIComponent(university)}`;
+    if (region) url += `&region=${encodeURIComponent(region)}`;
+    if (startYear) url += `&start_year=${startYear}`;
+    if (endYear) url += `&end_year=${endYear}`;
+
+    const response = await api.get(url);
     return response.data;
 };
 
-export const getMotionChartData = async (engine = 'ai', dataset = 'completo') => {
-    const response = await api.get(`/api/analytics/motion-chart?engine=${engine}&dataset=${dataset}`);
+export const getCitationAnalyticsSummary = async () => {
+    const response = await api.get('/api/citations/analytics/summary');
     return response.data;
 };
 
-// --- BATCH JOBS API ---
+export const exportCitationNetwork = (networkType = 'publication_reference_bipartite', format = 'gexf', limitNodes = 100, jaccardThreshold = 0.05) => {
+    const url = `${API_URL}/api/citations/network/export?network_type=${networkType}&format=${format}&limit_nodes=${limitNodes}&jaccard_threshold=${jaccardThreshold}`;
+    window.open(url, '_blank');
+};
 
 export const getBatchJobs = async (limit = 20) => {
     const response = await api.get(`/api/batch-jobs?limit=${limit}`);
@@ -459,5 +481,10 @@ export const getTopologyRobustnessMulticriteria = async (engine = 'ai', dataset 
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     const response = await api.get(url);
+    return response.data;
+};
+
+export const getMotionChartData = async (engine = 'ai', dataset = 'completo') => {
+    const response = await api.get(`/analytics/motion-chart?engine=${engine}&dataset=${dataset}`);
     return response.data;
 };

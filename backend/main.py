@@ -48,12 +48,13 @@ from .scrapers.unifesspa import UnifesspaScraper
 from .scrapers.uemg import UemgScraper
 from .scrapers.unitau import UnitauScraper
 import pandas as pd
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 import os
 from datetime import datetime
 from dotenv import load_dotenv
 from .utils import admin_tasks
 from .utils import citation_parser
+from .utils import citation_network_service
 from .topology import service as topology_service
 
 load_dotenv()
@@ -2621,163 +2622,145 @@ def list_citations(
         query = query.filter(
             models.CitedReference.parsed_title.ilike(f"%{search_title}%")
         )
-    if pub_type:
-        query = query.filter(models.CitedReference.publication_type == pub_type)
+
+
+@app.get("/api/citations/list")
+def list_citations(
+    skip: int = 0,
+    limit: int = 50,
+    search_author: Optional[str] = None,
+    search_title: Optional[str] = None,
+    pub_type: Optional[str] = None,
+    year: Optional[int] = None,
+    university: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Busca paginada e estruturada das referências bibliográficas do acervo.
+    """
+    query = db.query(models.CitedReference).options(
+        joinedload(models.CitedReference.authors),
+        joinedload(models.CitedReference.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university),
+    )
+
+    if search_author and search_author.strip():
+        query = query.join(models.CitedReference.authors).filter(
+            models.CanonicalAuthor.canonical_name.ilike(f"%{search_author.strip()}%")
+        )
+    if search_title and search_title.strip():
+        query = query.filter(
+            models.CitedReference.parsed_title.ilike(f"%{search_title.strip()}%")
+        )
+    if pub_type and pub_type.strip() and pub_type.lower() != 'all':
+        query = query.filter(models.CitedReference.publication_type == pub_type.strip())
     if year:
         query = query.filter(models.CitedReference.parsed_year == year)
-    if university:
-        query = query.filter(models.CitedReference.university.ilike(f"%{university}%"))
+    if university and university.strip():
+        u_str = f"%{university.strip()}%"
+        query = query.join(models.CitedReference.publication).join(models.Publication.ppg).join(models.PPG.university).filter(
+            models.or_(
+                models.CitedReference.university.ilike(u_str),
+                models.University.name.ilike(u_str),
+                models.University.acronym.ilike(u_str)
+            )
+        )
 
     total = query.count()
     items = query.offset(skip).limit(limit).all()
 
+    result_items = []
+    for item in items:
+        # Resolve universidade de origem
+        uni_resolved = "N/A"
+        if item.university and item.university.strip() and item.university.upper() != "N/A":
+            uni_resolved = item.university.strip()
+        elif item.publication and item.publication.ppg and item.publication.ppg.university:
+            u_obj = item.publication.ppg.university
+            uni_resolved = u_obj.acronym or u_obj.name or "N/A"
+
+        primary_auth = item.authors[0].canonical_name if item.authors else "N/A"
+
+        result_items.append({
+            "id": item.id,
+            "raw_text": item.raw_text,
+            "parsed_title": item.parsed_title or "N/A",
+            "parsed_year": item.parsed_year or "N/A",
+            "publication_type": item.publication_type or "Outros",
+            "university": uni_resolved,
+            "validation_status": "approved",
+            "publication_title": item.publication.titulo if item.publication else "N/A",
+            "authors": [{"id": a.id, "canonical_name": a.canonical_name} for a in item.authors],
+            "primary_author": primary_auth,
+            "citing_publications": [{"id": p.id, "titulo": p.titulo} for p in item.publications] if hasattr(item, 'publications') else [],
+        })
+
     return {
         "total": total,
-        "items": [
-            {
-                "id": item.id,
-                "raw_text": item.raw_text,
-                "parsed_title": item.parsed_title or "N/A",
-                "parsed_year": item.parsed_year or "N/A",
-                "publication_type": item.publication_type or "Outros",
-                "university": item.university or "N/A",
-                "validation_status": "approved" if all(
-                    link.validation_need == 0 for link in db.query(models.cited_reference_authors).filter(
-                        models.cited_reference_authors.c.cited_reference_id == item.id
-                    ).all()
-                ) else "pending",
-                "publication_title": item.publication.titulo
-                if item.publication
-                else "N/A",
-                "authors": [
-                    {"id": a.id, "canonical_name": a.canonical_name}
-                    for a in item.authors
-                ],
-                "primary_author": item.authors[0].canonical_name
-                if item.authors
-                else "N/A",
-                "citing_publications": [
-                    {"id": p.id, "titulo": p.titulo}
-                    for p in item.publications
-                ],
-            }
-            for item in items
-        ],
+        "items": result_items,
     }
 
 
 @app.get("/api/citations/network")
-def get_citation_network(limit_nodes: int = 100, db: Session = Depends(get_db)):
+def get_citation_network(
+    network_type: str = Query("publication_reference_bipartite"),
+    limit_nodes: int = Query(25, ge=0, le=50000),
+    refs_per_pub: int = Query(3, ge=1, le=50),
+    jaccard_threshold: float = Query(0.05, ge=0.0, le=1.0),
+    ppg: Optional[str] = None,
+    university: Optional[str] = None,
+    region: Optional[str] = None,
+    start_year: Optional[int] = None,
+    end_year: Optional[int] = None,
+    db: Session = Depends(get_db),
+):
     """
-    Gera a rede de co-citação e as métricas cientométricas (Degree e Betweenness).
+    Gera as redes cientométricas de citações (Bipartida Trabalhos/Referências, Co-citação de Autores,
+    Acoplamento Bibliográfico de PPGs, Co-citação de Obras).
     """
-    # Busca referências onde todos os autores estão aprovados (validation_need=0)
-    refs = (
-        db.query(models.CitedReference)
-        .options(joinedload(models.CitedReference.authors))
-        .join(
-            models.cited_reference_authors,
-            models.CitedReference.id == models.cited_reference_authors.c.cited_reference_id,
-        )
-        .filter(
-            models.cited_reference_authors.c.validation_need == 0,
-        )
-        .distinct()
-        .all()
+    return citation_network_service.build_citation_network(
+        db,
+        network_type=network_type,
+        limit_nodes=limit_nodes,
+        refs_per_pub=refs_per_pub,
+        jaccard_threshold=jaccard_threshold,
+        ppg=ppg,
+        university=university,
+        region=region,
+        start_year=start_year,
+        end_year=end_year,
     )
 
-    pub_to_authors = {}
-    author_counts = {}
-    author_id_to_name = {}
 
-    for r in refs:
-        for author in r.authors:
-            auth_id = author.id
-            auth_name = author.canonical_name
-            author_id_to_name[auth_id] = auth_name
-            author_counts[auth_id] = author_counts.get(auth_id, 0) + 1
+@app.get("/api/citations/analytics/summary")
+def get_citations_analytics_summary(db: Session = Depends(get_db)):
+    """
+    Retorna métricas consolidadas sobre meia-vida bibliográfica, tipos de obras citadas e top instituições.
+    """
+    return crud.get_citations_analytics_summary(db)
 
-            if r.publication_id not in pub_to_authors:
-                pub_to_authors[r.publication_id] = set()
-            pub_to_authors[r.publication_id].add(auth_id)
 
-    co_citations = {}
-    for pub_id, auth_set in pub_to_authors.items():
-        auth_list = list(auth_set)
-        for i in range(len(auth_list)):
-            for j in range(i + 1, len(auth_list)):
-                a1, a2 = auth_list[i], auth_list[j]
-                if a1 > a2:
-                    a1, a2 = a2, a1
-                co_citations[(a1, a2)] = co_citations.get((a1, a2), 0) + 1
-
-    nodes = []
-    links = []
-
-    top_author_ids = sorted(
-        author_counts.keys(), key=lambda x: author_counts[x], reverse=True
-    )[:limit_nodes]
-    top_author_set = set(top_author_ids)
-
-    if not top_author_ids:
-        return {"nodes": [], "links": []}
-
-    try:
-        import networkx as nx
-
-        G = nx.Graph()
-
-        for (a1, a2), weight in co_citations.items():
-            if a1 in top_author_set and a2 in top_author_set:
-                G.add_edge(a1, a2, weight=weight)
-
-        degree_centrality = nx.degree_centrality(G)
-        try:
-            betweenness_centrality = nx.betweenness_centrality(G, weight="weight")
-        except:
-            betweenness_centrality = {}
-
-        for auth_id in top_author_ids:
-            nodes.append(
-                {
-                    "id": str(auth_id),
-                    "name": author_id_to_name[auth_id],
-                    "citations": author_counts[auth_id],
-                    "degree": float(degree_centrality.get(auth_id, 0.0)),
-                    "betweenness": float(betweenness_centrality.get(auth_id, 0.0)),
-                }
-            )
-
-        for (a1, a2), weight in co_citations.items():
-            if a1 in top_author_set and a2 in top_author_set:
-                links.append({"source": str(a1), "target": str(a2), "weight": weight})
-    except ImportError:
-        neighbors = {}
-        for (a1, a2), weight in co_citations.items():
-            if a1 in top_author_set and a2 in top_author_set:
-                if a1 not in neighbors:
-                    neighbors[a1] = set()
-                if a2 not in neighbors:
-                    neighbors[a2] = set()
-                neighbors[a1].add(a2)
-                neighbors[a2].add(a1)
-
-        for auth_id in top_author_ids:
-            num_neighbors = len(neighbors.get(auth_id, []))
-            max_possible = len(top_author_set) - 1
-            deg = float(num_neighbors / max_possible) if max_possible > 0 else 0.0
-            nodes.append(
-                {
-                    "id": str(auth_id),
-                    "name": author_id_to_name[auth_id],
-                    "citations": author_counts[auth_id],
-                    "degree": deg,
-                    "betweenness": 0.0,
-                }
-            )
-
-        for (a1, a2), weight in co_citations.items():
-            if a1 in top_author_set and a2 in top_author_set:
-                links.append({"source": str(a1), "target": str(a2), "weight": weight})
-
-    return {"nodes": nodes, "links": links}
+@app.get("/api/citations/network/export")
+def export_citation_network(
+    network_type: str = Query("publication_reference_bipartite"),
+    format: str = Query("gexf"),
+    limit_nodes: int = Query(100, ge=10, le=500),
+    jaccard_threshold: float = Query(0.05, ge=0.0, le=1.0),
+    db: Session = Depends(get_db),
+):
+    """
+    Exporta o grafo da rede de citações no formato GEXF (Gephi) ou JSON.
+    """
+    net_data = citation_network_service.build_citation_network(
+        db,
+        network_type=network_type,
+        limit_nodes=limit_nodes,
+        jaccard_threshold=jaccard_threshold,
+    )
+    if format == "gexf":
+        xml_content = citation_network_service.export_citation_network_gexf(net_data)
+        return Response(
+            content=xml_content,
+            media_type="application/xml",
+            headers={"Content-Disposition": f"attachment; filename={network_type}.gexf"},
+        )
+    return net_data
