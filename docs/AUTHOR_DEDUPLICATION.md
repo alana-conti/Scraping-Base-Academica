@@ -77,7 +77,7 @@ em formato ABNT (ex: `CONTI, A.`), e o sistema precisa:
 | Tabela | Papel |
 |--------|-------|
 | `canonical_authors` | Entidade canônica de autor (nome completo normalizado) |
-| `author_aliases` | Variações de grafia registradas pela curadoria manual (sem merge automático) |
+| `author_aliases` | Variações de grafia registradas pela curadoria quando a automação futura é solicitada |
 | `cited_references` | Referência bibliográfica extraída de uma publicação |
 | `cited_reference_authors` | Tabela associativa N:M entre referências e autores canônicos (com `validation_need`) |
 | `publication_cited_references` | Tabela associativa N:M (qual publicação cita qual referência) |
@@ -162,8 +162,9 @@ Se nenhum passo anterior produziu match:
 1. Cria novo `CanonicalAuthor` com o nome normalizado para UPPER
 2. Retorna o novo ID
 
-> **Nota:** Alias são criados apenas pela curadoria manual no frontend
-> (ação "Mesclar"), nunca pelo pipeline automático.
+> **Nota:** Alias são criados apenas pela curadoria manual no frontend, quando
+> a ação **Mesclar** é confirmada com a opção de resolução automática marcada;
+> nunca pelo pipeline automático.
 
 ### Exemplo prático
 
@@ -235,18 +236,42 @@ Para cada autor conflitante, o curador pode escolher uma das 3 ações.
 
 | Ação | Descrição | Efeito |
 |------|-----------|--------|
-| **Mesclar** | Associa o nome abreviado a um autor canônico existente | Troca `canonical_author_id` na join table, cria alias, zera `validation_need` |
+| **Mesclar** | Associa o autor da referência a um autor canônico existente | Troca `canonical_author_id` somente no vínculo atual e zera `validation_need` |
 | **Criar Novo** | Cria um novo autor canônico com nome completo | Troca `canonical_author_id` na join table, zera `validation_need` |
 | **Aprovar** | Mantém o autor canônico atual como correto | Zera `validation_need` na join table |
+
+### Opções explícitas de automação e lote
+
+| Opção | Ações disponíveis | Efeito |
+|---|---|---|
+| **Resolver automaticamente para este autor no futuro** | Mesclar | Cria um alias e também resolve os vínculos pendentes ligados ao mesmo autor provisório. Sem a opção, Mesclar afeta somente a referência atual. |
+| **Aplicar a todos os vínculos pendentes deste autor provisório** | Criar Novo, Aprovar | A interface mostra a quantidade de vínculos afetados e pede confirmação. O lote é limitado ao mesmo `canonical_author_id` provisório. |
+
+No lote de **Criar Novo**, um único novo autor canônico é criado e todos os
+vínculos pendentes do autor provisório são transferidos para ele com
+`validation_need = 0`; a ordem de autoria é preservada. Nenhum alias é criado.
+
+No lote de **Aprovar**, os autores vinculados não são alterados: apenas todos
+os vínculos pendentes do mesmo autor provisório recebem
+`validation_need = 0`. Nenhum autor ou alias é criado.
+
+Se o nome informado em **Criar Novo** for igual ao nome já exibido para o
+autor, a interface trata a ação como **Aprovar**.
 
 ### Fluxo na UI
 
 1. Card carrega conflitos via `GET /api/citations/pending-conflicts`
 2. Para cada referência, exibe: texto bruto, título mapeado, ano/tipo, universidade
 3. Lista os autores conflitantes, cada um com seus candidatos e botões de ação
-4. Usuário resolve cada autor individualmente
+4. Usuário resolve cada autor individualmente. Ao marcar “Resolver
+   automaticamente para este autor no futuro” junto de **Mesclar**, o sistema
+   cria um alias e resolve os vínculos pendentes associados ao mesmo autor
+   temporário. Em **Criar Novo** ou **Aprovar**, pode marcar “Aplicar a todos
+   os vínculos pendentes deste autor provisório”; a interface mostra a
+   quantidade afetada e pede confirmação.
 5. Requisição `POST /api/citations/resolve-conflict` com `reference_id`, `author_id`, `action`,
-   `candidate_author_id` ou `new_author_name`
+   `candidate_author_id` ou `new_author_name`. A automação é controlada por
+   `auto_resolve_alias`.
 
 ---
 
@@ -294,14 +319,16 @@ Resolve um conflito de autor individualmente.
   "author_id": 8,
   "action": "associate",
   "candidate_author_id": 9,
-  "new_author_name": null
+  "new_author_name": null,
+  "auto_resolve_alias": false,
+  "apply_to_all_pending": false
 }
 ```
 
 **Ações:**
-- `associate` — exige `candidate_author_id`. Atualiza `canonical_author_id` na join table, cria alias, zera `validation_need`
-- `create_new` — exige `new_author_name`. Atualiza `canonical_author_id` na join table, zera `validation_need`
-- `keep_current` — não exige campos extras. Zera `validation_need` na join table
+- `associate` — exige `candidate_author_id`. Atualiza `canonical_author_id` no vínculo atual e zera `validation_need`. Somente com `auto_resolve_alias=true` cria alias e resolve os demais vínculos pendentes do mesmo autor temporário.
+- `create_new` — exige `new_author_name`. Atualiza `canonical_author_id` no vínculo atual e zera `validation_need`. Com `apply_to_all_pending=true`, cria um único novo autor e transfere para ele todos os vínculos pendentes do mesmo autor provisório, sem criar alias.
+- `keep_current` — não exige campos extras. Zera `validation_need` no vínculo atual. Com `apply_to_all_pending=true`, aprova todos os vínculos pendentes do mesmo autor provisório, sem alterar o autor nem criar alias.
 
 ### `GET /api/citations/list`
 
@@ -328,9 +355,10 @@ com a lista de publicações que compartilham cada referência (via N:M).
    ou conflitos de autor desnecessários. Título normalizado + ano permanecem como
    fallback para textos brutos distintos.
 
-4. **Alias são criados apenas pela curadoria.** O pipeline automático nunca
-   cria alias. Alias são adicionados quando o curador escolhe "Mesclar" no
-   frontend, vinculando um nome abreviado a um autor canônico existente.
+4. **Alias são criados apenas pela curadoria explícita.** O pipeline automático
+   nunca cria alias. Um alias é adicionado somente quando o curador escolhe
+   **Mesclar** e marca “Resolver automaticamente para este autor no futuro”.
+   Sem essa opção, a resolução afeta apenas a referência atual.
 
 5. **Alias são únicos por autor.** A constraint `UNIQUE(canonical_author_id, alias_name)`
    permite que o mesmo nome aponte para autores canônicos diferentes, mas
@@ -348,6 +376,11 @@ com a lista de publicações que compartilham cada referência (via N:M).
 8. **Normalização de título é tolerante.** Lowercase, remoção de pontuação
    e colapsamento de espaços permitem matching mesmo com variações menores
    de formatação.
+
+9. **Lotes exigem opção explícita.** Mesclar só cria alias e resolve outras
+   pendências com `auto_resolve_alias=true`. Criar Novo e Aprovar só atingem
+   outras pendências com `apply_to_all_pending=true`, após confirmação na
+   interface. Todos os lotes são limitados ao mesmo autor provisório.
 
 ---
 
