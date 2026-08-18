@@ -106,11 +106,14 @@ Para cada referência extraída:
 │           ▼                                                  │
 │  resolve_author_entity()                                     │
 │           │                                                  │
+│           ├──▶ Alias em author_aliases? (todos formatos)     │
+│           │        → 1 alvo: Retorna ID                      │
+│           │        → >1 alvo: PENDENTE (nunca .first())      │
 │           ├──▶ Match exato em canonical_authors? → Retorna ID│
-│           ├──▶ Match em author_aliases?          → Retorna ID│
-│           ├──▶ Iniciais + sobrenome (1 candidato) → Retorna ID│
+│           ├──▶ Abreviação sem alias          → PENDENTE      │
+│           ├──▶ Nome completo, 1 candidato    → Retorna ID    │
 │           ├──▶ Iniciais + sobrenome (N candidatos)→ CONFLITO │
-│           └──▶ Nenhum match                        → Cria novo│
+│           └──▶ Nenhum match                     → Cria novo   │
 │                                                             │
 │  find_similar_cited_reference()                              │
 │           │                                                  │
@@ -137,15 +140,23 @@ referências e os vínculos quando toda a coleta do job é confirmada.
 A função `resolve_author_entity` (citation_parser.py) implementa a
 árvore de decisão de desambiguação:
 
-### Passo 1 — Match exato
+### Passo 1 — Match por alias
 
-Busca `canonical_authors` onde `canonical_name LIKE cleaned_name` (ambos em UPPER).
+Busca `author_aliases` onde `alias_name` é igual ao nome limpo (UPPER).
+A busca cobre **todos** os formatos de nome, inclusive abreviados
+(ex: `CONTI, A.`). O alias vence o match exato: é uma decisão explícita da
+curadoria, enquanto um canônico com o mesmo nome pode ser um provisório órfão.
+
+- **Exatamente um alvo**: retorna `canonical_author_id` com `validation_need=False`.
+- **Múltiplos alvos** (mesmo alias em autores distintos, dados legados):
+  nunca escolhe um deles silenciosamente; retorna pendência segura.
+- Alias são criados apenas pela curadoria manual (ver ação Mesclar com
+  automação); é a única exceção à regra de abreviação pendente (Passo 3).
+
+### Passo 2 — Match exato
+
+Busca `canonical_authors` onde `canonical_name` é igual ao nome limpo (UPPER).
 Se encontra, retorna o ID sem flag de ambiguidade.
-
-### Passo 2 — Match por alias
-
-Busca `author_aliases` onde `alias_name LIKE cleaned_name` (ambos em UPPER).
-Se encontra, retorna o `canonical_author_id` associado.
 
 ### Passo 3 — Detecção de ambiguidade (iniciais)
 
@@ -153,8 +164,11 @@ Se o nome segue o padrão `SOBRENOME, I.` ou `SOBRENOME, I. I.`:
 
 1. Busca todos os `canonical_authors` cujo nome começa com `SOBRENOME,`
 2. Filtra por aqueles cuja primeira letra do prenome bate com a inicial
-3. Se **1 candidato**: retorna o ID diretamente (sem criar alias)
-4. Se **N candidatos**: marca `validation_need = 1` e retorna com flag `is_ambiguous = True`
+3. Se **nome completo e 1 candidato**: retorna o ID diretamente (sem criar alias)
+4. Se **nome abreviado e 1 candidato**: retorna o ID com `validation_need = 1` —
+   abreviação sem alias é **sempre pendente**, mesmo com um único candidato
+   (um homônimo pode ainda não estar na base)
+5. Se **N candidatos**: marca `validation_need = 1` e retorna com flag `is_ambiguous = True`
 
 ### Passo 4 — Criação de novo autor
 
@@ -170,9 +184,10 @@ Se nenhum passo anterior produziu match:
 
 | Input | Resultado |
 |-------|-----------|
-| `CONTI, ALANA` | Match exato → ID canônico, sem conflito |
-| `CONTI, A.` | 1 candidato (CONTI, ALANA) → Retorna ID direto, sem conflito |
-| `CONTI, A.` | 2+ candidatos (CONTI, ALANA + CONTI, AMANDA) → **Conflito** |
+| `CONTI, A.` | Com alias único criado pela curadoria → ID canônico, sem conflito |
+| `CONTI, ALANA` | Sem alias, match exato → ID canônico, sem conflito |
+| `CONTI, A.` | Sem alias, 1 candidato (CONTI, ALANA) → **Pendente** (abreviado) |
+| `CONTI, A.` | Sem alias, 2+ candidatos (CONTI, ALANA + CONTI, AMANDA) → **Conflito** |
 | `SILVA, João Pedro` | Sem match → Cria novo canonical_author (`SILVA, JOÃO PEDRO`) |
 
 ---
@@ -236,9 +251,9 @@ Para cada autor conflitante, o curador pode escolher uma das 3 ações.
 
 | Ação | Descrição | Efeito |
 |------|-----------|--------|
-| **Mesclar** | Associa o autor da referência a um autor canônico existente | Troca `canonical_author_id` somente no vínculo atual e zera `validation_need` |
-| **Criar Novo** | Cria um novo autor canônico com nome completo | Troca `canonical_author_id` na join table, zera `validation_need` |
-| **Aprovar** | Mantém o autor canônico atual como correto | Zera `validation_need` na join table |
+| **Mesclar** | Associa o autor da referência a um autor canônico existente | Troca `canonical_author_id` somente no vínculo atual e zera `validation_need`; remove o autor provisório se ele ficar sem vínculos (órfão) |
+| **Criar Novo** | Cria um novo autor canônico com nome completo | Troca `canonical_author_id` na join table, zera `validation_need`; remove o autor provisório se ele ficar sem vínculos (órfão) |
+| **Aprovar** | Mantém o autor canônico atual como correto | Zera `validation_need` na join table; nunca remove o autor |
 
 ### Opções explícitas de automação e lote
 
@@ -345,8 +360,10 @@ com a lista de publicações que compartilham cada referência (via N:M).
 1. **Um autor canônico = uma pessoa.** O objetivo é consolidar todas as grafias
    de um mesmo autor sob uma única entidade (`canonical_author`).
 
-2. **Iniciais ambíguas → revisão humana.** Se "CONTI, A." pode ser Alana ou
-   Amanda, o sistema marca como `pending` e aguarda curadoria manual.
+2. **Iniciais ambíguas → revisão humana.** A política é conservadora: qualquer
+   **abreviação sem alias explícito fica pendente**, mesmo com um único
+   candidato local — um homônimo pode ainda não ter sido inserido na base.
+   A única exceção é um match exato em `AuthorAlias`.
 
 3. **`raw_text` é a identidade primária da referência compartilhada.** Se duas
    publicações tiverem o mesmo texto bruto após normalização Unicode, espaços e caixa,
@@ -358,7 +375,9 @@ com a lista de publicações que compartilham cada referência (via N:M).
 4. **Alias são criados apenas pela curadoria explícita.** O pipeline automático
    nunca cria alias. Um alias é adicionado somente quando o curador escolhe
    **Mesclar** e marca “Resolver automaticamente para este autor no futuro”.
-   Sem essa opção, a resolução afeta apenas a referência atual.
+   Sem essa opção, a resolução afeta apenas a referência atual. O alias vale
+   para todas as grafias idênticas futuras (inclusive abreviadas) e vence o
+   match exato de um provisório órfão com o mesmo nome.
 
 5. **Alias são únicos por autor.** A constraint `UNIQUE(canonical_author_id, alias_name)`
    permite que o mesmo nome aponte para autores canônicos diferentes, mas
@@ -381,6 +400,13 @@ com a lista de publicações que compartilham cada referência (via N:M).
    pendências com `auto_resolve_alias=true`. Criar Novo e Aprovar só atingem
    outras pendências com `apply_to_all_pending=true`, após confirmação na
    interface. Todos os lotes são limitados ao mesmo autor provisório.
+
+10. **Provisórios órfãos são removidos.** Ao resolver um conflito por **Mesclar**
+    ou **Criar Novo** (com ou sem lote), se o autor provisório ficar sem nenhum
+    vínculo em `cited_reference_authors`, ele é removido de `canonical_authors`.
+    **Aprovar** nunca remove. Sem essa remoção, uma abreviação não confirmada
+    continuaria aprovando ocorrências futuras por match exato, contrariando a
+    regra 2.
 
 ---
 

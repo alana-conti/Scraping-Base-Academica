@@ -9,6 +9,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from backend.database.models import (
+    AuthorAlias,
     Base,
     CanonicalAuthor,
     CitedReference,
@@ -21,6 +22,7 @@ from backend.main import (
     preview_conflict_resolution,
     resolve_conflict,
 )
+from backend.utils.citation_parser import resolve_author_entity
 
 
 class TestCitationConflictsPagination(unittest.TestCase):
@@ -219,6 +221,11 @@ class TestCitationConflictsPagination(unittest.TestCase):
         ).mappings().all()
         self.assertEqual(old_links, [])
 
+        # Provisório órfão após o lote → removido do banco
+        self.assertEqual(
+            self.db.query(CanonicalAuthor).filter_by(id=provisional_author.id).count(), 0
+        )
+
         unrelated_link = self.db.execute(
             select(cited_reference_authors).where(
                 cited_reference_authors.c.cited_reference_id == unrelated_reference.id,
@@ -248,6 +255,107 @@ class TestCitationConflictsPagination(unittest.TestCase):
 
         self.assertEqual(context.exception.status_code, 409)
         self.assertIn("Use Mesclar", context.exception.detail)
+
+    def test_new_reference_resolves_automatically_via_alias_created_by_curation(self):
+        provisional_author = CanonicalAuthor(canonical_name="CONTI, A.")
+        candidate_author = CanonicalAuthor(canonical_name="CONTI, ALANA")
+        self.db.add_all([provisional_author, candidate_author])
+        self.db.flush()
+        reference = self.add_pending_reference(provisional_author)
+        self.db.commit()
+
+        result = resolve_conflict(
+            ResolveConflictDTO(
+                reference_id=reference.id,
+                author_id=provisional_author.id,
+                action="associate",
+                candidate_author_id=candidate_author.id,
+                auto_resolve_alias=True,
+            ),
+            db=self.db,
+        )
+        self.assertEqual(result["status"], "success")
+
+        alias = self.db.query(AuthorAlias).filter_by(alias_name="CONTI, A.").one()
+        self.assertEqual(alias.canonical_author_id, candidate_author.id)
+
+        # O provisório ficou órfão (zero vínculos) e deve ser removido
+        self.assertEqual(
+            self.db.query(CanonicalAuthor).filter_by(id=provisional_author.id).count(), 0
+        )
+
+        # Nova referência com a mesma grafia chega depois: o alias criado pela
+        # curadoria resolve automaticamente.
+        author_id, validation_need = resolve_author_entity(self.db, "CONTI, A.")
+        self.assertEqual(author_id, candidate_author.id)
+        self.assertFalse(validation_need)
+
+    def test_associate_without_alias_deletes_orphaned_provisional(self):
+        provisional_author = CanonicalAuthor(canonical_name="CONTI, A.")
+        candidate_author = CanonicalAuthor(canonical_name="CONTI, ALANA")
+        self.db.add_all([provisional_author, candidate_author])
+        self.db.flush()
+        reference = self.add_pending_reference(provisional_author)
+        self.db.commit()
+
+        resolve_conflict(
+            ResolveConflictDTO(
+                reference_id=reference.id,
+                author_id=provisional_author.id,
+                action="associate",
+                candidate_author_id=candidate_author.id,
+            ),
+            db=self.db,
+        )
+
+        self.assertEqual(
+            self.db.query(CanonicalAuthor).filter_by(id=provisional_author.id).count(), 0
+        )
+
+    def test_associate_keeps_provisional_when_other_links_remain(self):
+        provisional_author = CanonicalAuthor(canonical_name="CONTI, A.")
+        candidate_author = CanonicalAuthor(canonical_name="CONTI, ALANA")
+        self.db.add_all([provisional_author, candidate_author])
+        self.db.flush()
+        first_reference = self.add_pending_reference(provisional_author)
+        self.add_pending_reference(provisional_author)
+        self.db.commit()
+
+        resolve_conflict(
+            ResolveConflictDTO(
+                reference_id=first_reference.id,
+                author_id=provisional_author.id,
+                action="associate",
+                candidate_author_id=candidate_author.id,
+            ),
+            db=self.db,
+        )
+
+        # Ainda há um vínculo pendente para o provisório → não é órfão
+        self.assertEqual(
+            self.db.query(CanonicalAuthor).filter_by(id=provisional_author.id).count(), 1
+        )
+
+    def test_keep_current_keeps_provisional_author(self):
+        provisional_author = CanonicalAuthor(canonical_name="CONTI, A.")
+        self.db.add(provisional_author)
+        self.db.flush()
+        reference = self.add_pending_reference(provisional_author)
+        self.db.commit()
+
+        resolve_conflict(
+            ResolveConflictDTO(
+                reference_id=reference.id,
+                author_id=provisional_author.id,
+                action="keep_current",
+            ),
+            db=self.db,
+        )
+
+        # Aprovar mantém o autor → nunca é removido
+        self.assertEqual(
+            self.db.query(CanonicalAuthor).filter_by(id=provisional_author.id).count(), 1
+        )
 
 
 if __name__ == "__main__":

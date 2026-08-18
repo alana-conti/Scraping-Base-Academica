@@ -2348,6 +2348,24 @@ def get_pending_author_links(db: Session, author_id: int):
     ).mappings().all()
 
 
+def delete_orphaned_provisional(db: Session, author_id: int) -> None:
+    """
+    Remove um autor provisório de curadoria quando ele não possui mais vínculos
+    em cited_reference_authors (órfão). Provisórios aprovados (keep_current) ou
+    ainda com vínculos restantes não são removidos.
+    """
+    remaining_links = (
+        db.query(models.cited_reference_authors)
+        .filter(models.cited_reference_authors.c.canonical_author_id == author_id)
+        .count()
+    )
+    if remaining_links == 0:
+        db.execute(
+            delete(models.CanonicalAuthor).where(models.CanonicalAuthor.id == author_id)
+        )
+        db.flush()
+
+
 @app.post("/api/citations/resolve-conflict-preview")
 def preview_conflict_resolution(
     dto: ConflictResolutionPreviewDTO, db: Session = Depends(get_db)
@@ -2504,6 +2522,9 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
                     )
                 )
 
+        # Remove o autor provisório se ficou órfão (sem vínculos restantes)
+        delete_orphaned_provisional(db, author_to_resolve.id)
+
     elif dto.action == "create_new":
         if not dto.new_author_name:
             raise HTTPException(
@@ -2566,6 +2587,9 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
             ref.authors.remove(author_to_resolve)
         if new_author not in ref.authors:
             ref.authors.append(new_author)
+
+        # Remove o autor provisório se ficou órfão (sem vínculos restantes)
+        delete_orphaned_provisional(db, author_to_resolve.id)
 
     elif dto.action == "keep_current":
         # Atualiza validation_need no vínculo atual ou em todos os pendentes do autor.

@@ -32,18 +32,31 @@ o curador deseja que ocorrências futuras sejam resolvidas automaticamente.
 
 ### Implementação atual
 
-`resolve_author_entity()` já mantém abreviações como pendentes quando há um ou
+`resolve_author_entity()` mantém abreviações como pendentes quando há um ou
 mais candidatos por sobrenome + primeira inicial. Isto implementa a regra
 conservadora desejada para o caso sem alias.
 
-Há, contudo, duas lacunas a corrigir na parte 1:
+A busca em `author_aliases` agora cobre **todos** os formatos de nome,
+inclusive abreviados: um alias explícito como `CONTI, A.` resolve para o autor
+canônico correspondente com `validation_need=False`, mesmo havendo múltiplos
+candidatos locais. A função aceita o alias somente quando a consulta retorna
+exatamente um alvo e não usa mais `.first()`. O alias é consultado **antes** do
+match exato: um provisório órfão com o mesmo nome não mascara a decisão da
+curadoria.
 
-1. A busca em `author_aliases` é hoje deliberadamente pulada para nomes
-   abreviados. Logo, um alias como `CONTI, A.` não produz a exceção desejada.
-2. A tabela permite o mesmo `alias_name` para autores canônicos distintos,
+A resolução de conflitos também remove o autor provisório quando ele fica
+órfão (zero vínculos restantes) após **Mesclar** ou **Criar Novo**, com ou sem
+lote. **Aprovar** nunca remove. Sem essa remoção, um provisório não confirmado
+continuaria aprovando ocorrências futuras por match exato, contrariando a
+política conservadora.
+
+Permanece uma lacuna na parte 1:
+
+1. A tabela permite o mesmo `alias_name` para autores canônicos distintos,
    pois sua restrição de unicidade é por `(canonical_author_id, alias_name)`.
-   A consulta atual usa `.first()`; se aliases iguais forem permitidos, uma
-   decisão automática poderia depender da ordem do banco.
+   A função de resolução trata aliases inconsistentes como pendência segura
+   (nunca escolhe um alvo silenciosamente), mas a unicidade global do
+   `alias_name` ainda não é garantida no banco — auditoria e migração pendentes.
 
 O endpoint de curadoria possui a opção `auto_resolve_alias`. Sem essa opção,
 “Mesclar” resolve somente o vínculo da referência atual e não cria alias.
@@ -76,7 +89,7 @@ evidência externa, mas não é pré-requisito e não autoriza resolução em lo
 
 | Etapa | Estado | Resultado esperado |
 |---|---|---|
-| 1. Política determinística e aliases seguros | Próxima | Abreviações pendentes por padrão; aliases explícitos, inclusive abreviados, resolvem os vínculos pendentes e as ocorrências futuras do mesmo autor temporário, sem escolher um alvo ambíguo. |
+| 1. Política determinística e aliases seguros | Concluída* | Abreviações pendentes por padrão; aliases explícitos, inclusive abreviados, resolvem os vínculos pendentes e as ocorrências futuras do mesmo autor temporário, sem escolher um alvo ambíguo. *A auditoria e a migração da unicidade global do `alias_name` ficam como pendência registrada (ver abaixo). |
 | 2. Piloto OpenAlex orientado à obra | Planejada | Para uma referência com título/ano confiáveis, localizar primeiro a obra e usar seus autores como evidência, sem alteração automática em baixa confiança. |
 | 3. Resolvedor híbrido com confiança auditável | Planejada | Combinar regra local, título/ano, coautores e OpenAlex; classificar em automático, sugestão para curadoria ou pendente. |
 | 4. Fontes complementares | Planejada | Usar DOI/Crossref e ORCID como evidências adicionais; avaliar Lattes separadamente pela disponibilidade e manutenção. |
@@ -100,6 +113,10 @@ Atualizar `AUTHOR_DEDUPLICATION.md` e as docstrings para declarar:
 - o lote de **Criar Novo** ou **Aprovar** é opcional, confirmado na interface
   e afeta somente pendências do mesmo autor provisório; não cria aliases.
 
+**Implementado** — a política acima está declarada em
+`docs/AUTHOR_DEDUPLICATION.md`, na docstring de `resolve_author_entity()` e
+implementada no código.
+
 ### 2. Tornar aliases determinísticos e seguros
 
 Antes de liberar aliases abreviados, executar uma auditoria dos aliases
@@ -117,14 +134,23 @@ autor; múltiplos resultados nunca podem cair em `.first()`.
 Em `resolve_author_entity()`:
 
 1. normalizar `raw_author`;
-2. procurar o autor canônico exato;
-3. procurar aliases para **todos** os formatos de nome, inclusive abreviados;
-4. se houver exatamente um alvo de alias, retornar seu ID com
+2. procurar aliases para **todos** os formatos de nome, inclusive abreviados;
+   o alias vence o match exato: é decisão explícita da curadoria, enquanto um
+   canônico com o mesmo nome pode ser um provisório órfão;
+3. se houver exatamente um alvo de alias, retornar seu ID com
    `validation_need=False`;
-5. se não houver alias, preservar a regra atual: abreviações permanecem
-   pendentes, inclusive com um único candidato;
-6. se houver aliases inconsistentes, não escolher um deles silenciosamente;
-   registrar/retornar pendência de forma segura até a migração sanar o dado.
+4. se houver aliases inconsistentes, não escolher um deles silenciosamente;
+   registrar/retornar pendência de forma segura até a migração sanar o dado;
+5. procurar o autor canônico exato;
+6. se não houver alias nem match exato, preservar a regra atual: abreviações
+   permanecem pendentes, inclusive com um único candidato.
+
+**Implementado** (itens 1–6): `resolve_author_entity()` consulta aliases para
+todos os formatos antes do match exato, aceita somente um único alvo, trata
+aliases inconsistentes como pendência segura e preserva abreviações pendentes
+sem alias. Faltam a auditoria dos aliases existentes, a migração do índice
+único global do `alias_name` e a atualização de `AUTHOR_DEDUPLICATION.md` se a
+política mudar.
 
 ### 4. Documentar e preservar o lote explícito da curadoria
 
@@ -162,6 +188,18 @@ endpoint conforme necessário para cobrir:
 | Criar Novo em lote | Cria um autor, move e aprova somente as pendências do mesmo autor provisório; não cria alias. |
 | Aprovar em lote | Aprova somente as pendências do mesmo autor provisório; não cria autor nem alias. |
 | Nova referência posterior com o alias criado | É resolvida automaticamente. |
+| Provisório órfão após Mesclar (com ou sem alias) | Removido de `canonical_authors`. |
+| Provisório órfão após Criar Novo (individual ou lote) | Removido de `canonical_authors`. |
+| Provisório com vínculos restantes após resolução | Mantido no banco. |
+| Aprovar (`keep_current`) | Autor sempre mantido no banco. |
+
+**Adicionado**: teste ponta a ponta em `backend/tests/test_citation_conflicts.py`
+— a curadoria cria o alias via Mesclar com `auto_resolve_alias=True` e uma nova
+referência com a mesma grafia abreviada é resolvida automaticamente; testes
+cobrindo a remoção de provisórios órfãos (Mesclar sem alias, Criar Novo em
+lote), a manutenção quando restam vínculos e o `keep_current`; e teste no
+parser para o estado legado em que o alias vence o provisório órfão de mesmo
+nome.
 
 Executar os testes unitários do parser e os testes relevantes da API. Antes de
 aplicar a migração na base de produção, gerar um relatório de aliases
@@ -173,3 +211,12 @@ A etapa estará concluída quando a documentação e os testes refletirem a
 política acima, aliases abreviados explícitos funcionarem de forma
 determinística e nenhum lote ser executado sem a opção de automação, explícita
 e visível ao usuário.
+
+**Status: concluída** — critério atendido e suíte completa de testes passando
+(94 testes em `backend/tests/`).
+
+**Pendência registrada (fora do escopo desta etapa):** auditoria dos aliases
+existentes na base de produção (relatório de `alias_name` duplicados entre
+autores canônicos), validação e migração SQLite do índice único global de
+`alias_name`. Até a migração, a resolução já é segura: alias aceito somente com
+um único alvo; inconsistências viram pendência.

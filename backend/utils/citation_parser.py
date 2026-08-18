@@ -677,15 +677,43 @@ def create_citation_parser_batch_file(
 
 def resolve_author_entity(db: Session, raw_author: str) -> tuple:
     """
-    Resolve a citação para um CanonicalAuthor existente ou cria um novo.
+    Resolve uma citação para um CanonicalAuthor existente ou cria um novo.
     Retorna: (canonical_author_id, validation_needed_flag)
+
+    Política de resolução (docs/WIP_CONFLICTS_OPTIMIZATION.md, Etapa 1):
+    - match em AuthorAlias para todos os formatos, inclusive abreviados, com
+      exatamente um alvo: automático (validation_need=False). O alias é decisão
+      explícita da curadoria e vence o autor canônico provisório órfão;
+    - match exato em CanonicalAuthor: automático;
+    - abreviação sem alias: sempre pendente (validation_need=True),
+      independentemente da quantidade de candidatos locais;
+    - alias inconsistente (mesmo alias_name em autores distintos, legado):
+      pendência segura, nunca escolhe um alvo silenciosamente;
+    - o pipeline nunca cria aliases; apenas a curadoria os cria.
     """
     if not raw_author or not raw_author.strip():
         return None, False
 
     cleaned_name = raw_author.strip().upper()
 
-    # 1. Verifica correspondência exata de nome canônico
+    # 1. Verifica correspondência em Aliases
+    # Aliases valem para todos os formatos de nome, inclusive abreviados, e
+    # vencem o match exato: um alias é decisão explícita da curadoria, enquanto
+    # um canônico com o mesmo nome pode ser provisório órfão. Aceita apenas se
+    # houver exatamente um alvo; aliases inconsistentes (mesmo alias_name em
+    # autores distintos) nunca caem em `.first()` e retornam pendência segura.
+    alias_targets = (
+        db.query(models.AuthorAlias.canonical_author_id)
+        .filter(models.AuthorAlias.alias_name == cleaned_name)
+        .distinct()
+        .all()
+    )
+    if len(alias_targets) == 1:
+        return alias_targets[0][0], False
+    if len(alias_targets) > 1:
+        return alias_targets[0][0], True
+
+    # 2. Verifica correspondência exata de nome canônico
     exact_canonical = (
         db.query(models.CanonicalAuthor)
         .filter(models.CanonicalAuthor.canonical_name == cleaned_name)
@@ -693,17 +721,6 @@ def resolve_author_entity(db: Session, raw_author: str) -> tuple:
     )
     if exact_canonical:
         return exact_canonical.id, False
-
-    # 2. Verifica correspondência em Aliases
-    # Nomes abreviados nunca devem ser resolvidos por alias
-    if not is_abbreviated_name(cleaned_name):
-        alias = (
-            db.query(models.AuthorAlias)
-            .filter(models.AuthorAlias.alias_name == cleaned_name)
-            .first()
-        )
-        if alias:
-            return alias.canonical_author_id, False
 
     # 3. Lógica de detecção de ambiguidade (iniciais de prenome)
     # Ex: CONTI, A. ou CONTI, A. C. ou CONTI, A. C. M.

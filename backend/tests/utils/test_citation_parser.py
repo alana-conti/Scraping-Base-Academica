@@ -57,7 +57,7 @@ class TestResolveAuthorEntity(unittest.TestCase):
         result = resolve_author_entity(self.db, "   ")
         self.assertEqual(result, (None, False))
 
-    # ── Passo 1: Match exato canônico ────────────────────────────
+    # ── Passo 1: Alias lookup ──────────────────────────────────
 
     def test_exact_canonical_match(self):
         author_id, validation_need = resolve_author_entity(self.db, "CONTI, Alana")
@@ -70,14 +70,53 @@ class TestResolveAuthorEntity(unittest.TestCase):
         self.assertEqual(author_id, self.conti_alana.id)
         self.assertFalse(validation_need)
 
-    # ── Passo 2: Alias lookup ────────────────────────────────────
+    # ── Passo 2: Match exato canônico ────────────────────────────
 
-    def test_alias_skipped_when_abbreviated(self):
-        # "CONTI, A." é abreviado → alias lookup pulado → vai p/ Passo 3
+    def test_alias_resolved_when_abbreviated(self):
+        # "CONTI, A." é abreviado, mas alias lookup NÃO é pulado →
+        # resolve via alias, mesmo com vários candidatos canônicos
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_alana.id,
+            alias_name="CONTI, A.",
+        ))
+        self.db.commit()
         author_id, validation_need = resolve_author_entity(self.db, "CONTI, A.")
-        # Deve resolver via Passo 3 (1 candidato: CONTI, Alana)
         self.assertEqual(author_id, self.conti_alana.id)
-        self.assertTrue(validation_need)  # abreviado = ambíguo
+        self.assertFalse(validation_need)
+
+    def test_alias_abbreviated_lowercase(self):
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_alana.id,
+            alias_name="CONTI, A.",
+        ))
+        self.db.commit()
+        author_id, validation_need = resolve_author_entity(self.db, "conti, a.")
+        self.assertEqual(author_id, self.conti_alana.id)
+        self.assertFalse(validation_need)
+
+    def test_inconsistent_alias_multiple_targets_pending(self):
+        # Mesmo alias_name ligado a mais de um autor canônico (legado):
+        # nunca escolhe o primeiro silenciosamente → pendência segura
+        self.db.add_all([
+            AuthorAlias(canonical_author_id=self.conti_alana.id, alias_name="CONTI, A."),
+            AuthorAlias(canonical_author_id=self.conti_amanda.id, alias_name="CONTI, A."),
+        ])
+        self.db.commit()
+        author_id, validation_need = resolve_author_entity(self.db, "CONTI, A.")
+        self.assertTrue(validation_need)
+
+    def test_alias_wins_over_orphaned_provisional_canonical(self):
+        # Estado legado: um canônico provisório órfão com o mesmo nome ainda
+        # existe, mas o alias criado pela curadoria deve vencer o match exato.
+        self.db.add(CanonicalAuthor(canonical_name="CONTI, A."))
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_alana.id,
+            alias_name="CONTI, A.",
+        ))
+        self.db.commit()
+        author_id, validation_need = resolve_author_entity(self.db, "CONTI, A.")
+        self.assertEqual(author_id, self.conti_alana.id)
+        self.assertFalse(validation_need)
 
     def test_alias_resolved_when_full_name(self):
         # "CONTI, Alana Clara" é completo → alias lookup → resolve via alias
