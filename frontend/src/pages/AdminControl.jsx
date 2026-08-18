@@ -620,7 +620,7 @@ const AdminControl = () => {
                                             </div>
                                             <h4 className="text-xs font-black text-gray-800 mt-1">Identificar Páginas Bibliográficas</h4>
                                             <p className="text-[10px] text-gray-500 leading-normal max-w-sm">
-                                                Envia as últimas páginas dos PDFs pendentes para identificar a faixa exata da bibliografia. PDFs escaneados são processados automaticamente via vision.
+                                                Envia as últimas páginas dos PDFs pendentes para identificar a faixa exata da bibliografia. PDFs escaneados ficam sinalizados para reprocessamento quando o fallback vision estiver disponível.
                                             </p>
                                         </div>
                                         <div className="flex gap-2 w-full sm:w-auto shrink-0 justify-end">

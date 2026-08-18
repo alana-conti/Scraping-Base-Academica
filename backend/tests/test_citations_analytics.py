@@ -3,7 +3,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from backend.database.models import (
-    Base, University, PPG, Publication, CitedReference, CanonicalAuthor, cited_reference_authors
+    Base, University, PPG, Publication, CitedReference, CanonicalAuthor,
+    cited_reference_authors, publication_cited_references,
 )
 from backend.utils import citation_network_service
 from backend.database import crud
@@ -11,6 +12,7 @@ from backend.database import crud
 
 class TestCitationsAnalytics(unittest.TestCase):
     def setUp(self):
+        citation_network_service.invalidate_citation_network_cache()
         self.engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(bind=self.engine)
         self.Session = sessionmaker(bind=self.engine)
@@ -83,6 +85,7 @@ class TestCitationsAnalytics(unittest.TestCase):
         self.db.commit()
 
     def tearDown(self):
+        citation_network_service.invalidate_citation_network_cache()
         self.db.close()
         self.engine.dispose()
 
@@ -101,6 +104,8 @@ class TestCitationsAnalytics(unittest.TestCase):
             self.db, network_type="co_citation_authors", limit_nodes=100
         )
         self.assertEqual(result["network_type"], "co_citation_authors")
+        self.assertEqual(result["community_metadata"]["algorithm"], "louvain")
+        self.assertEqual(result["community_metadata"]["seed"], 42)
 
     def test_build_ppg_coupling_network(self):
         result = citation_network_service.build_citation_network(
@@ -111,8 +116,79 @@ class TestCitationsAnalytics(unittest.TestCase):
     def test_get_citations_analytics_summary(self):
         summary = crud.get_citations_analytics_summary(self.db)
         self.assertIn("total_references", summary)
-        self.assertIn("citation_half_life", summary)
+        self.assertIn("total_citing_publications", summary)
+        self.assertIn("citation_age", summary)
         self.assertGreaterEqual(summary["total_references"], 2)
+        self.assertEqual(summary["total_citing_publications"], 1)
+
+    def test_shared_reference_is_counted_for_each_citing_publication(self):
+        """Uma referência deduplicada precisa manter todas as ocorrências N:M."""
+        pub1, pub2 = self.db.query(Publication).order_by(Publication.id).all()
+        ref1, ref2 = self.db.query(CitedReference).order_by(CitedReference.id).all()
+
+        self.db.execute(
+            publication_cited_references.insert(),
+            [
+                {"publication_id": pub1.id, "cited_reference_id": ref1.id},
+                {"publication_id": pub2.id, "cited_reference_id": ref1.id},
+                {"publication_id": pub1.id, "cited_reference_id": ref2.id},
+            ],
+        )
+        self.db.commit()
+
+        summary = crud.get_citations_analytics_summary(self.db)
+        self.assertEqual(summary["total_references"], 3)
+        self.assertEqual(summary["total_citing_publications"], 2)
+
+        network = citation_network_service.build_citation_network(
+            self.db, network_type="co_citation_authors", limit_nodes=100
+        )
+        author_node = next(node for node in network["nodes"] if node["name"] == "CONTI, Alana")
+        self.assertEqual(author_node["citations"], 2)
+
+    def test_overview_mode_returns_all_authors_with_pruned_edges(self):
+        ref1 = self.db.query(CitedReference).order_by(CitedReference.id).first()
+        second_author = CanonicalAuthor(canonical_name="SOUZA, Bruno")
+        self.db.add(second_author)
+        self.db.flush()
+        self.db.execute(
+            cited_reference_authors.insert().values(
+                cited_reference_id=ref1.id,
+                canonical_author_id=second_author.id,
+                ordem=2,
+                validation_need=0,
+            )
+        )
+        self.db.commit()
+
+        result = citation_network_service.build_citation_network(
+            self.db,
+            network_type="co_citation_authors",
+            limit_nodes=9999,
+            min_co_citation=2,
+        )
+
+        self.assertEqual(result["performance_mode"], "overview")
+        self.assertEqual(result["min_co_citation"], 2)
+        self.assertEqual(len(result["nodes"]), 2)
+        self.assertEqual(result["links"], [])
+
+    def test_overview_mode_returns_all_works_with_pruned_edges(self):
+        result = citation_network_service.build_citation_network(
+            self.db,
+            network_type="co_citation_works",
+            limit_nodes=9999,
+            min_co_citation=2,
+        )
+
+        self.assertEqual(result["performance_mode"], "overview")
+        self.assertEqual(result["min_co_citation"], 2)
+        self.assertEqual(len(result["nodes"]), 2)
+        self.assertEqual(result["links"], [])
+        self.assertIn("x", result["nodes"][0])
+        colors_by_type = {node["pub_type"]: node["color"] for node in result["nodes"]}
+        self.assertEqual(colors_by_type["Artigo de Periódico"], "#3b82f6")
+        self.assertEqual(colors_by_type["Dissertação/Tese"], "#14b8a6")
 
 
 if __name__ == "__main__":
