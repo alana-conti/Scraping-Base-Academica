@@ -394,6 +394,10 @@ export const getCitationsList = async (page = 1, limit = 50, filters = {}) => {
     if (filters.type && filters.type !== 'all') url += `&pub_type=${encodeURIComponent(filters.type)}`;
     if (filters.year) url += `&year=${filters.year}`;
     if (filters.university) url += `&university=${encodeURIComponent(filters.university)}`;
+    if (filters.citingPublication) url += `&citing_publication=${encodeURIComponent(filters.citingPublication)}`;
+    if (filters.citingPpg) url += `&citing_ppg=${encodeURIComponent(filters.citingPpg)}`;
+    if (filters.citingUniversity) url += `&citing_university=${encodeURIComponent(filters.citingUniversity)}`;
+    if (filters.citingRegion) url += `&citing_region=${encodeURIComponent(filters.citingRegion)}`;
     const response = await api.get(url);
     return response.data;
 };
@@ -401,9 +405,10 @@ export const getCitationsList = async (page = 1, limit = 50, filters = {}) => {
 export const getCitationNetwork = async (params = {}) => {
     const {
         networkType = 'publication_reference_bipartite',
-        limitNodes = 25,
-        refsPerPub = 3,
+        limitNodes = 50,
+        refsPerPub = 5,
         jaccardThreshold = 0.05,
+        minCoCitation = 1,
         ppg = null,
         university = null,
         region = null,
@@ -411,7 +416,7 @@ export const getCitationNetwork = async (params = {}) => {
         endYear = null
     } = typeof params === 'object' ? params : { limitNodes: params };
 
-    let url = `/api/citations/network?network_type=${networkType}&limit_nodes=${limitNodes}&refs_per_pub=${refsPerPub}&jaccard_threshold=${jaccardThreshold}`;
+    let url = `/api/citations/network?network_type=${networkType}&limit_nodes=${limitNodes}&refs_per_pub=${refsPerPub}&jaccard_threshold=${jaccardThreshold}&min_co_citation=${minCoCitation}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (region) url += `&region=${encodeURIComponent(region)}`;
@@ -422,13 +427,26 @@ export const getCitationNetwork = async (params = {}) => {
     return response.data;
 };
 
-export const getCitationAnalyticsSummary = async () => {
-    const response = await api.get('/api/citations/analytics/summary');
+export const getCitationAnalyticsSummary = async (params = {}) => {
+    const response = await api.get('/api/citations/analytics/summary', { params });
     return response.data;
 };
 
-export const exportCitationNetwork = (networkType = 'publication_reference_bipartite', format = 'gexf', limitNodes = 100, jaccardThreshold = 0.05) => {
-    const url = `${API_URL}/api/citations/network/export?network_type=${networkType}&format=${format}&limit_nodes=${limitNodes}&jaccard_threshold=${jaccardThreshold}`;
+export const exportCitationNetwork = (params = {}) => {
+    const query = new URLSearchParams({
+        network_type: params.networkType || 'publication_reference_bipartite',
+        format: params.format || 'gexf',
+        limit_nodes: params.limitNodes ?? 100,
+        refs_per_pub: params.refsPerPub ?? 5,
+        jaccard_threshold: params.jaccardThreshold ?? 0.05,
+        min_co_citation: params.minCoCitation ?? 1
+    });
+    if (params.ppg) query.set('ppg', params.ppg);
+    if (params.university) query.set('university', params.university);
+    if (params.region) query.set('region', params.region);
+    if (params.startYear) query.set('start_year', params.startYear);
+    if (params.endYear) query.set('end_year', params.endYear);
+    const url = `${API_URL}/api/citations/network/export?${query.toString()}`;
     window.open(url, '_blank');
 };
 

@@ -2085,7 +2085,10 @@ def collect_parsing(
     """
     Fase 2 (Coleta): Coleta as citações estruturadas, executa o algoritmo de resolução de entidades e lida com ambiguidades.
     """
-    return citation_parser.collect_citation_parsing_pipeline(db, batch_job_id=batch_job_id)
+    result = citation_parser.collect_citation_parsing_pipeline(db, batch_job_id=batch_job_id)
+    if result.get("status") == "success":
+        citation_network_service.invalidate_citation_network_cache()
+    return result
 
 
 @app.get("/api/batch-jobs", dependencies=[Depends(require_admin)])
@@ -2185,7 +2188,7 @@ def get_pending_conflict_totals(db: Session):
     }
 
 
-@app.get("/api/citations/pending-conflicts")
+@app.get("/api/citations/pending-conflicts", dependencies=[Depends(require_admin)])
 def get_pending_conflicts(
     skip: int = Query(0, ge=0),
     limit: int = Query(25, ge=1, le=100),
@@ -2366,7 +2369,25 @@ def delete_orphaned_provisional(db: Session, author_id: int) -> None:
         db.flush()
 
 
-@app.post("/api/citations/resolve-conflict-preview")
+def delete_orphaned_provisional(db: Session, author_id: int) -> None:
+    """
+    Remove um autor provisório de curadoria quando ele não possui mais vínculos
+    em cited_reference_authors (órfão). Provisórios aprovados (keep_current) ou
+    ainda com vínculos restantes não são removidos.
+    """
+    remaining_links = (
+        db.query(models.cited_reference_authors)
+        .filter(models.cited_reference_authors.c.canonical_author_id == author_id)
+        .count()
+    )
+    if remaining_links == 0:
+        db.execute(
+            delete(models.CanonicalAuthor).where(models.CanonicalAuthor.id == author_id)
+        )
+        db.flush()
+
+
+@app.post("/api/citations/resolve-conflict-preview", dependencies=[Depends(require_admin)])
 def preview_conflict_resolution(
     dto: ConflictResolutionPreviewDTO, db: Session = Depends(get_db)
 ):
@@ -2391,7 +2412,7 @@ def preview_conflict_resolution(
     }
 
 
-@app.post("/api/citations/resolve-conflict")
+@app.post("/api/citations/resolve-conflict", dependencies=[Depends(require_admin)])
 def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
     """
     Curadoria manual de homônimos de autor citado.
@@ -2609,6 +2630,7 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
         )
 
     db.commit()
+    citation_network_service.invalidate_citation_network_cache()
     return {
         "status": "success",
         "message": "Conflito resolvido com sucesso.",
@@ -2619,52 +2641,40 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
 
 @app.get("/api/citations/list")
 def list_citations(
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
     search_author: Optional[str] = None,
     search_title: Optional[str] = None,
     pub_type: Optional[str] = None,
     year: Optional[int] = None,
     university: Optional[str] = None,
+    citing_publication: Optional[str] = None,
+    citing_ppg: Optional[str] = None,
+    citing_university: Optional[str] = None,
+    citing_region: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """
-    Busca paginada e estruturada das referências bibliográficas do acervo.
+    Busca ocorrências paginadas de citações. ``university`` filtra a instituição
+    da obra citada; ``citing_publication`` e os campos ``citing_*`` filtram o
+    acervo que a cita.
     """
-    query = db.query(models.CitedReference).options(
-        joinedload(models.CitedReference.authors),
-        joinedload(models.CitedReference.publication),
+    citing_publication_id = func.coalesce(
+        models.publication_cited_references.c.publication_id,
+        models.CitedReference.publication_id,
     )
-
-    if search_author:
-        query = query.join(
-            models.CitedReference.authors
-        ).filter(
-            models.CanonicalAuthor.canonical_name.ilike(f"%{search_author}%")
+    query = (
+        db.query(models.CitedReference, models.Publication)
+        .outerjoin(
+            models.publication_cited_references,
+            models.CitedReference.id
+            == models.publication_cited_references.c.cited_reference_id,
         )
-    if search_title:
-        query = query.filter(
-            models.CitedReference.parsed_title.ilike(f"%{search_title}%")
+        .join(models.Publication, models.Publication.id == citing_publication_id)
+        .options(
+            joinedload(models.CitedReference.authors),
+            joinedload(models.Publication.ppg).joinedload(models.PPG.university),
         )
-
-
-@app.get("/api/citations/list")
-def list_citations(
-    skip: int = 0,
-    limit: int = 50,
-    search_author: Optional[str] = None,
-    search_title: Optional[str] = None,
-    pub_type: Optional[str] = None,
-    year: Optional[int] = None,
-    university: Optional[str] = None,
-    db: Session = Depends(get_db),
-):
-    """
-    Busca paginada e estruturada das referências bibliográficas do acervo.
-    """
-    query = db.query(models.CitedReference).options(
-        joinedload(models.CitedReference.authors),
-        joinedload(models.CitedReference.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university),
     )
 
     if search_author and search_author.strip():
@@ -2680,28 +2690,40 @@ def list_citations(
     if year:
         query = query.filter(models.CitedReference.parsed_year == year)
     if university and university.strip():
-        u_str = f"%{university.strip()}%"
-        query = query.join(models.CitedReference.publication).join(models.Publication.ppg).join(models.PPG.university).filter(
-            models.or_(
-                models.CitedReference.university.ilike(u_str),
-                models.University.name.ilike(u_str),
-                models.University.acronym.ilike(u_str)
+        query = query.filter(
+            models.CitedReference.university.ilike(f"%{university.strip()}%")
+        )
+    if citing_publication and citing_publication.strip():
+        query = query.filter(
+            models.Publication.titulo.ilike(f"%{citing_publication.strip()}%")
+        )
+    if citing_ppg or citing_university or citing_region:
+        query = query.join(models.Publication.ppg).join(models.PPG.university)
+    if citing_ppg and citing_ppg.strip():
+        query = query.filter(
+            models.PPG.nome_programa.ilike(f"%{citing_ppg.strip()}%")
+        )
+    if citing_university and citing_university.strip():
+        scope = f"%{citing_university.strip()}%"
+        query = query.filter(
+            or_(
+                models.University.name.ilike(scope),
+                models.University.acronym.ilike(scope),
             )
         )
+    if citing_region and citing_region.strip():
+        query = query.filter(
+            models.University.region.ilike(f"%{citing_region.strip()}%")
+        )
 
+    query = query.distinct()
     total = query.count()
-    items = query.offset(skip).limit(limit).all()
+    items = query.order_by(
+        models.Publication.id.desc(), models.CitedReference.id.desc()
+    ).offset(skip).limit(limit).all()
 
     result_items = []
-    for item in items:
-        # Resolve universidade de origem
-        uni_resolved = "N/A"
-        if item.university and item.university.strip() and item.university.upper() != "N/A":
-            uni_resolved = item.university.strip()
-        elif item.publication and item.publication.ppg and item.publication.ppg.university:
-            u_obj = item.publication.ppg.university
-            uni_resolved = u_obj.acronym or u_obj.name or "N/A"
-
+    for item, citing_publication in items:
         primary_auth = item.authors[0].canonical_name if item.authors else "N/A"
 
         result_items.append({
@@ -2710,12 +2732,12 @@ def list_citations(
             "parsed_title": item.parsed_title or "N/A",
             "parsed_year": item.parsed_year or "N/A",
             "publication_type": item.publication_type or "Outros",
-            "university": uni_resolved,
+            "university": item.university or "N/A",
             "validation_status": "approved",
-            "publication_title": item.publication.titulo if item.publication else "N/A",
+            "publication_title": citing_publication.titulo,
             "authors": [{"id": a.id, "canonical_name": a.canonical_name} for a in item.authors],
             "primary_author": primary_auth,
-            "citing_publications": [{"id": p.id, "titulo": p.titulo} for p in item.publications] if hasattr(item, 'publications') else [],
+            "citing_publications": [{"id": citing_publication.id, "titulo": citing_publication.titulo}],
         })
 
     return {
@@ -2727,9 +2749,10 @@ def list_citations(
 @app.get("/api/citations/network")
 def get_citation_network(
     network_type: str = Query("publication_reference_bipartite"),
-    limit_nodes: int = Query(25, ge=0, le=50000),
-    refs_per_pub: int = Query(3, ge=1, le=50),
+    limit_nodes: int = Query(50, ge=0, le=10000),
+    refs_per_pub: int = Query(5, ge=0, le=1000),
     jaccard_threshold: float = Query(0.05, ge=0.0, le=1.0),
+    min_co_citation: int = Query(1, ge=1, le=100),
     ppg: Optional[str] = None,
     university: Optional[str] = None,
     region: Optional[str] = None,
@@ -2747,6 +2770,7 @@ def get_citation_network(
         limit_nodes=limit_nodes,
         refs_per_pub=refs_per_pub,
         jaccard_threshold=jaccard_threshold,
+        min_co_citation=min_co_citation,
         ppg=ppg,
         university=university,
         region=region,
@@ -2756,19 +2780,40 @@ def get_citation_network(
 
 
 @app.get("/api/citations/analytics/summary")
-def get_citations_analytics_summary(db: Session = Depends(get_db)):
+def get_citations_analytics_summary(
+    ppg: Optional[str] = None,
+    university: Optional[str] = None,
+    region: Optional[str] = None,
+    start_year: Optional[int] = None,
+    end_year: Optional[int] = None,
+    db: Session = Depends(get_db),
+):
     """
-    Retorna métricas consolidadas sobre meia-vida bibliográfica, tipos de obras citadas e top instituições.
+    Retorna métricas consolidadas sobre idade das referências, tipos de obras citadas e top instituições.
     """
-    return crud.get_citations_analytics_summary(db)
+    return crud.get_citations_analytics_summary(
+        db,
+        ppg=ppg,
+        university=university,
+        region=region,
+        start_year=start_year,
+        end_year=end_year,
+    )
 
 
 @app.get("/api/citations/network/export")
 def export_citation_network(
     network_type: str = Query("publication_reference_bipartite"),
     format: str = Query("gexf"),
-    limit_nodes: int = Query(100, ge=10, le=500),
+    limit_nodes: int = Query(100, ge=0, le=10000),
+    refs_per_pub: int = Query(5, ge=0, le=1000),
     jaccard_threshold: float = Query(0.05, ge=0.0, le=1.0),
+    min_co_citation: int = Query(1, ge=1, le=100),
+    ppg: Optional[str] = None,
+    university: Optional[str] = None,
+    region: Optional[str] = None,
+    start_year: Optional[int] = None,
+    end_year: Optional[int] = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -2778,7 +2823,14 @@ def export_citation_network(
         db,
         network_type=network_type,
         limit_nodes=limit_nodes,
+        refs_per_pub=refs_per_pub,
         jaccard_threshold=jaccard_threshold,
+        min_co_citation=min_co_citation,
+        ppg=ppg,
+        university=university,
+        region=region,
+        start_year=start_year,
+        end_year=end_year,
     )
     if format == "gexf":
         xml_content = citation_network_service.export_citation_network_gexf(net_data)

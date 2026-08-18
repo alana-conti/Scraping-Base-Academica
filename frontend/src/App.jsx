@@ -7,6 +7,7 @@ import Analises from './pages/Analises'
 import Acessos from './pages/Acessos'
 import Biblioteca from './pages/Biblioteca'
 import Vetorizacao from './pages/Vetorizacao'
+import Referencias from './pages/Referencias'
 import AdminControl from './pages/AdminControl'
 
 function App() {
@@ -20,6 +21,7 @@ function App() {
                         <Route path="/acessos" element={<Acessos />} />
                         <Route path="/biblioteca" element={<Biblioteca />} />
                         <Route path="/vetorizacao" element={<Vetorizacao />} />
+                        <Route path="/referencias" element={<Referencias />} />
                         <Route path="/admin" element={<AdminControl />} />
                     </Routes>
                 </div>

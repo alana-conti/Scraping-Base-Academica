@@ -2036,31 +2036,72 @@ def get_batch_jobs(db: Session, limit: int = 20) -> list:
 # --- Citation Analytics & Network CRUD Functions ---
 
 
-def get_citations_analytics_summary(db: Session) -> dict:
+def get_citations_analytics_summary(
+    db: Session,
+    ppg: Optional[str] = None,
+    university: Optional[str] = None,
+    region: Optional[str] = None,
+    start_year: Optional[int] = None,
+    end_year: Optional[int] = None,
+) -> dict:
     """
     Retorna métricas estatísticas globais sobre as referências bibliográficas do acervo:
-    - Distribuição e idade média das citações (meia-vida bibliográfica).
+    - Distribuição, idade média e idade mediana das referências.
     - Proporção por tipo de publicação citada (Artigo, Livro, Tese, etc.).
     - Top universidades/instituições citadas.
     - Top autores mais citados.
     """
     from collections import Counter
+    from sqlalchemy import func, or_
     from sqlalchemy.orm import joinedload
 
-    # Busca referências que possuem vínculo com publicação
-    refs = (
-        db.query(models.CitedReference)
-        .options(joinedload(models.CitedReference.publication))
-        .all()
+    # A unidade de análise é cada vínculo publicação citante → referência. Para
+    # registros antigos sem vínculo N:M, ``publication_id`` continua como fallback.
+    citing_publication_id = func.coalesce(
+        models.publication_cited_references.c.publication_id,
+        models.CitedReference.publication_id,
+    )
+    query = (
+        db.query(models.CitedReference, models.Publication)
+        .outerjoin(
+            models.publication_cited_references,
+            models.CitedReference.id
+            == models.publication_cited_references.c.cited_reference_id,
+        )
+        .join(models.Publication, models.Publication.id == citing_publication_id)
+        .options(
+            joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+        )
     )
 
-    total_refs = len(refs)
+    if ppg or university or region:
+        query = query.join(models.Publication.ppg).join(models.PPG.university)
+    if ppg:
+        query = query.filter(models.PPG.nome_programa.ilike(f"%{ppg}%"))
+    if university:
+        query = query.filter(
+            or_(
+                models.University.name.ilike(f"%{university}%"),
+                models.University.acronym.ilike(f"%{university}%"),
+            )
+        )
+    if region:
+        query = query.filter(models.University.region.ilike(f"%{region}%"))
+    if start_year:
+        query = query.filter(models.Publication.ano >= start_year)
+    if end_year:
+        query = query.filter(models.Publication.ano <= end_year)
+
+    events = query.all()
+
+    total_refs = len(events)
+    total_citing_publications = len({publication.id for _, publication in events})
     ages = []
     type_counter = Counter()
     uni_counter = Counter()
-    ppg_age_sums = {}
+    ppg_age_values = {}
 
-    for r in refs:
+    for r, publication in events:
         pub_type = r.publication_type or "Outros"
         type_counter[pub_type] += 1
 
@@ -2068,23 +2109,33 @@ def get_citations_analytics_summary(db: Session) -> dict:
             uni_counter[r.university.strip()] += 1
 
         # Cálculo da idade da citação (Ano da tese - Ano da obra citada)
-        if r.publication and r.publication.ano and r.parsed_year:
-            age = r.publication.ano - r.parsed_year
+        if publication.ano and r.parsed_year:
+            age = publication.ano - r.parsed_year
             if 0 <= age <= 100:  # Descarta valores inconsistentes de parsing
                 ages.append(age)
                 ppg_name = (
-                    r.publication.ppg.nome_programa
-                    if r.publication.ppg
+                    publication.ppg.nome_programa
+                    if publication.ppg
                     else "Desconhecido"
                 )
-                if ppg_name not in ppg_age_sums:
-                    ppg_age_sums[ppg_name] = []
-                ppg_age_sums[ppg_name].append(age)
+                if ppg_name not in ppg_age_values:
+                    ppg_age_values[ppg_name] = []
+                ppg_age_values[ppg_name].append(age)
 
     avg_age = round(float(sum(ages) / len(ages)), 2) if ages else 0.0
-    median_age = (
-        round(float(sorted(ages)[len(ages) // 2]), 2) if ages else 0.0
-    )
+    if ages:
+        ordered_ages = sorted(ages)
+        middle = len(ordered_ages) // 2
+        median_age = round(
+            float(
+                ordered_ages[middle]
+                if len(ordered_ages) % 2
+                else (ordered_ages[middle - 1] + ordered_ages[middle]) / 2
+            ),
+            2,
+        )
+    else:
+        median_age = 0.0
 
     # Histograma da idade das citações (intervalos de 5 anos)
     age_bins = {
@@ -2109,26 +2160,27 @@ def get_citations_analytics_summary(db: Session) -> dict:
         else:
             age_bins["> 30 anos (Clássicos)"] += 1
 
-    ppg_half_life = [
+    ppg_reference_age = [
         {
             "ppg": ppg,
             "idade_media": round(float(sum(vals) / len(vals)), 2),
             "total_citacoes": len(vals),
         }
-        for ppg, vals in ppg_age_sums.items()
+        for ppg, vals in ppg_age_values.items()
         if len(vals) >= 3
     ]
-    ppg_half_life.sort(key=lambda x: x["idade_media"])
+    ppg_reference_age.sort(key=lambda x: x["idade_media"])
 
     return {
         "total_references": total_refs,
-        "citation_half_life": {
+        "total_citing_publications": total_citing_publications,
+        "citation_age": {
             "average_age_years": avg_age,
             "median_age_years": median_age,
             "age_distribution": [
                 {"faixa": k, "quantidade": v} for k, v in age_bins.items()
             ],
-            "ppg_half_life": ppg_half_life,
+            "ppg_reference_age": ppg_reference_age,
         },
         "publication_types": [
             {"tipo": k, "quantidade": v}
