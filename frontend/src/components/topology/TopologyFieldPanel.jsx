@@ -3,14 +3,19 @@ import createPlotlyComponent from 'react-plotly.js/factory';
 import Plotly from 'plotly.js-dist-min';
 import Card from '../Card';
 import MetricCard from '../MetricCard';
-import { Compass, Target, Network, Layers, PieChart, Info, HelpCircle, Search, Globe, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Compass, Target, Network, Layers, PieChart, Info, HelpCircle, Search, Globe, ChevronLeft, ChevronRight, Filter, RotateCcw, BarChart2 } from 'lucide-react';
 import HelpTooltip from './HelpTooltip';
 import TopologyProximity3DContainer from './TopologyProximity3DContainer';
 
 const Plot = createPlotlyComponent(Plotly);
 
 const TopologyFieldPanel = ({ summary, documents = [] }) => {
-    const [chartView, setChartView] = useState('2d'); // '2d' | '3d'
+    const [chartView, setChartView] = useState('2d'); // '2d' | '3d' | 'category_volume'
+    const [categoryDimension, setCategoryDimension] = useState('regiao'); // 'regiao' | 'nota_capes' | 'ppg'
+    const [barStackMode, setBarStackMode] = useState('relative'); // 'relative' (%) | 'absolute' (qtd)
+    const [selectedRegion, setSelectedRegion] = useState('all');
+    const [selectedCapes, setSelectedCapes] = useState('all');
+    const [selectedPpg, setSelectedPpg] = useState('all');
     const [searchTerm, setSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const pageSize = 10;
@@ -24,6 +29,49 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
 
     const total = summary?.total_documents || documents.length || 1;
 
+    // Listas únicas para os filtros categóricos
+    const regionsList = useMemo(() => {
+        const set = new Set();
+        documents.forEach(d => { if (d.regiao && d.regiao !== 'N/A') set.add(d.regiao); });
+        return Array.from(set).sort();
+    }, [documents]);
+
+    const capesList = useMemo(() => {
+        const set = new Set();
+        documents.forEach(d => { if (d.nota_capes && d.nota_capes !== 'N/A') set.add(String(d.nota_capes)); });
+        return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }, [documents]);
+
+    const ppgList = useMemo(() => {
+        const set = new Set();
+        documents.forEach(d => {
+            const label = d.ppg_key || (d.sigla_ppg && d.sigla_ppg !== 'N/A' ? `${d.sigla_ppg} (${d.sigla_uni})` : d.ppg);
+            if (label && label !== 'N/A') set.add(label);
+        });
+        return Array.from(set).sort();
+    }, [documents]);
+
+    // Publicações filtradas para os gráficos 2D e 3D
+    const filteredChartDocs = useMemo(() => {
+        return documents.filter(doc => {
+            if (selectedRegion !== 'all' && doc.regiao !== selectedRegion) return false;
+            if (selectedCapes !== 'all' && String(doc.nota_capes) !== selectedCapes && `Nota ${doc.nota_capes}` !== selectedCapes) return false;
+            if (selectedPpg !== 'all') {
+                const docPpgLabel = doc.ppg_key || (doc.sigla_ppg && doc.sigla_ppg !== 'N/A' ? `${doc.sigla_ppg} (${doc.sigla_uni})` : doc.ppg);
+                if (docPpgLabel !== selectedPpg && doc.ppg !== selectedPpg && doc.sigla_ppg !== selectedPpg) return false;
+            }
+            return true;
+        });
+    }, [documents, selectedRegion, selectedCapes, selectedPpg]);
+
+    const hasActiveFilters = selectedRegion !== 'all' || selectedCapes !== 'all' || selectedPpg !== 'all';
+
+    const clearFilters = () => {
+        setSelectedRegion('all');
+        setSelectedCapes('all');
+        setSelectedPpg('all');
+    };
+
     // Cálculo ou fallback da distribuição por 3 Zonas da Posição Global
     const posCounts = useMemo(() => {
         if (summary?.posicao_global_distribution) {
@@ -31,9 +79,9 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
         }
         let n = 0, i = 0, p = 0;
         documents.forEach(d => {
-            const perc = d.centralidade_percentil ?? 0;
-            if (perc >= 80) n++;
-            else if (perc >= 20) i++;
+            const z = d.posicao_global_zona || (d.centralidade_percentil >= 80 ? 'nucleo' : d.centralidade_percentil >= 20 ? 'intermediario' : 'periferia');
+            if (z === 'nucleo') n++;
+            else if (z === 'intermediario') i++;
             else p++;
         });
         return { nucleo: n, intermediario: i, periferia: p };
@@ -56,7 +104,7 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
 
     // Dados para o Scatter Plot Plotly 2D (Centralidade vs Densidade)
     const scatter2DData = useMemo(() => {
-        if (!documents || documents.length === 0) return [];
+        if (!filteredChartDocs || filteredChartDocs.length === 0) return [];
 
         const groups = {
             nucleo_consolidado: [],
@@ -65,7 +113,7 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
             periferia_dispersa: [],
         };
 
-        documents.forEach(doc => {
+        filteredChartDocs.forEach(doc => {
             const quad = doc.tipologia_quadrante || 'periferia_dispersa';
             if (groups[quad]) {
                 groups[quad].push(doc);
@@ -84,15 +132,15 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                 opacity: 0.75,
             },
             text: points.map(p => (
-                `<span style="font-size: 10px;"><b>${p.titulo}</b><br>PPG: ${p.ppg} (${p.sigla_uni})<br>IPG (Centralidade): ${p.centralidade_global} (P${p.centralidade_percentil}%)<br>Densidade: ${p.densidade_local}<br>Integração: ${(p.integracao * 100).toFixed(1)}%</span>`
+                `<span style="font-size: 10px;"><b>${p.titulo}</b><br>PPG: ${p.ppg} (${p.sigla_uni})<br>Região: ${p.regiao} | Nota: ${p.nota_capes}<br>IPG (Centralidade): ${p.centralidade_global} (P${p.centralidade_percentil}%)<br>Densidade: ${p.densidade_local}<br>Integração: ${(p.integracao * 100).toFixed(1)}%</span>`
             )),
             hoverinfo: 'text',
         }));
-    }, [documents]);
+    }, [filteredChartDocs]);
 
     // Dados para o Scatter Plot Plotly 3D (Espaço Vetorial PCA)
     const scatter3DData = useMemo(() => {
-        if (!documents || documents.length === 0) return [];
+        if (!filteredChartDocs || filteredChartDocs.length === 0) return [];
 
         const groups = {
             nucleo_consolidado: [],
@@ -101,7 +149,7 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
             periferia_dispersa: [],
         };
 
-        documents.forEach(doc => {
+        filteredChartDocs.forEach(doc => {
             const quad = doc.tipologia_quadrante || 'periferia_dispersa';
             if (groups[quad]) {
                 groups[quad].push(doc);
@@ -121,11 +169,100 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                 opacity: 0.8,
             },
             text: points.map(p => (
-                `<span style="font-size: 10px;"><b>${p.titulo}</b><br>PPG: ${p.ppg} (${p.sigla_uni})<br>IPG (Centralidade): ${p.centralidade_global}<br>Densidade: ${p.densidade_local}</span>`
+                `<span style="font-size: 10px;"><b>${p.titulo}</b><br>PPG: ${p.ppg} (${p.sigla_uni})<br>Região: ${p.regiao} | Nota: ${p.nota_capes}<br>IPG (Centralidade): ${p.centralidade_global}<br>Densidade: ${p.densidade_local}</span>`
             )),
             hoverinfo: 'text',
         }));
-    }, [documents]);
+    }, [filteredChartDocs]);
+
+    // Gráfico de Barras Empilhadas de Distribuição dos 4 Quadrantes por Categoria
+    const categoryVolumeChartData = useMemo(() => {
+        if (!documents || documents.length === 0) return { traces: [], layout: {} };
+
+        const groupMap = {};
+        documents.forEach(doc => {
+            let catKey = 'Outros';
+            if (categoryDimension === 'regiao') catKey = doc.regiao || 'N/A';
+            else if (categoryDimension === 'nota_capes') catKey = doc.nota_capes ? `Nota ${doc.nota_capes}` : 'Sem Nota';
+            else catKey = doc.sigla_ppg && doc.sigla_ppg !== 'N/A' ? `${doc.sigla_ppg} (${doc.sigla_uni})` : (doc.ppg || 'N/A');
+
+            if (!groupMap[catKey]) {
+                groupMap[catKey] = {
+                    nucleo_consolidado: 0,
+                    nucleo_heterogeneo: 0,
+                    especialidade_consolidada: 0,
+                    periferia_dispersa: 0,
+                    total: 0
+                };
+            }
+            const quad = doc.tipologia_quadrante || 'periferia_dispersa';
+            if (groupMap[catKey][quad] !== undefined) {
+                groupMap[catKey][quad]++;
+            }
+            groupMap[catKey].total++;
+        });
+
+        // Ordenar categorias por total descrescente
+        const sortedCategories = Object.keys(groupMap).sort((a, b) => groupMap[b].total - groupMap[a].total);
+        const displayCategories = categoryDimension === 'ppg' ? sortedCategories.slice(0, 15) : sortedCategories;
+
+        const quadKeys = ['nucleo_consolidado', 'nucleo_heterogeneo', 'especialidade_consolidada', 'periferia_dispersa'];
+        const isRelative = barStackMode === 'relative';
+
+        const traces = quadKeys.map(quadKey => {
+            const yValues = displayCategories.map(catKey => {
+                const count = groupMap[catKey][quadKey] || 0;
+                const tot = groupMap[catKey].total || 1;
+                return isRelative ? parseFloat(((count / tot) * 100).toFixed(2)) : count;
+            });
+
+            const hoverTexts = displayCategories.map(catKey => {
+                const count = groupMap[catKey][quadKey] || 0;
+                const tot = groupMap[catKey].total || 1;
+                const perc = ((count / tot) * 100).toFixed(1);
+                return `<b>${catKey}</b><br>${typologyLabels[quadKey]}: <b>${count}</b> (${perc}%)<br>Total no Grupo: ${tot}`;
+            });
+
+            return {
+                x: displayCategories,
+                y: yValues,
+                name: typologyLabels[quadKey],
+                type: 'bar',
+                marker: { color: typologyColors[quadKey] },
+                hoverinfo: 'text',
+                hovertext: hoverTexts,
+            };
+        });
+
+        const layout = {
+            autosize: true,
+            height: 520,
+            margin: { l: 50, r: 30, b: 110, t: 30 },
+            barmode: 'stack',
+            xaxis: {
+                title: {
+                    text: `<b>${categoryDimension === 'regiao' ? 'REGIÃO GEOGRÁFICA' : categoryDimension === 'nota_capes' ? 'ESTRATO DE NOTA CAPES' : 'PROGRAMAS DE PÓS-GRADUAÇÃO (TOP 15 PPGs)'}</b>`,
+                    font: { size: 11, color: '#1E293B' }
+                },
+                tickangle: categoryDimension === 'ppg' ? -45 : 0,
+                automargin: true,
+            },
+            yaxis: {
+                title: {
+                    text: isRelative ? '<b>PROPORÇÃO NA CATEGORIA (%)</b>' : '<b>VOLUME DE PUBLICAÇÕES</b>',
+                    font: { size: 11, color: '#1E293B' }
+                },
+                range: isRelative ? [0, 100] : undefined,
+                showgrid: true,
+            },
+            legend: { orientation: 'h', y: -0.28, x: 0.5, xanchor: 'center', font: { size: 10 } },
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(255,255,255,1)',
+        };
+
+        return { traces, layout };
+    }, [documents, categoryDimension, barStackMode]);
+
 
     // Gráfico de Rosca das 3 Zonas da Posição Global
     const globalPositionDonutData = useMemo(() => ([
@@ -457,7 +594,7 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                 </div>
             </Card>
 
-            {/* Grafico Scatter de Dispersao Topologica */}
+            {/* Grafico Scatter de Dispersao Topologica & Distribuição por Categoria */}
             <Card title={
                 <div className="flex flex-wrap items-center justify-between w-full gap-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -465,9 +602,14 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                         <span className="font-bold text-gray-900">
                             {chartView === '2d'
                                 ? 'Mapa Teórico dos 4 Quadrantes (Centralidade vs. Densidade)'
-                                : 'Espaço Vetorial Cognitivo 3D (Projeção PCA)'}
+                                : chartView === '3d'
+                                ? 'Espaço Vetorial Cognitivo 3D (Projeção PCA)'
+                                : 'Distribuição dos 4 Quadrantes por Categoria'}
                         </span>
-                        <HelpTooltip text="Visualização gráfica do campo semântico. No plano 2D, cruza Centralidade Global vs. Densidade Local k-NN. No modo 3D, projeta os vetores em coordenadas PCA 3D." title="Mapa de Dispersão Semântica" />
+                        <HelpTooltip
+                            text="Visualização gráfica do campo semântico. Filtre as publicações exibidas no gráfico por Região, Nota CAPES ou PPG, ou alterne para a visão de barras empilhadas para comparar o volume nos 4 Quadrantes."
+                            title="Mapa de Dispersão Semântica & Distribuição"
+                        />
                     </div>
 
                     <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-xl">
@@ -483,41 +625,183 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                         >
                             3D Espacial PCA
                         </button>
+                        <button
+                            onClick={() => setChartView('category_volume')}
+                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${chartView === 'category_volume' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                        >
+                            <BarChart2 size={13} />
+                            <span>Volume por Categoria</span>
+                        </button>
                     </div>
                 </div>
             }>
-                <div className="relative w-full h-[520px]">
-                    {chartView === '2d' ? (
-                        scatter2DData.length > 0 ? (
-                            <Plot
-                                data={scatter2DData}
-                                layout={scatterLayout2D}
-                                config={{ responsive: true, displayModeBar: true }}
-                                style={{ width: '100%', height: '100%' }}
-                                useResizeHandler={true}
-                            />
-                        ) : (
-                            <div className="flex items-center justify-center h-full text-gray-400">
-                                Nenhum dado encontrado para renderização.
+                <div className="space-y-4">
+                    {/* Barra de Filtros para 2D e 3D */}
+                    {chartView !== 'category_volume' ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-gray-50/80 rounded-xl border border-gray-200 text-xs">
+                            <div className="flex flex-wrap items-center gap-3">
+                                <div className="flex items-center gap-1.5 font-bold text-gray-700">
+                                    <Filter size={14} className="text-indigo-600" />
+                                    <span>Filtrar Pontos no Gráfico:</span>
+                                </div>
+
+                                {/* Filtro por Região */}
+                                <div className="flex items-center gap-1">
+                                    <span className="text-gray-500 font-semibold">Região:</span>
+                                    <select
+                                        value={selectedRegion}
+                                        onChange={(e) => setSelectedRegion(e.target.value)}
+                                        className="bg-white border border-gray-300 rounded-lg px-2 py-1 font-bold text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                    >
+                                        <option value="all">Todas as Regiões</option>
+                                        {regionsList.map(r => (
+                                            <option key={r} value={r}>{r}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                {/* Filtro por Nota CAPES */}
+                                <div className="flex items-center gap-1">
+                                    <span className="text-gray-500 font-semibold">Nota CAPES:</span>
+                                    <select
+                                        value={selectedCapes}
+                                        onChange={(e) => setSelectedCapes(e.target.value)}
+                                        className="bg-white border border-gray-300 rounded-lg px-2 py-1 font-bold text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                    >
+                                        <option value="all">Todas as Notas</option>
+                                        {capesList.map(c => (
+                                            <option key={c} value={c}>Nota {c}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                {/* Filtro por PPG */}
+                                <div className="flex items-center gap-1 max-w-xs">
+                                    <span className="text-gray-500 font-semibold">PPG:</span>
+                                    <select
+                                        value={selectedPpg}
+                                        onChange={(e) => setSelectedPpg(e.target.value)}
+                                        className="bg-white border border-gray-300 rounded-lg px-2 py-1 font-bold text-gray-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate w-44"
+                                    >
+                                        <option value="all">Todos os PPGs</option>
+                                        {ppgList.map(p => (
+                                            <option key={p} value={p}>{p}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                {hasActiveFilters && (
+                                    <button
+                                        onClick={clearFilters}
+                                        className="flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-bold bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200 transition-all"
+                                        title="Limpar todos os filtros"
+                                    >
+                                        <RotateCcw size={12} />
+                                        <span>Limpar Filtros</span>
+                                    </button>
+                                )}
                             </div>
-                        )
+
+                            <div className="text-[11px] font-semibold text-gray-500">
+                                Mostrando <b className="text-indigo-900">{filteredChartDocs.length}</b> de <b>{documents.length}</b> publicações
+                                {hasActiveFilters && ` (${((filteredChartDocs.length / documents.length) * 100).toFixed(1)}%)`}
+                            </div>
+                        </div>
                     ) : (
-                        scatter3DData.length > 0 ? (
-                            <Plot
-                                data={scatter3DData}
-                                layout={scatterLayout3D}
-                                config={{ responsive: true, displayModeBar: true }}
-                                style={{ width: '100%', height: '100%' }}
-                                useResizeHandler={true}
-                            />
-                        ) : (
-                            <div className="flex items-center justify-center h-full text-gray-400">
-                                Nenhum dado encontrado para renderização 3D.
+                        /* Controles de Categoria para o Gráfico de Barras Empilhadas */
+                        <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-gray-50/80 rounded-xl border border-gray-200 text-xs">
+                            <div className="flex items-center gap-2">
+                                <span className="font-bold text-gray-700">Agrupar por:</span>
+                                <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-gray-300">
+                                    <button
+                                        onClick={() => setCategoryDimension('regiao')}
+                                        className={`px-2.5 py-1 rounded-md font-bold transition-all ${categoryDimension === 'regiao' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'}`}
+                                    >
+                                        Região Geográfica
+                                    </button>
+                                    <button
+                                        onClick={() => setCategoryDimension('nota_capes')}
+                                        className={`px-2.5 py-1 rounded-md font-bold transition-all ${categoryDimension === 'nota_capes' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'}`}
+                                    >
+                                        Nota CAPES
+                                    </button>
+                                    <button
+                                        onClick={() => setCategoryDimension('ppg')}
+                                        className={`px-2.5 py-1 rounded-md font-bold transition-all ${categoryDimension === 'ppg' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'}`}
+                                    >
+                                        PPG (Top 15)
+                                    </button>
+                                </div>
                             </div>
-                        )
+
+                            <div className="flex items-center gap-2">
+                                <span className="font-bold text-gray-700">Modo de Exibição:</span>
+                                <div className="flex items-center gap-1 bg-white p-1 rounded-lg border border-gray-300">
+                                    <button
+                                        onClick={() => setBarStackMode('relative')}
+                                        className={`px-2.5 py-1 rounded-md font-bold transition-all ${barStackMode === 'relative' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'}`}
+                                    >
+                                        Proporção (%)
+                                    </button>
+                                    <button
+                                        onClick={() => setBarStackMode('absolute')}
+                                        className={`px-2.5 py-1 rounded-md font-bold transition-all ${barStackMode === 'absolute' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'}`}
+                                    >
+                                        Volume Absoluto (Qtd)
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     )}
+
+                    <div className="relative w-full h-[520px]">
+                        {chartView === '2d' ? (
+                            scatter2DData.length > 0 ? (
+                                <Plot
+                                    data={scatter2DData}
+                                    layout={scatterLayout2D}
+                                    config={{ responsive: true, displayModeBar: true }}
+                                    style={{ width: '100%', height: '100%' }}
+                                    useResizeHandler={true}
+                                />
+                            ) : (
+                                <div className="flex items-center justify-center h-full text-gray-400">
+                                    Nenhuma publicação encontrada para os filtros selecionados.
+                                </div>
+                            )
+                        ) : chartView === '3d' ? (
+                            scatter3DData.length > 0 ? (
+                                <Plot
+                                    data={scatter3DData}
+                                    layout={scatterLayout3D}
+                                    config={{ responsive: true, displayModeBar: true }}
+                                    style={{ width: '100%', height: '100%' }}
+                                    useResizeHandler={true}
+                                />
+                            ) : (
+                                <div className="flex items-center justify-center h-full text-gray-400">
+                                    Nenhuma publicação encontrada para os filtros selecionados.
+                                </div>
+                            )
+                        ) : (
+                            categoryVolumeChartData.traces.length > 0 ? (
+                                <Plot
+                                    data={categoryVolumeChartData.traces}
+                                    layout={categoryVolumeChartData.layout}
+                                    config={{ responsive: true, displayModeBar: true }}
+                                    style={{ width: '100%', height: '100%' }}
+                                    useResizeHandler={true}
+                                />
+                            ) : (
+                                <div className="flex items-center justify-center h-full text-gray-400">
+                                    Nenhum dado de categoria disponível.
+                                </div>
+                            )
+                        )}
+                    </div>
                 </div>
             </Card>
+
 
             {/* Tabela Principal de Publicações com IPG e IPLs */}
             <Card title={
@@ -598,13 +882,15 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
 
                                     let badgeColor = 'bg-amber-100 text-amber-800 border-amber-200';
                                     let zoneName = 'Periferia';
-                                    if (percVal >= 80) {
+                                    const zonaKey = doc.posicao_global_zona || (percVal >= 80 ? 'nucleo' : percVal >= 20 ? 'intermediario' : 'periferia');
+                                    if (zonaKey === 'nucleo') {
                                         badgeColor = 'bg-indigo-100 text-indigo-800 border-indigo-200';
                                         zoneName = 'Núcleo';
-                                    } else if (percVal >= 20) {
+                                    } else if (zonaKey === 'intermediario') {
                                         badgeColor = 'bg-blue-100 text-blue-800 border-blue-200';
                                         zoneName = 'Intermediário';
                                     }
+
 
                                     return (
                                         <tr key={doc.id || idx} className="hover:bg-indigo-50/30 transition-colors">

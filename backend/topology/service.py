@@ -216,7 +216,7 @@ def get_topology_data(
         item["ipl_nc"] = float(round(ipl_nc, 6))
         item["posicao_global_zona"] = pos_zona
         item["posicao_global_label"] = pos_label
-        item["centralidade_percentil"] = perc
+        item["centralidade_percentil"] = float(round(perc, 2))
         item["densidade_local"] = float(densities[i])
         item["densidade_global"] = float(densities[i])
         item["densidade_intragrupo_ppg"] = _finite_or_none(intragroup_densities_ppg[i])
@@ -584,8 +584,14 @@ def get_topology_groups(
                 "participacao_periferia_global": pct_periferia,
                 "quadrante_predominante": predominant_quadrant,
                 "tipology_distribution": counts,
+                "regiao": items[0].get("regiao"),
+                "nota_capes": items[0].get("nota_capes"),
+                "sigla_ppg": items[0].get("sigla_ppg"),
+                "sigla_uni": items[0].get("sigla_uni"),
+                "ppg": items[0].get("ppg"),
             }
         )
+
 
     _add_group_quadrants(result, threshold_method)
 

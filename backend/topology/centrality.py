@@ -38,7 +38,8 @@ def compute_centrality_percentiles(similarities: np.ndarray) -> np.ndarray:
 
     ranks = rankdata(similarities, method="average")
     percentiles = (ranks - 1.0) / (len(similarities) - 1.0) * 100.0
-    return np.round(percentiles, 2)
+    return percentiles
+
 
 
 def compute_group_centralities(

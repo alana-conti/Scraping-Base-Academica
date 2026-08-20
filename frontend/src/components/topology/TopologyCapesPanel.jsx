@@ -8,14 +8,16 @@ import TopologyProximity3DContainer from './TopologyProximity3DContainer';
 
 const Plot = createPlotlyComponent(Plotly);
 
-// Cores para as Notas CAPES (escala de excelência)
+// Cores para as Notas CAPES (escala de excelência de alto contraste)
 const CAPES_COLORS = {
-    'Nota 3': '#94A3B8', // Slate
-    'Nota 4': '#38BDF8', // Sky
-    'Nota 5': '#818CF8', // Indigo
-    'Nota 6': '#A855F7', // Purple
-    'Nota 7': '#F43F5E', // Rose / Destaque de Excelência
+    'Nota 3': '#F97316', // Laranja vibrante
+    'Nota 4': '#EF4444', // Vermelho vibrante
+    'Nota 5': '#10B981', // Verde Esmeralda
+    'Nota 6': '#0284C7', // Azul Sky
+    'Nota 7': '#8B5CF6', // Roxo/Púrpura de Excelência
 };
+
+
 
 const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'mean' }) => {
     const [centroidMode, setCentroidMode] = useState('obs'); // 'obs' | 'bal' | 'sub'

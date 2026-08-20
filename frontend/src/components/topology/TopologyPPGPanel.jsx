@@ -17,10 +17,37 @@ const PPG_COLORS = [
     '#15803D', '#A16207', '#7E22CE', '#B91C1C'
 ];
 
+const REGION_COLORS = {
+    'Sul': '#6366F1',          // Indigo (idêntico ao TopologyRegionPanel)
+    'Sudeste': '#0284C7',      // Sky
+    'Nordeste': '#10B981',     // Emerald
+    'Centro-Oeste': '#F59E0B', // Amber
+    'Norte': '#EC4899',        // Pink
+    'N/A': '#64748B',
+};
+
+const CAPES_COLORS = {
+    'Nota 3': '#F97316', // Laranja vibrante (idêntico ao TopologyCapesPanel)
+    '3': '#F97316',
+    'Nota 4': '#EF4444', // Vermelho vibrante
+    '4': '#EF4444',
+    'Nota 5': '#10B981', // Verde Esmeralda
+    '5': '#10B981',
+    'Nota 6': '#0284C7', // Azul Sky
+    '6': '#0284C7',
+    'Nota 7': '#8B5CF6', // Roxo/Púrpura de Excelência
+    '7': '#8B5CF6',
+    'N/A': '#64748B',
+};
+
+
+
+
 const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean' }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [centroidMode, setCentroidMode] = useState('obs'); // 'obs' | 'bal' | 'sub'
     const [densityMode, setDensityMode] = useState('global'); // 'global' | 'intragroup' | 'intergroup'
+    const [ppgColorMode, setPpgColorMode] = useState('ppg'); // 'ppg' | 'regiao' | 'nota_capes'
     const [sortField, setSortField] = useState('centralidade_observada');
     const [sortAsc, setSortAsc] = useState(false);
     const [groupLabelOffsets, setGroupLabelOffsets] = useState({});
@@ -28,6 +55,31 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
 
     // Estado para o gráfico de publicações do PPG selecionado
     const [selectedPPG, setSelectedPPG] = useState('');
+
+    const getGroupRegion = (g) => {
+        if (g.regiao && g.regiao !== 'N/A') return g.regiao;
+        const matchDoc = documents.find(d => d.ppg_key === g.group_key || d.sigla_ppg === g.group_key || d.ppg === g.group_key);
+        return matchDoc?.regiao || 'N/A';
+    };
+
+    const getGroupCapes = (g) => {
+        if (g.nota_capes && g.nota_capes !== 'N/A') return String(g.nota_capes);
+        const matchDoc = documents.find(d => d.ppg_key === g.group_key || d.sigla_ppg === g.group_key || d.ppg === g.group_key);
+        return matchDoc?.nota_capes ? String(matchDoc.nota_capes) : 'N/A';
+    };
+
+    const getGroupColor = (g, idx) => {
+        if (ppgColorMode === 'regiao') {
+            const reg = getGroupRegion(g);
+            return REGION_COLORS[reg] || '#6366F1';
+        }
+        if (ppgColorMode === 'nota_capes') {
+            const capes = getGroupCapes(g);
+            return CAPES_COLORS[capes] || '#6366F1';
+        }
+        return PPG_COLORS[idx % PPG_COLORS.length];
+    };
+
 
     useEffect(() => {
         if (groups.length > 0 && !selectedPPG) {
@@ -114,6 +166,23 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
     const [highlightedPPG, setHighlightedPPG] = useState('');
     const [hiddenGroups, setHiddenGroups] = useState(new Set());
 
+    useEffect(() => {
+        setHiddenGroups(new Set());
+    }, [ppgColorMode]);
+
+    const isHiddenInMode = (g) => {
+        if (ppgColorMode === 'regiao') {
+            const reg = getGroupRegion(g);
+            return hiddenGroups.has(`Região ${reg}`);
+        }
+        if (ppgColorMode === 'nota_capes') {
+            const capes = getGroupCapes(g);
+            const label = capes !== 'N/A' ? `Nota ${capes}` : 'Sem Nota';
+            return hiddenGroups.has(label);
+        }
+        return hiddenGroups.has(g.group_key);
+    };
+
     const handleLegendClick = (event) => {
         if (!event || event.curveNumber === undefined) return false;
         const traceName = scatter2DTraces[event.curveNumber]?.name || event.data?.[event.curveNumber]?.name;
@@ -137,11 +206,23 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
 
         setHiddenGroups(() => {
             const next = new Set();
-            groups.forEach(g => {
-                if (g.group_key !== clickedName) {
-                    next.add(g.group_key);
-                }
-            });
+            if (ppgColorMode === 'regiao') {
+                const regionOrder = ['Sul', 'Sudeste', 'Nordeste', 'Norte', 'Centro-Oeste', 'N/A'];
+                regionOrder.forEach(r => {
+                    const regName = `Região ${r}`;
+                    if (regName !== clickedName) next.add(regName);
+                });
+            } else if (ppgColorMode === 'nota_capes') {
+                ['Nota 3', 'Nota 4', 'Nota 5', 'Nota 6', 'Nota 7', 'Sem Nota'].forEach(n => {
+                    if (n !== clickedName) next.add(n);
+                });
+            } else {
+                groups.forEach(g => {
+                    if (g.group_key !== clickedName) {
+                        next.add(g.group_key);
+                    }
+                });
+            }
             return next;
         });
         return false;
@@ -177,10 +258,11 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
 
             groups.forEach((g, idx) => {
                 const { cVal, dVal } = coords[idx];
-                const color = PPG_COLORS[idx % PPG_COLORS.length];
+                const color = getGroupColor(g, idx);
                 const isHighlighted = highlightedPPG && g.group_key === highlightedPPG;
 
-                if (isHighlighted || hiddenGroups.has(g.group_key)) return;
+                if (isHighlighted || isHiddenInMode(g)) return;
+
 
                 let nearbyCount = 0;
                 coords.forEach((other, oIdx) => {
@@ -219,61 +301,191 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
             });
         }
 
-        const traces = groups.map((g, idx) => {
-            const cVal = getCentralityVal(g, centroidMode);
-            const dVal = getDensityVal(g);
-            const quadrant = getGroupQuadrant(g);
-            const qLabel = quadConfig[quadrant] || (quadrant === 'indeterminado' ? 'Sem dados suficientes' : quadrant.replace(/_/g, ' '));
-            const color = PPG_COLORS[idx % PPG_COLORS.length];
-            const isHighlighted = highlightedPPG && g.group_key === highlightedPPG;
+        let traces = [];
 
-            if (isHighlighted) {
-                const savedOffset = groupLabelOffsets[g.group_key];
-                extraAnnotations.push({
-                    x: cVal,
-                    y: dVal,
-                    text: `<b>${g.group_key}</b>`,
-                    showarrow: true,
-                    arrowhead: 2,
-                    ax: savedOffset?.ax ?? 0,
-                    ay: savedOffset?.ay ?? -35,
-                    font: { color: '#FFFFFF', size: 11, family: 'Inter, sans-serif' },
-                    bgcolor: '#4F46E5',
-                    bordercolor: '#312E81',
-                    borderpad: 4,
+        if (ppgColorMode === 'regiao') {
+            const regionGroupsMap = {};
+            groups.forEach((g, idx) => {
+                const reg = getGroupRegion(g);
+                if (!regionGroupsMap[reg]) regionGroupsMap[reg] = [];
+                regionGroupsMap[reg].push({ g, idx });
+            });
+
+            const regionOrder = ['Sul', 'Sudeste', 'Nordeste', 'Norte', 'Centro-Oeste', 'N/A'];
+            const sortedRegions = Object.keys(regionGroupsMap).sort((a, b) => {
+                const idxA = regionOrder.indexOf(a);
+                const idxB = regionOrder.indexOf(b);
+                return (idxA !== -1 ? idxA : 99) - (idxB !== -1 ? idxB : 99);
+            });
+
+            traces = sortedRegions.map(reg => {
+                const groupItems = regionGroupsMap[reg];
+                const cVals = groupItems.map(item => getCentralityVal(item.g, centroidMode));
+                const dVals = groupItems.map(item => getDensityVal(item.g));
+                const color = REGION_COLORS[reg] || '#6366F1';
+                const densLabel = densityMode === 'intragroup' ? 'Intragrupo' : densityMode === 'intergroup' ? 'Intergrupo' : 'Global';
+
+                const hoverTexts = groupItems.map(item => {
+                    const g = item.g;
+                    const cVal = getCentralityVal(g, centroidMode);
+                    const dVal = getDensityVal(g);
+                    const quadrant = getGroupQuadrant(g);
+                    const qLabel = quadConfig[quadrant] || (quadrant === 'indeterminado' ? 'Sem dados suficientes' : quadrant.replace(/_/g, ' '));
+                    const capesVal = getGroupCapes(g);
+                    return `<span style="font-size:11px;"><b>${g.group_key}</b><br>` +
+                        `Região: <b>${reg}</b> | Nota CAPES: <b>${capesVal}</b><br>` +
+                        `Centralidade (${getCentroidModeLabel(centroidMode)}): <b>${cVal.toFixed(4)}</b><br>` +
+                        `Densidade (${densLabel}): <b>${dVal.toFixed(4)}</b><br>` +
+                        `Quadrante Predominante: <b>${qLabel}</b><br>` +
+                        `Total de Publicações: <b>${g.total_docs}</b><br>` +
+                        `IPL Médio (IPLPPG): <b>${(g.ipl_medio ?? cVal).toFixed(4)}</b><br>` +
+                        `Núcleo Global (Top 20%): <b>${g.participacao_nucleo_global ?? 0}%</b> | Periferia: <b>${g.participacao_periferia_global ?? 0}%</b><br>` +
+                        `Integração Média: <b>${((g.integracao_media ?? 0) * 100).toFixed(1)}%</b> | Homofilia: <b>${((g.homofilia_media ?? 0) * 100).toFixed(1)}%</b></span>`;
                 });
-                extraAnnotationKeys.push(g.group_key);
-            }
 
-            const densLabel = densityMode === 'intragroup' ? 'Intragrupo' : densityMode === 'intergroup' ? 'Intergrupo' : 'Global';
+                const sizes = groupItems.map(item => {
+                    const isHighlighted = highlightedPPG && item.g.group_key === highlightedPPG;
+                    return isHighlighted ? 22 : Math.max(10, Math.min(18, 10 + Math.sqrt(item.g.total_docs || 1) * 0.25));
+                });
 
-            return {
-                name: g.group_key,
-                x: [cVal],
-                y: [dVal],
-                mode: 'markers',
-                type: 'scatter',
-                visible: hiddenGroups.has(g.group_key) ? 'legendonly' : true,
-                text: [g.group_key],
-                marker: {
-                    size: isHighlighted ? 22 : Math.max(10, Math.min(18, 10 + Math.sqrt(g.total_docs || 1) * 0.25)),
-                    color: color,
-                    opacity: isHighlighted ? 1 : 0.9,
-                    line: { width: isHighlighted ? 3 : 1.5, color: isHighlighted ? '#4F46E5' : '#FFFFFF' }
-                },
-                hoverinfo: 'text',
-                hovertext: [
-                    `<span style="font-size:11px;"><b>${g.group_key}</b><br>` +
-                    `Centralidade (${getCentroidModeLabel(centroidMode)}): <b>${cVal.toFixed(4)}</b><br>` +
-                    `Densidade (${densLabel}): <b>${dVal.toFixed(4)}</b><br>` +
-                    `Quadrante Predominante: <b>${qLabel}</b><br>` +
-                    `Total de Publicações: <b>${g.total_docs}</b><br>` +
-                    `IPL Médio (IPLPPG): <b>${(g.ipl_medio ?? cVal).toFixed(4)}</b><br>` +
-                    `Núcleo Global (Top 20%): <b>${g.participacao_nucleo_global ?? 0}%</b> | Periferia: <b>${g.participacao_periferia_global ?? 0}%</b><br>` +
-                    `Integração Média: <b>${((g.integracao_media ?? 0) * 100).toFixed(1)}%</b> | Homofilia: <b>${((g.homofilia_media ?? 0) * 100).toFixed(1)}%</b></span>`
-                ]
-            };
-        });
+                const traceName = `Região ${reg}`;
+                return {
+                    name: traceName,
+                    x: cVals,
+                    y: dVals,
+                    mode: 'markers',
+                    type: 'scatter',
+                    visible: hiddenGroups.has(traceName) ? 'legendonly' : true,
+                    text: groupItems.map(item => item.g.group_key),
+                    marker: {
+                        size: sizes,
+                        color: color,
+                        opacity: 0.9,
+                        line: { width: 1.5, color: '#FFFFFF' }
+                    },
+                    hoverinfo: 'text',
+                    hovertext: hoverTexts,
+                };
+            });
+        } else if (ppgColorMode === 'nota_capes') {
+            const capesGroupsMap = {};
+            groups.forEach((g, idx) => {
+                const capes = getGroupCapes(g);
+                const label = capes !== 'N/A' ? `Nota ${capes}` : 'Sem Nota';
+                if (!capesGroupsMap[label]) capesGroupsMap[label] = { capes, items: [] };
+                capesGroupsMap[label].items.push({ g, idx });
+            });
+
+            const sortedCapesLabels = Object.keys(capesGroupsMap).sort((a, b) => a.localeCompare(b));
+
+            traces = sortedCapesLabels.map(capesLabel => {
+                const groupObj = capesGroupsMap[capesLabel];
+                const groupItems = groupObj.items;
+                const cVals = groupItems.map(item => getCentralityVal(item.g, centroidMode));
+                const dVals = groupItems.map(item => getDensityVal(item.g));
+                const color = CAPES_COLORS[groupObj.capes] || '#6366F1';
+                const densLabel = densityMode === 'intragroup' ? 'Intragrupo' : densityMode === 'intergroup' ? 'Intergrupo' : 'Global';
+
+                const hoverTexts = groupItems.map(item => {
+                    const g = item.g;
+                    const cVal = getCentralityVal(g, centroidMode);
+                    const dVal = getDensityVal(g);
+                    const quadrant = getGroupQuadrant(g);
+                    const qLabel = quadConfig[quadrant] || (quadrant === 'indeterminado' ? 'Sem dados suficientes' : quadrant.replace(/_/g, ' '));
+                    const regVal = getGroupRegion(g);
+                    return `<span style="font-size:11px;"><b>${g.group_key}</b><br>` +
+                        `Nota CAPES: <b>${groupObj.capes}</b> | Região: <b>${regVal}</b><br>` +
+                        `Centralidade (${getCentroidModeLabel(centroidMode)}): <b>${cVal.toFixed(4)}</b><br>` +
+                        `Densidade (${densLabel}): <b>${dVal.toFixed(4)}</b><br>` +
+                        `Quadrante Predominante: <b>${qLabel}</b><br>` +
+                        `Total de Publicações: <b>${g.total_docs}</b><br>` +
+                        `IPL Médio (IPLPPG): <b>${(g.ipl_medio ?? cVal).toFixed(4)}</b><br>` +
+                        `Núcleo Global (Top 20%): <b>${g.participacao_nucleo_global ?? 0}%</b> | Periferia: <b>${g.participacao_periferia_global ?? 0}%</b><br>` +
+                        `Integração Média: <b>${((g.integracao_media ?? 0) * 100).toFixed(1)}%</b> | Homofilia: <b>${((g.homofilia_media ?? 0) * 100).toFixed(1)}%</b></span>`;
+                });
+
+                const sizes = groupItems.map(item => {
+                    const isHighlighted = highlightedPPG && item.g.group_key === highlightedPPG;
+                    return isHighlighted ? 22 : Math.max(10, Math.min(18, 10 + Math.sqrt(item.g.total_docs || 1) * 0.25));
+                });
+
+                return {
+                    name: capesLabel,
+                    x: cVals,
+                    y: dVals,
+                    mode: 'markers',
+                    type: 'scatter',
+                    visible: hiddenGroups.has(capesLabel) ? 'legendonly' : true,
+                    text: groupItems.map(item => item.g.group_key),
+                    marker: {
+                        size: sizes,
+                        color: color,
+                        opacity: 0.9,
+                        line: { width: 1.5, color: '#FFFFFF' }
+                    },
+                    hoverinfo: 'text',
+                    hovertext: hoverTexts,
+                };
+            });
+        }
+ else {
+            traces = groups.map((g, idx) => {
+                const cVal = getCentralityVal(g, centroidMode);
+                const dVal = getDensityVal(g);
+                const quadrant = getGroupQuadrant(g);
+                const qLabel = quadConfig[quadrant] || (quadrant === 'indeterminado' ? 'Sem dados suficientes' : quadrant.replace(/_/g, ' '));
+                const color = PPG_COLORS[idx % PPG_COLORS.length];
+                const isHighlighted = highlightedPPG && g.group_key === highlightedPPG;
+
+                if (isHighlighted) {
+                    const savedOffset = groupLabelOffsets[g.group_key];
+                    extraAnnotations.push({
+                        x: cVal,
+                        y: dVal,
+                        text: `<b>${g.group_key}</b>`,
+                        showarrow: true,
+                        arrowhead: 2,
+                        ax: savedOffset?.ax ?? 0,
+                        ay: savedOffset?.ay ?? -35,
+                        font: { color: '#FFFFFF', size: 11, family: 'Inter, sans-serif' },
+                        bgcolor: '#4F46E5',
+                        bordercolor: '#312E81',
+                        borderpad: 4,
+                    });
+                    extraAnnotationKeys.push(g.group_key);
+                }
+
+                const densLabel = densityMode === 'intragroup' ? 'Intragrupo' : densityMode === 'intergroup' ? 'Intergrupo' : 'Global';
+
+                return {
+                    name: g.group_key,
+                    x: [cVal],
+                    y: [dVal],
+                    mode: 'markers',
+                    type: 'scatter',
+                    visible: hiddenGroups.has(g.group_key) ? 'legendonly' : true,
+                    text: [g.group_key],
+                    marker: {
+                        size: isHighlighted ? 22 : Math.max(10, Math.min(18, 10 + Math.sqrt(g.total_docs || 1) * 0.25)),
+                        color: color,
+                        opacity: isHighlighted ? 1 : 0.9,
+                        line: { width: isHighlighted ? 3 : 1.5, color: isHighlighted ? '#4F46E5' : '#FFFFFF' }
+                    },
+                    hoverinfo: 'text',
+                    hovertext: [
+                        `<span style="font-size:11px;"><b>${g.group_key}</b><br>` +
+                        `Centralidade (${getCentroidModeLabel(centroidMode)}): <b>${cVal.toFixed(4)}</b><br>` +
+                        `Densidade (${densLabel}): <b>${dVal.toFixed(4)}</b><br>` +
+                        `Quadrante Predominante: <b>${qLabel}</b><br>` +
+                        `Total de Publicações: <b>${g.total_docs}</b><br>` +
+                        `IPL Médio (IPLPPG): <b>${(g.ipl_medio ?? cVal).toFixed(4)}</b><br>` +
+                        `Núcleo Global (Top 20%): <b>${g.participacao_nucleo_global ?? 0}%</b> | Periferia: <b>${g.participacao_periferia_global ?? 0}%</b><br>` +
+                        `Integração Média: <b>${((g.integracao_media ?? 0) * 100).toFixed(1)}%</b> | Homofilia: <b>${((g.homofilia_media ?? 0) * 100).toFixed(1)}%</b></span>`
+                    ]
+                };
+            });
+        }
+
 
         const baseAnnotations = [
             {
@@ -303,12 +515,15 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
         ];
 
         const densTitle = densityMode === 'intragroup' ? 'INTRAGRUPO' : densityMode === 'intergroup' ? 'INTERGRUPO' : 'GLOBAL';
+        const legendY = ppgColorMode === 'ppg' ? -0.22 : -0.18;
+        const marginB = ppgColorMode === 'ppg' ? 110 : 80;
 
         const layout = {
             autosize: true,
-            height: 540,
-            uirevision: `${centroidMode}-${densityMode}-${labelDisplayMode}-${Array.from(hiddenGroups).sort().join(',')}-${labelLayoutRevision}`,
-            margin: { l: 60, r: 40, b: 90, t: 30 },
+            height: 520,
+            showlegend: true,
+            uirevision: `${centroidMode}-${densityMode}-${ppgColorMode}-${labelDisplayMode}-${Array.from(hiddenGroups).sort().join(',')}-${labelLayoutRevision}`,
+            margin: { l: 60, r: 40, b: marginB, t: 30 },
             xaxis: {
                 title: {
                     text: '<b>CENTRALIDADE MÉDIA DO PPG</b>',
@@ -338,13 +553,23 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                 },
             ],
             annotations: [...baseAnnotations, ...ppgCalloutAnnotations, ...extraAnnotations],
-            legend: { orientation: 'h', y: -0.22, x: 0.5, xanchor: 'center', font: { size: 11 }, itemsizing: 'constant' },
+            legend: {
+                showlegend: true,
+                orientation: 'h',
+                y: legendY,
+                x: 0.5,
+                xanchor: 'center',
+                font: { size: 11 },
+                itemsizing: 'constant'
+            },
             paper_bgcolor: 'rgba(0,0,0,0)',
             plot_bgcolor: 'rgba(255,255,255,1)',
         };
 
+
         return { scatter2DTraces: traces, scatter2DLayout: layout, draggableLabelKeys: [...draggableLabelKeys, ...extraAnnotationKeys] };
-    }, [groups, centroidMode, densityMode, thresholdMethod, groupLabelOffsets, labelLayoutRevision, labelDisplayMode, highlightedPPG, hiddenGroups]);
+    }, [groups, centroidMode, densityMode, ppgColorMode, thresholdMethod, groupLabelOffsets, labelLayoutRevision, labelDisplayMode, highlightedPPG, hiddenGroups]);
+
 
     const handleGroupLabelRelayout = (event) => {
         const annotationUpdates = Object.entries(event).map(([path, value]) => {
@@ -633,6 +858,32 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {/* Seletor de Coloração dos PPGs */}
+                        <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg text-[10px] font-bold">
+                            <span className="text-gray-500 font-semibold px-1 text-[9px]">Colorir por:</span>
+                            <button
+                                onClick={() => setPpgColorMode('ppg')}
+                                className={`px-2 py-1 rounded-md transition-all ${ppgColorMode === 'ppg' ? 'bg-white text-indigo-600 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                                title="Colorir com paleta individual por PPG"
+                            >
+                                PPG
+                            </button>
+                            <button
+                                onClick={() => setPpgColorMode('regiao')}
+                                className={`px-2 py-1 rounded-md transition-all ${ppgColorMode === 'regiao' ? 'bg-white text-indigo-600 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                                title="Colorir de acordo com a Região Geográfica do PPG"
+                            >
+                                Região
+                            </button>
+                            <button
+                                onClick={() => setPpgColorMode('nota_capes')}
+                                className={`px-2 py-1 rounded-md transition-all ${ppgColorMode === 'nota_capes' ? 'bg-white text-indigo-600 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                                title="Colorir de acordo com a Nota CAPES do PPG"
+                            >
+                                Nota
+                            </button>
+                        </div>
+
                         <select
                             value={highlightedPPG}
                             onChange={(e) => setHighlightedPPG(e.target.value)}
@@ -659,10 +910,12 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                             </button>
                         </div>
                     </div>
+
                 </div>
             }>
                 <p className="mb-3 text-xs text-gray-500">Arraste os rótulos dos PPGs diretamente no gráfico para reposicioná-los.</p>
-                <div className="w-full h-[480px]">
+                <div className="w-full h-[520px]">
+
                     {scatter2DTraces.length > 0 ? (
                         <Plot
                             data={scatter2DTraces}
@@ -693,6 +946,8 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                     ) : null}
                 </div>
             </Card>
+
+
 
             {/* Distribuição das Publicações em Relação ao Centroide do PPG Selecionado */}
             <Card title={
