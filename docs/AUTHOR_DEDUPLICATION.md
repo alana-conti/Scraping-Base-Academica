@@ -442,7 +442,8 @@ com a lista de publicações que compartilham cada referência (via N:M).
 12. **`openalex_author_id` é vínculo auditável.** `canonical_authors.openalex_author_id`
     é `UNIQUE NULL` (múltiplos `NULL` permitidos em SQLite) com índice. Só é
     preenchido após curadoria com `HIGH` (ou na Etapa 3 com confiança auditável),
-    nunca pelo pipeline sozinho na Etapa 2.0. Cache `OPENALEX_EMAIL` (polite pool)
+    nunca pelo pipeline sozinho na Etapa 2.0. Cache `OPENALEX_API_KEY`
+    (`Authorization: Bearer`, https://help.openalex.org/api/authentication/, 10× budget, `X-RateLimit-*`)
     e `OPENALEX_TTL_DAYS=30` em `.env`.
 
 ---

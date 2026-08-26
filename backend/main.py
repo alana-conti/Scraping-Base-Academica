@@ -132,6 +132,11 @@ def _ensure_openalex_schema():
 
 _ensure_openalex_schema()
 
+# OPENALEX_API_KEY obrigatório — https://help.openalex.org/api/authentication/
+import os as _os
+if not _os.getenv("OPENALEX_API_KEY"):
+    print("[openalex] AVISO: OPENALEX_API_KEY não configurado — chamadas OpenAlex retornarão 500. Gere em https://openalex.org/settings/api e configure no .env")
+
 db_init = connection.SessionLocal()
 try:
     admin = db_init.query(models.User).filter(models.User.username == "admin").first()
@@ -2419,25 +2424,62 @@ def get_openalex_evidence(reference_id: int, db: Session = Depends(get_db)):
     """
     Evidência OpenAlex 2.0 (obra-primeiro) para uma CitedReference âncora.
     Retorna HIGH apenas com normalize_title exato + year exato + 1:1 surname+initial+ordem. Sem escrita.
+    Propaga 429 com Retry-After quando a quota OpenAlex esgota (sem cachear).
     """
+    from fastapi.responses import JSONResponse
     from .utils import openalex_service
+    from .utils.openalex_client import OpenAlexConfigError
 
-    return openalex_service.evidence_for_reference(db, reference_id, use_cache=True)
+    try:
+        ev = openalex_service.evidence_for_reference(db, reference_id, use_cache=True)
+    except OpenAlexConfigError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if ev.get("reason") == "rate_limited":
+        return JSONResponse(
+            status_code=429,
+            content=ev,
+            headers={"Retry-After": str(ev.get("retry_after", 60))},
+        )
+    return ev
 
 
 @app.post("/api/citations/openalex-evidence/batch", dependencies=[Depends(require_admin)])
 def batch_openalex_evidence(dto: OpenAlexBatchDTO, db: Session = Depends(get_db)):
     """
     Lote de evidências 2.0 para a página atual de curadoria (evita N+1).
+    Em 429 aborta o restante do lote sem cachear e retorna rate_limited com Retry-After.
     """
+    from fastapi.responses import JSONResponse
     from .utils import openalex_service
+    from .utils.openalex_client import OpenAlexConfigError
 
-    out = {}
-    for rid in (dto.reference_ids or [])[:50]:
+    out: dict = {}
+    rate_limited_after: Optional[int] = None
+    retry_after_val: Optional[int] = None
+
+    ids = (dto.reference_ids or [])[:50]
+    for idx, rid in enumerate(ids):
+        # após um 429, não queima quota do restante
+        if rate_limited_after is not None:
+            out[str(rid)] = {"confidence": "NO_MATCH", "reason": "rate_limited", "retry_after": retry_after_val, "cache_hit": False}
+            continue
         try:
-            out[str(rid)] = openalex_service.evidence_for_reference(db, int(rid), use_cache=True)
+            ev = openalex_service.evidence_for_reference(db, int(rid), use_cache=True)
+        except OpenAlexConfigError as e:
+            raise HTTPException(status_code=500, detail=str(e))
         except Exception as e:
-            out[str(rid)] = {"confidence": "NO_MATCH", "reason": f"error: {e}"}
+            ev = {"confidence": "NO_MATCH", "reason": f"error: {e}"}
+        out[str(rid)] = ev
+        if ev.get("reason") == "rate_limited":
+            rate_limited_after = idx
+            retry_after_val = int(ev.get("retry_after", 60))
+
+    if rate_limited_after is not None:
+        return JSONResponse(
+            status_code=429,
+            content={"results": out, "rate_limited": True, "retry_after": retry_after_val, "rate_limited_at_index": rate_limited_after},
+            headers={"Retry-After": str(retry_after_val or 60)},
+        )
     return out
 
 
@@ -2447,9 +2489,18 @@ def get_openalex_expansion(reference_id: int, db: Session = Depends(get_db)):
     Expansão 2.1: âncora HIGH -> works(A123) -> sugestões agrupadas por título+ano HIGH.
     Pivô continua sendo título+ano, não a string abreviada.
     """
+    from fastapi.responses import JSONResponse
     from .utils import openalex_service
+    from .utils.openalex_client import OpenAlexConfigError
 
-    return openalex_service.expansion_for_anchor(db, reference_id, use_cache=True)
+    try:
+        ev = openalex_service.expansion_for_anchor(db, reference_id, use_cache=True)
+    except OpenAlexConfigError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if ev.get("reason") == "rate_limited" or (isinstance(ev.get("anchor"), dict) and ev["anchor"].get("reason") == "rate_limited"):
+        retry = ev.get("retry_after") or (ev.get("anchor") or {}).get("retry_after") or 60
+        return JSONResponse(status_code=429, content=ev, headers={"Retry-After": str(retry)})
+    return ev
 
 
 @app.post("/api/citations/resolve-conflict-preview", dependencies=[Depends(require_admin)])

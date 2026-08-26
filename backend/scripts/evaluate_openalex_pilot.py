@@ -2,10 +2,11 @@
 Relatório piloto OpenAlex 2.x — amostra ≥30 âncoras
 
 Uso:
-  OPENALEX_EMAIL=seu@email.com .venv/bin/python -m backend.scripts.evaluate_openalex_pilot --limit 30 --use-cache
+  OPENALEX_API_KEY=sua_chave .venv/bin/python -m backend.scripts.evaluate_openalex_pilot --limit 30 --use-cache
   # sem --use-cache força re-busca (ignora TTL)
 
 Saída: tabela no stdout + JSON opcional --json-out pilot.json
+Requer OPENALEX_API_KEY (Bearer) — https://help.openalex.org/api/authentication/
 """
 
 import argparse

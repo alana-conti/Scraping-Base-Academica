@@ -4,12 +4,15 @@ OpenAlex client — Etapa 2.x
 Responsabilidade: HTTP puro contra api.openalex.org, sem acesso a DB.
 Toda decisão de confiança/rerank fica em openalex_service.py.
 
-Polite pool: exige OPENALEX_EMAIL (mailto) via env.
+Autenticação: exige OPENALEX_API_KEY (Bearer) via env — https://help.openalex.org/api/authentication/.
+Quota 10× vs anon, 429 por daily budget ou >100 req/s, headers X-RateLimit-*.
 """
 
 import os
 import re
 import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Optional
 
 import requests
@@ -24,43 +27,97 @@ DEFAULT_PER_PAGE_WORK = 5
 DEFAULT_PER_PAGE_AUTHOR_WORKS = 50
 
 
-def _get_mailto() -> Optional[str]:
-    return os.getenv("OPENALEX_EMAIL") or os.getenv("OPENALEX_MAILTO")
+class OpenAlexRateLimited(Exception):
+    """429 — quota/burst esgotada. Não deve ser cacheado como NO_MATCH."""
+
+    def __init__(self, retry_after: int = 60, message: str = "OpenAlex rate limited"):
+        super().__init__(message)
+        self.retry_after = int(retry_after) if retry_after else 60
+
+
+class OpenAlexTransient(Exception):
+    """5xx / timeout — erro transitório."""
+
+    pass
+
+
+class OpenAlexConfigError(RuntimeError):
+    """OPENALEX_API_KEY ausente."""
+
+    pass
+
+
+def _get_api_key() -> Optional[str]:
+    return os.getenv("OPENALEX_API_KEY")
+
+
+def _require_api_key() -> str:
+    key = _get_api_key()
+    if not key or len(key.strip()) < 10:
+        raise OpenAlexConfigError(
+            "OPENALEX_API_KEY é obrigatório. Gere em https://openalex.org/settings/api e configure OPENALEX_API_KEY no .env"
+        )
+    return key.strip()
 
 
 def _headers() -> dict:
+    # Bearer é o método recomendado em https://help.openalex.org/api/authentication/
+    # Também aceita ?api_key=, mas header evita vazar em logs/URL.
     return {
-        "User-Agent": "Scraping-Base-Academica/1.0 (mailto:{})".format(_get_mailto() or "unknown@example.com"),
+        "User-Agent": "Scraping-Base-Academica/1.0",
         "Accept": "application/json",
+        "Authorization": f"Bearer {_require_api_key()}",
     }
 
 
-def _params_with_mailto(params: dict) -> dict:
-    mailto = _get_mailto()
-    if mailto:
-        params = {**params, "mailto": mailto}
-    return params
+def _parse_retry_after(resp: requests.Response) -> int:
+    raw = resp.headers.get("Retry-After") or resp.headers.get("retry-after")
+    if raw is None:
+        return 60
+    raw = str(raw).strip()
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        pass
+    try:
+        dt = parsedate_to_datetime(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        delta = (dt - datetime.now(timezone.utc)).total_seconds()
+        return max(1, int(delta)) if delta > 0 else 60
+    except Exception:
+        return 60
 
 
 def _request_with_retry(url: str, params: dict, timeout: int = DEFAULT_TIMEOUT, retries: int = DEFAULT_RETRIES) -> requests.Response:
+    # 429 não deve fazer retry cego — Retry-After pode ser >3000s; respeita X-RateLimit-Reset
     last_exc = None
     for attempt in range(retries + 1):
         try:
-            resp = requests.get(url, params=_params_with_mailto(params), headers=_headers(), timeout=timeout)
-            # 429 / 5xx -> retry com backoff
-            if resp.status_code in (429, 500, 502, 503, 504) and attempt < retries:
+            resp = requests.get(url, params=params, headers=_headers(), timeout=timeout)
+            if resp.status_code == 429:
+                raise OpenAlexRateLimited(retry_after=_parse_retry_after(resp))
+            if resp.status_code in (500, 502, 503, 504) and attempt < retries:
                 time.sleep(0.5 * (attempt + 1))
                 continue
             resp.raise_for_status()
             return resp
+        except OpenAlexRateLimited:
+            raise
         except requests.RequestException as e:
             last_exc = e
+            # após esgotar retries, classifica 5xx/timeout como transient
             if attempt < retries:
                 time.sleep(0.5 * (attempt + 1))
                 continue
+            # tenta extrair status para decidir tipo
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            if status in (500, 502, 503, 504):
+                raise OpenAlexTransient(str(e)) from e
             raise
     if last_exc:
-        raise last_exc
+        # sem resposta (timeout/dns)
+        raise OpenAlexTransient(str(last_exc)) from last_exc
     raise RuntimeError("unreachable retry path")
 
 
@@ -143,6 +200,7 @@ def search_works_by_title_year(
     Retorna lista já normalizada: [{"openalex_id", "display_name", "publication_year", "authorships", "doi", "raw"}]
     Ordenação é a do OpenAlex (relevância); rerank local fica no service.
     """
+    _require_api_key()
     if not title or len(title.strip()) < 10:
         return []
     filters = [f'title.search:"{title.strip()}"']
@@ -183,6 +241,7 @@ def search_work_by_doi(doi: str, timeout: int = DEFAULT_TIMEOUT) -> Optional[dic
     Busca direta por DOI (máxima assertividade). Retorna work normalizado ou None.
     Uso futuro: quando CitedReference.parsed_doi estiver preenchido (Etapa 4).
     """
+    _require_api_key()
     if not doi:
         return None
     doi = doi.strip()
@@ -214,6 +273,7 @@ def get_author_works(
     Lista obras de um autor OpenAlex. Pagina até max_pages (default 2 => até 100 obras).
     Retorna lista normalizada igual a search_works.
     """
+    _require_api_key()
     if not openalex_author_id:
         return []
     # Normaliza https://openalex.org/A... -> A...
@@ -258,6 +318,7 @@ def get_author_meta(openalex_author_id: str, timeout: int = DEFAULT_TIMEOUT) -> 
     """
     Busca metadados do autor (display_name, orcid) para preencher cache.
     """
+    _require_api_key()
     if not openalex_author_id:
         return None
     # Aceita full URL ou short id

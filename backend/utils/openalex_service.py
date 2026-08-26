@@ -372,6 +372,15 @@ def evidence_for_reference(db: Session, cited_reference_id: int, use_cache: bool
     _surname_a, _ = _surname_initial_from_canonical(anchor_name)
     try:
         candidates = openalex_client.search_works_by_title_year(title, year, per_page=5, surname_hint=_surname_a)
+    except openalex_client.OpenAlexRateLimited as e:
+        db.rollback()
+        return {"confidence": "NO_MATCH", "reason": "rate_limited", "retry_after": int(e.retry_after), "cache_hit": False}
+    except openalex_client.OpenAlexTransient as e:
+        db.rollback()
+        return {"confidence": "NO_MATCH", "reason": "transient_error", "detail": str(e), "cache_hit": False}
+    except openalex_client.OpenAlexConfigError as e:
+        db.rollback()
+        raise
     except Exception as e:
         _put_work_cache(db, cited_reference_id, title, year, None, 0.0, "NO_MATCH")
         db.commit()
@@ -419,6 +428,7 @@ def evidence_for_reference(db: Session, cited_reference_id: int, use_cache: bool
 def author_works_cached(db: Session, openalex_author_id: str, use_cache: bool = True) -> list[dict]:
     """
     Retorna works do autor, usando cache TTL 30d.
+    Propaga OpenAlexRateLimited para o chamador abortar lote.
     """
     if use_cache:
         hit = _get_author_cache_hit(db, openalex_author_id)
@@ -430,12 +440,20 @@ def author_works_cached(db: Session, openalex_author_id: str, use_cache: bool = 
     # fetch
     try:
         works = openalex_client.get_author_works(openalex_author_id)
+    except openalex_client.OpenAlexRateLimited:
+        raise
+    except openalex_client.OpenAlexConfigError:
+        raise
     except Exception:
         return []
-    # tenta preencher display_name/orcid
+    # tenta preencher display_name/orcid — falhas aqui não devem abortar
     meta = None
     try:
         meta = openalex_client.get_author_meta(openalex_author_id)
+    except openalex_client.OpenAlexRateLimited:
+        raise
+    except openalex_client.OpenAlexConfigError:
+        raise
     except Exception:
         meta = None
     display_name = (meta or {}).get("display_name")
@@ -461,6 +479,9 @@ def expansion_for_anchor(db: Session, anchor_reference_id: int, use_cache: bool 
     }
     """
     anchor_ev = evidence_for_reference(db, anchor_reference_id, use_cache=use_cache)
+    # propaga rate_limited/transient sem downgrade para anchor_not_high
+    if anchor_ev.get("reason") in ("rate_limited", "transient_error"):
+        return {"anchor": anchor_ev, "suggestions": [], "reason": anchor_ev.get("reason"), "retry_after": anchor_ev.get("retry_after")}
     if anchor_ev.get("confidence") != "HIGH" or not anchor_ev.get("mapped_author"):
         return {"anchor": anchor_ev, "suggestions": [], "reason": "anchor_not_high"}
 
@@ -468,7 +489,17 @@ def expansion_for_anchor(db: Session, anchor_reference_id: int, use_cache: bool 
     if not openalex_author_id:
         return {"anchor": anchor_ev, "suggestions": [], "reason": "no_openalex_author_id"}
 
-    works = author_works_cached(db, openalex_author_id, use_cache=use_cache)
+    # se a própria âncora foi rate_limited, propaga sem buscar works
+    if anchor_ev.get("reason") == "rate_limited":
+        return {"anchor": anchor_ev, "suggestions": [], "reason": "rate_limited", "retry_after": anchor_ev.get("retry_after")}
+
+    try:
+        works = author_works_cached(db, openalex_author_id, use_cache=use_cache)
+    except openalex_client.OpenAlexRateLimited as e:
+        db.rollback()
+        return {"anchor": anchor_ev, "openalex_author_id": openalex_author_id, "suggestions": [], "reason": "rate_limited", "retry_after": int(e.retry_after)}
+    except openalex_client.OpenAlexConfigError:
+        raise
     # index por (normalize_title, year) para lookup O(1)
     work_index: dict[tuple[str, int], dict] = {}
     for w in works:

@@ -230,9 +230,9 @@ evidência/sugestão para a referência âncora.
 1. Âncora `P1("CONTI, A.", "Metodologia...", 2023)` casa `HIGH` com `W123` e
    extrai `A123 = https://openalex.org/A…` (ex: `Alana Conti`). Mapeamento
    exige `1:1` por `surname+initial+ordem`; ambiguidade na mesma obra = sem expansão.
-2. Buscar `works?filter=author.id:A123` (paginado, `mailto` obrigatório) e
-   cachear em `openalex_author_cache` (`TTL 30d`, `works_json`, `fetched_at`).
-   Reaproveita para novas `P` do mesmo autor sem nova chamada.
+2. Buscar `works?filter=author.id:A123` (paginado, `Authorization: Bearer OPENALEX_API_KEY`) e
+    cachear em `openalex_author_cache` (`TTL 30d`, `works_json`, `fetched_at`).
+    Reaproveita para novas `P` do mesmo autor sem nova chamada.
 3. Varregar `CitedReference` pendentes `P2..Pn` e verificar duplo `HIGH`:
    `normalize_title(Pk.parsed_title)==normalize_title(W.title) && Pk.parsed_year==W.year`
    onde `W` pertence a `works(A123)`. O pivô continua sendo `título+ano`, não a string abreviada.
@@ -281,6 +281,8 @@ cache TTL 30d, `CanonicalAuthor.openalex_author_id` com índice único, endpoint
 apenas com duplo `título+ano`, UI agrupada por `openalex_author_id` sem
 auto-lote silencioso, e relatório de precisão em amostra ≥30 refs pendentes.
 
-**Status: concluída** — `openalex_client` (`title.search + publication_year` + `is_paratext/is_retracted`, `doi` reservado) + `openalex_service` (`HIGH` exige `normalize_title` exato + `year` + `first_prenome` exato — corrige `FERNANDO→Fernanda`/`MAÍRA→Mariana`), `openalex_work_cache`/`openalex_author_cache` TTL 30d (`OPENALEX_EMAIL`), `canonical_authors.openalex_author_id UNIQUE NULL`, endpoints `GET /openalex-evidence/{id}`, `POST /openalex-evidence/batch` e `GET /openalex-expansion/{id}`, `AdminControl` com badge `HIGH` + expansão `2.1` por `A123` sem lote silencioso, `pilot.json` 30 âncoras re-executado `HIGH 5/30 (16,7%) + LOW 2` validado via `pilot_validation.html`; suite `test_openalex_service` 10 testes passando.
+**Status: concluída** — `openalex_client` (`title.search + publication_year` + `is_paratext/is_retracted`, `doi` reservado) + `openalex_service` (`HIGH` exige `normalize_title` exato + `year` + `first_prenome` exato — corrige `FERNANDO→Fernanda`/`MAÍRA→Mariana`), `openalex_work_cache`/`openalex_author_cache` TTL 30d (`OPENALEX_API_KEY` Bearer obrigatório, https://help.openalex.org/api/authentication/), `canonical_authors.openalex_author_id UNIQUE NULL`, endpoints `GET /openalex-evidence/{id}`, `POST /openalex-evidence/batch` e `GET /openalex-expansion/{id}`, `AdminControl` com badge `HIGH` + expansão `2.1` por `A123` sem lote silencioso, `pilot.json` 30 âncoras re-executado `HIGH 5/30 (16,7%) + LOW 2` validado via `pilot_validation.html`; suite `test_openalex_service` 10 testes passando.
+
+**Correção de quota (pós-piloto):** `OpenAlexRateLimited` com `Retry-After`/`X-RateLimit-Reset` não é cacheado como `NO_MATCH`; `5xx`/timeout vira `transient_error` sem cache; `POST /batch` aborta restante do lote após primeiro `429` e retorna `429` com `Retry-After` e `results` parciais; `GET` único retorna `429` com header; front exibe banner `Quota 429 — Retry-After Ns` e suspende novas buscas até expirar, preservando cache. `OPENALEX_API_KEY` (Bearer) tornado obrigatório (`OpenAlexConfigError` → `500`); `mailto` removido.
 
 **Pendência herdada:** auditoria/migração do índice único global de `alias_name` (Etapa 1) permanece fora de escopo desta etapa.
