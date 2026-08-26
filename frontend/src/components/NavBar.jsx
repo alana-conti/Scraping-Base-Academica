@@ -1,11 +1,12 @@
 import React, { useState, useContext, useRef, useEffect } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthContext } from '../contexts/AuthContext'
 import AuthModal from './AuthModal'
 import { ChevronDown, LogOut, Settings, Library, Cpu } from 'lucide-react'
 
 const NavBar = () => {
     const location = useLocation();
+    const navigate = useNavigate();
     const { user, logout } = useContext(AuthContext);
     const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -107,6 +108,7 @@ const NavBar = () => {
                                             onClick={() => {
                                                 setIsDropdownOpen(false);
                                                 logout();
+                                                navigate('/');
                                             }}
                                             className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
                                         >

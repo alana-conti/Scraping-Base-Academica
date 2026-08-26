@@ -2,7 +2,7 @@ from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException, Query, sta
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import or_, func, delete, insert, update, select
+from sqlalchemy import or_, func, delete, insert, update, select, text
 from sqlalchemy.orm import Session, joinedload
 from fastapi.security import OAuth2PasswordRequestForm
 from .database import models, connection, crud, dtos
@@ -110,8 +110,27 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     # "ufrj_pos": UFRJPantheonScraper,
 }
 
-# Initialize DB
+# Initialize DB (inclui cache OpenAlex e openalex_author_id)
 models.Base.metadata.create_all(bind=connection.engine)
+
+# Migração in-place para bancos já existentes (SQLite não adiciona coluna via create_all)
+def _ensure_openalex_schema():
+    try:
+        with connection.engine.connect() as conn:
+            cols = [row[1] for row in conn.execute(text("PRAGMA table_info(canonical_authors)")).fetchall()]
+            if "openalex_author_id" not in cols:
+                conn.execute(text("ALTER TABLE canonical_authors ADD COLUMN openalex_author_id TEXT"))
+                conn.commit()
+            # índice único (NULLs múltiplos permitidos em SQLite)
+            try:
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_canonical_authors_openalex_author_id ON canonical_authors (openalex_author_id)"))
+                conn.commit()
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"[openalex] migração in-place ignorada: {e}")
+
+_ensure_openalex_schema()
 
 db_init = connection.SessionLocal()
 try:
@@ -2041,6 +2060,14 @@ class ConflictResolutionPreviewDTO(BaseModel):
     author_id: int
 
 
+class OpenAlexEvidenceDTO(BaseModel):
+    reference_id: int
+
+
+class OpenAlexBatchDTO(BaseModel):
+    reference_ids: list[int]
+
+
 @app.post("/api/citations/extract-pagedetect", dependencies=[Depends(require_admin)])
 def extract_pagedetect(limit: Optional[int] = None, db: Session = Depends(get_db)):
     """
@@ -2385,6 +2412,44 @@ def delete_orphaned_provisional(db: Session, author_id: int) -> None:
             delete(models.CanonicalAuthor).where(models.CanonicalAuthor.id == author_id)
         )
         db.flush()
+
+
+@app.get("/api/citations/openalex-evidence/{reference_id}", dependencies=[Depends(require_admin)])
+def get_openalex_evidence(reference_id: int, db: Session = Depends(get_db)):
+    """
+    Evidência OpenAlex 2.0 (obra-primeiro) para uma CitedReference âncora.
+    Retorna HIGH apenas com normalize_title exato + year exato + 1:1 surname+initial+ordem. Sem escrita.
+    """
+    from .utils import openalex_service
+
+    return openalex_service.evidence_for_reference(db, reference_id, use_cache=True)
+
+
+@app.post("/api/citations/openalex-evidence/batch", dependencies=[Depends(require_admin)])
+def batch_openalex_evidence(dto: OpenAlexBatchDTO, db: Session = Depends(get_db)):
+    """
+    Lote de evidências 2.0 para a página atual de curadoria (evita N+1).
+    """
+    from .utils import openalex_service
+
+    out = {}
+    for rid in (dto.reference_ids or [])[:50]:
+        try:
+            out[str(rid)] = openalex_service.evidence_for_reference(db, int(rid), use_cache=True)
+        except Exception as e:
+            out[str(rid)] = {"confidence": "NO_MATCH", "reason": f"error: {e}"}
+    return out
+
+
+@app.get("/api/citations/openalex-expansion/{reference_id}", dependencies=[Depends(require_admin)])
+def get_openalex_expansion(reference_id: int, db: Session = Depends(get_db)):
+    """
+    Expansão 2.1: âncora HIGH -> works(A123) -> sugestões agrupadas por título+ano HIGH.
+    Pivô continua sendo título+ano, não a string abreviada.
+    """
+    from .utils import openalex_service
+
+    return openalex_service.expansion_for_anchor(db, reference_id, use_cache=True)
 
 
 @app.post("/api/citations/resolve-conflict-preview", dependencies=[Depends(require_admin)])

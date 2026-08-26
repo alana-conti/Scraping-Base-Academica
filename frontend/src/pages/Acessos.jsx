@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useContext, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../contexts/AuthContext';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
@@ -168,7 +169,8 @@ const StatCard = ({ title, value, icon: Icon, colorClass }) => (
 );
 
 const Acessos = () => {
-    const { user } = useContext(AuthContext);
+    const { user, loading: authLoading } = useContext(AuthContext);
+    const navigate = useNavigate();
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
     
@@ -269,11 +271,25 @@ const Acessos = () => {
         };
     }, [users]);
 
+    if (authLoading) {
+        return (
+            <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+                <Spinner className="py-10" />
+            </div>
+        );
+    }
+
     if (!user || user.role !== 'admin') {
         return (
             <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
                 <h1 className="text-2xl font-bold text-gray-800 mb-2">Acesso Negado</h1>
                 <p className="text-gray-600">Você não tem permissão para visualizar esta página.</p>
+                <button
+                    onClick={() => navigate('/')}
+                    className="mt-6 px-6 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
+                >
+                    Voltar ao início
+                </button>
             </div>
         );
     }

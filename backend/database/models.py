@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Float, String, Text, DateTime, ForeignKey, Table, UniqueConstraint
+from sqlalchemy import Column, Integer, Float, String, Text, DateTime, ForeignKey, Table, UniqueConstraint, Index
 from sqlalchemy.orm import relationship, declarative_base
 from datetime import datetime
 
@@ -307,6 +307,9 @@ class CanonicalAuthor(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     canonical_name = Column(String, unique=True, nullable=False)  # ex: CONTI, Alana
+    # Vínculo externo auditável com OpenAlex (preenchido só após curadoria HIGH)
+    # UNIQUE com NULL permitido em SQLite: múltiplos NULL ok, mas um openalex_id não repete.
+    openalex_author_id = Column(String, nullable=True, unique=True, index=True)
 
     references = relationship(
         "CitedReference",
@@ -404,4 +407,49 @@ class PublicationTopologyCache(Base):
 
     run = relationship("TopologyAnalysisRun", back_populates="cache_entries")
     publication = relationship("Publication")
+
+
+# --- OpenAlex cache (Etapa 2.x) ---
+
+
+class OpenAlexWorkCache(Base):
+    """Cache por obra (query titulo+ano -> Work). TTL 30d."""
+
+    __tablename__ = "openalex_work_cache"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    # Referência âncora quando a busca partiu de uma CitedReference; NULL se busca avulsa
+    cited_reference_id = Column(Integer, ForeignKey("cited_references.id"), nullable=True, index=True)
+    query_title = Column(String, nullable=False)
+    query_year = Column(Integer, nullable=True)
+    # Campos do Work retornado (quando há match HIGH)
+    openalex_id = Column(String, nullable=True, index=True)  # https://openalex.org/W...
+    display_name = Column(String, nullable=True)
+    publication_year = Column(Integer, nullable=True)
+    authorships_json = Column(Text, nullable=True)  # JSON list de authorships
+    match_score = Column(Float, nullable=True)  # 1.0 = normalize_title exato
+    confidence = Column(String, nullable=True)  # HIGH / MEDIUM / LOW / NO_MATCH
+    fetched_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=True, index=True)
+
+    cited_reference = relationship("CitedReference")
+
+
+class OpenAlexAuthorCache(Base):
+    """Cache por autor (author.id -> lista de obras). TTL 30d, reaproveitado por expansão.
+
+    Armazena o payload de works do autor para evitar re-buscar todas as obras
+    quando novas CitedReference do mesmo autor surgirem.
+    """
+
+    __tablename__ = "openalex_author_cache"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    openalex_author_id = Column(String, nullable=False, unique=True, index=True)  # https://openalex.org/A...
+    display_name = Column(String, nullable=True)
+    orcid = Column(String, nullable=True)
+    works_json = Column(Text, nullable=True)  # JSON list de {openalex_id, display_name, publication_year, authorships}
+    works_count = Column(Integer, nullable=True)
+    fetched_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=True, index=True)
 

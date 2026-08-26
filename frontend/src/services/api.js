@@ -450,6 +450,21 @@ export const exportCitationNetwork = (params = {}) => {
     window.open(url, '_blank');
 };
 
+export const getOpenAlexEvidence = async (referenceId) => {
+    const response = await api.get(`/api/citations/openalex-evidence/${referenceId}`);
+    return response.data;
+};
+
+export const batchOpenAlexEvidence = async (referenceIds) => {
+    const response = await api.post('/api/citations/openalex-evidence/batch', { reference_ids: referenceIds });
+    return response.data;
+};
+
+export const getOpenAlexExpansion = async (referenceId) => {
+    const response = await api.get(`/api/citations/openalex-expansion/${referenceId}`);
+    return response.data;
+};
+
 export const getBatchJobs = async (limit = 20) => {
     const response = await api.get(`/api/batch-jobs?limit=${limit}`);
     return response.data;
