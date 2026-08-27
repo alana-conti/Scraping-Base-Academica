@@ -12,6 +12,7 @@ import {
     getTopologyGroups,
     getTopologyRobustness,
     getTopologyRobustnessMulticriteria,
+    getTopologyFull,
 } from '../services/api';
 
 import { Compass, Building2, Globe, Award, ShieldCheck, RefreshCw } from 'lucide-react';
@@ -27,44 +28,59 @@ const Topologia = ({ filters = {}, refreshKey = 0, engine = 'ai', dataset = 'com
     const [groups, setGroups] = useState([]);
     const [robustness, setRobustness] = useState(null);
 
-    // Carregar dados conforme a sub-aba ativa
+    // Carregar dados — 1× pipeline via GET /analytics/topology/full (dedup)
     const fetchData = async () => {
         setLoading(true);
         try {
             const uni = filters.university || null;
             const ppg = filters.ppg || null;
 
+            // Tenta full (1 RTT, 1× pipeline); fallback para legado se full 404 em deploy antigo
+            const tryFull = async (args) => {
+                try {
+                    return await getTopologyFull(args);
+                } catch (e) {
+                    if (e?.response?.status === 404) return null;
+                    throw e;
+                }
+            };
+
             if (subTab === 'campo') {
-                const [sumRes, docsRes] = await Promise.all([
-                    getTopologySummary(engine, dataset, k, uni, ppg, thresholdMethod),
-                    getTopologyDocuments(engine, dataset, k, uni, ppg, 0, 10000, thresholdMethod),
-                ]);
-                setSummary(sumRes);
-                setDocuments(docsRes.data || []);
-            } else if (subTab === 'ppg') {
-                const [groupsRes, docsRes] = await Promise.all([
-                    getTopologyGroups('ppg', engine, dataset, k, uni, ppg, thresholdMethod),
-                    getTopologyDocuments(engine, dataset, k, uni, ppg, 0, 10000, thresholdMethod),
-                ]);
-                setGroups(groupsRes || []);
-                setDocuments(docsRes.data || []);
-            } else if (subTab === 'regiao') {
-                const [groupsRes, docsRes] = await Promise.all([
-                    getTopologyGroups('regiao', engine, dataset, k, uni, ppg, thresholdMethod),
-                    getTopologyDocuments(engine, dataset, k, uni, ppg, 0, 10000, thresholdMethod),
-                ]);
-                setGroups(groupsRes || []);
-                setDocuments(docsRes.data || []);
-            } else if (subTab === 'capes') {
-                const [groupsRes, docsRes] = await Promise.all([
-                    getTopologyGroups('nota', engine, dataset, k, uni, ppg, thresholdMethod),
-                    getTopologyDocuments(engine, dataset, k, uni, ppg, 0, 10000, thresholdMethod),
-                ]);
-                setGroups(groupsRes || []);
-                setDocuments(docsRes.data || []);
+                const full = await tryFull({ engine, dataset, k, university: uni, ppg, thresholdMethod, groupBy: 'ppg', includeGroups: false, includeRobustness: false, skip: 0, limit: 10000 });
+                if (full) {
+                    setSummary(full.summary);
+                    setDocuments(full.documents?.data || []);
+                } else {
+                    const [sumRes, docsRes] = await Promise.all([
+                        getTopologySummary(engine, dataset, k, uni, ppg, thresholdMethod),
+                        getTopologyDocuments(engine, dataset, k, uni, ppg, 0, 10000, thresholdMethod),
+                    ]);
+                    setSummary(sumRes);
+                    setDocuments(docsRes.data || []);
+                }
+            } else if (subTab === 'ppg' || subTab === 'regiao' || subTab === 'capes') {
+                const groupBy = subTab === 'ppg' ? 'ppg' : subTab === 'regiao' ? 'regiao' : 'nota';
+                const full = await tryFull({ engine, dataset, k, university: uni, ppg, thresholdMethod, groupBy, includeGroups: true, includeRobustness: false, skip: 0, limit: 10000 });
+                if (full) {
+                    setSummary(full.summary); // disponível em full para reuso futuro
+                    setGroups(full.groups || []);
+                    setDocuments(full.documents?.data || []);
+                } else {
+                    const [groupsRes, docsRes] = await Promise.all([
+                        getTopologyGroups(groupBy, engine, dataset, k, uni, ppg, thresholdMethod),
+                        getTopologyDocuments(engine, dataset, k, uni, ppg, 0, 10000, thresholdMethod),
+                    ]);
+                    setGroups(groupsRes || []);
+                    setDocuments(docsRes.data || []);
+                }
             } else if (subTab === 'robustez') {
-                const robRes = await getTopologyRobustnessMulticriteria(engine, dataset, k, uni, ppg, thresholdMethod);
-                setRobustness(robRes);
+                const full = await tryFull({ engine, dataset, k, university: uni, ppg, thresholdMethod, groupBy: 'ppg', includeGroups: false, includeRobustness: true, skip: 0, limit: 10000 });
+                if (full?.robustness) {
+                    setRobustness(full.robustness);
+                } else {
+                    const robRes = await getTopologyRobustnessMulticriteria(engine, dataset, k, uni, ppg, thresholdMethod);
+                    setRobustness(robRes);
+                }
             }
         } catch (err) {
             console.error('Erro ao carregar dados da Topologia:', err);

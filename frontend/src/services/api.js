@@ -551,6 +551,36 @@ export const getTopologyRobustnessMulticriteria = async (engine = 'ai', dataset 
     return response.data;
 };
 
+export const getTopologyFull = async ({
+    engine = 'ai',
+    dataset = 'completo',
+    k = 10,
+    university = null,
+    ppg = null,
+    thresholdMethod = 'mean',
+    groupBy = 'ppg',
+    includeGroups = true,
+    includeRobustness = false,
+    skip = 0,
+    limit = 10000,
+} = {}) => {
+    const params = new URLSearchParams({
+        engine,
+        dataset,
+        k: String(k),
+        threshold_method: thresholdMethod,
+        group_by: groupBy,
+        include_groups: String(includeGroups),
+        include_robustness: String(includeRobustness),
+        skip: String(skip),
+        limit: String(limit),
+    });
+    if (university) params.set('university', university);
+    if (ppg) params.set('ppg', ppg);
+    const response = await api.get(`/analytics/topology/full?${params.toString()}`);
+    return response.data;
+};
+
 export const getMotionChartData = async (engine = 'ai', dataset = 'completo') => {
     const response = await api.get(`/analytics/motion-chart?engine=${engine}&dataset=${dataset}`);
     return response.data;

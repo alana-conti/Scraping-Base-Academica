@@ -2014,6 +2014,71 @@ def get_topology_robustness_multicriteria(
     )
 
 
+@app.get("/analytics/topology/full")
+@topology_cached
+def get_topology_full(
+    engine: str = Query("ai", pattern="^(ai|tfidf)$"),
+    dataset: str = Query("completo", pattern="^(completo|reduzido|pares)$"),
+    k: int = Query(10, ge=1, le=50),
+    threshold_method: str = Query("mean", pattern="^(mean|median)$"),
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+    group_by: str = Query("ppg", pattern="^(ppg|regiao|nota)$"),
+    include_groups: bool = Query(True),
+    include_robustness: bool = Query(False),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(10000, ge=1, le=10000),
+    response: Response = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Endpoint unificado topologia: 1× pipeline get_topology_data e deriva summary/documents/groups/robustness.
+    Substitui 2-3 RTTs de Topologia.jsx (summary+documents, groups+documents, multicriteria 3×) por 1 RTT.
+    Mantém compatibilidade: summary/documents/groups/robustness legados continuam cacheados.
+    """
+    from datetime import datetime, timezone
+
+    topo = topology_service.get_topology_data(
+        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
+    )
+    summary = topology_service.get_topology_summary_from_data(topo, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method)
+    metadata = topo.get("metadata", [])
+    total = len(metadata)
+    if limit <= 0 or limit >= 10000:
+        sliced = metadata[skip:] if skip else metadata
+    else:
+        sliced = metadata[skip : skip + limit]
+    groups = []
+    if include_groups:
+        # Nota: group_by mapeia 1:1 com subTab (ppg/regiao/nota)
+        groups = topology_service.get_topology_groups_from_data(topo, group_by=group_by, threshold_method=threshold_method)
+    robustness = None
+    if include_robustness:
+        robustness = topology_service.get_topology_robustness_multicriteria_from_data(topo)
+
+    return {
+        "meta": {
+            "engine": engine,
+            "dataset": dataset,
+            "k": k,
+            "threshold_method": threshold_method,
+            "university": university,
+            "ppg": ppg,
+            "group_by": group_by,
+            "include_groups": include_groups,
+            "include_robustness": include_robustness,
+            "skip": skip,
+            "limit": limit,
+            "total_documents": total,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+        },
+        "summary": summary,
+        "documents": {"total": total, "data": sliced},
+        "groups": groups,
+        "thresholds": topo.get("thresholds", {}),
+        "robustness": robustness,
+    }
+
 
 # --- ADMIN ENDPOINTS ---
 

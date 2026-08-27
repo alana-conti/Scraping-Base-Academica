@@ -375,20 +375,16 @@ def _add_group_quadrants(groups: List[Dict[str, Any]], method: str) -> None:
         group["quadrante_grupo"] = group["quadrante_grupo_obs_global"]
 
 
-@topology_cached
-def get_topology_summary(
-    db: Session,
+# --- Pure helpers sem DB/I/O — usados por GET /analytics/topology/full para 1× pipeline ---
+def get_topology_summary_from_data(
+    topo_data: Dict[str, Any],
     engine: str = "ai",
     dataset: str = "completo",
     k: int = 10,
     threshold_method: str = "mean",
-    university: Optional[str] = None,
-    ppg: Optional[str] = None,
 ) -> Dict[str, Any]:
-    topo_data = get_topology_data(
-        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
-    )
-    metadata = topo_data["metadata"]
+    """Deriva summary a partir de topo_data já computado (sem recomputar k-NN/PCA)."""
+    metadata = topo_data.get("metadata") or []
 
     if not metadata:
         return {
@@ -411,16 +407,16 @@ def get_topology_summary(
             "similarity_histogram": [],
         }
 
-    typology_counts = get_typology_counts(topo_data["typologies"])
+    typology_counts = get_typology_counts(topo_data.get("typologies", []))
     pos_counts = {
         "nucleo": sum(1 for m in metadata if m.get("posicao_global_zona") == "nucleo"),
         "intermediario": sum(1 for m in metadata if m.get("posicao_global_zona") == "intermediario"),
         "periferia": sum(1 for m in metadata if m.get("posicao_global_zona") == "periferia"),
     }
 
-    density_stats = _distribution_stats(topo_data["densities"])
-    centrality_stats = _distribution_stats(topo_data["centralities"])
-    similarity_histogram = compute_similarity_histogram(topo_data["centralities"], bin_size=0.05)
+    density_stats = _distribution_stats(topo_data.get("densities", np.array([])))
+    centrality_stats = _distribution_stats(topo_data.get("centralities", np.array([])))
+    similarity_histogram = compute_similarity_histogram(topo_data.get("centralities", np.array([])), bin_size=0.05)
 
     return {
         "total_documents": len(metadata),
@@ -436,37 +432,28 @@ def get_topology_summary(
         "field_centrality_median": centrality_stats["median"],
         "field_centrality_std": centrality_stats["std"],
         "field_centrality_iqr": centrality_stats["iqr"],
-        "field_homophily_mean": round(float(np.mean(topo_data["homophilies"])), 6),
-        "field_integration_mean": round(float(np.mean(topo_data["integrations"])), 6),
+        "field_homophily_mean": round(float(np.mean(topo_data.get("homophilies", np.array([0])))), 6),
+        "field_integration_mean": round(float(np.mean(topo_data.get("integrations", np.array([0])))), 6),
         "typology_counts": typology_counts,
         "typology_distribution": typology_counts,
         "posicao_global_distribution": pos_counts,
         "similarity_histogram": similarity_histogram,
-        "thresholds": topo_data["thresholds"],
+        "thresholds": topo_data.get("thresholds", {}),
     }
 
 
-@topology_cached
-def get_topology_groups(
-    db: Session,
+def get_topology_groups_from_data(
+    topo_data: Dict[str, Any],
     group_by: str = "ppg",
-    engine: str = "ai",
-    dataset: str = "completo",
-    k: int = 10,
     threshold_method: str = "mean",
-    university: Optional[str] = None,
-    ppg: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    topo_data = get_topology_data(
-        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
-    )
-    metadata = topo_data["metadata"]
-    X = topo_data["vectors"]
+    """Deriva groups a partir de topo_data já computado."""
+    metadata = topo_data.get("metadata") or []
+    X = topo_data.get("vectors", np.array([]))
 
-    if not metadata or X.size == 0:
+    if not metadata or (hasattr(X, "size") and X.size == 0):
         return []
 
-    # Extrair rótulo de agrupamento para a categoria escolhida
     labels = []
     for item in metadata:
         if group_by == "regiao":
@@ -476,44 +463,34 @@ def get_topology_groups(
         else:
             labels.append(item["ppg_key"])
 
-    # Calcular as 3 variações do centroide de referência para este nível de agrupamento
     centroid_variations = compute_three_centroid_variations(X, labels, sample_size=10, n_iterations=20)
     obs_ref = centroid_variations["observed"]
     bal_ref = centroid_variations["balanced_group_means"]
     sub_ref = centroid_variations["subsampled_bootstrap"]
 
-    # Grupos e seus itens
-    groups_map = {}
+    groups_map: Dict[str, Dict[str, Any]] = {}
     for idx, item in enumerate(metadata):
         key = labels[idx]
         if key not in groups_map:
-            groups_map[key] = {
-                "group_key": key,
-                "items": [],
-                "indices": [],
-            }
+            groups_map[key] = {"group_key": key, "items": [], "indices": []}
         groups_map[key]["items"].append(item)
         groups_map[key]["indices"].append(idx)
 
-    result = []
+    result: List[Dict[str, Any]] = []
     for key, g in groups_map.items():
         items = g["items"]
         indices = g["indices"]
         total_docs = len(items)
-
-        # Centroide específico do grupo
         group_X = X[indices]
         grp_centroid = np.mean(group_X, axis=0)
         norm_val = np.linalg.norm(grp_centroid)
         if norm_val > 0:
             grp_centroid = grp_centroid / norm_val
 
-        # Proximidades/Centralidades do grupo sob as 3 variações do centroide de referência
         sim_obs = float(compute_cosine_similarity_to_centroid(grp_centroid.reshape(1, -1), obs_ref)[0]) if obs_ref.size > 0 else 0.0
         sim_bal = float(compute_cosine_similarity_to_centroid(grp_centroid.reshape(1, -1), bal_ref)[0]) if bal_ref.size > 0 else 0.0
         sim_sub = float(compute_cosine_similarity_to_centroid(grp_centroid.reshape(1, -1), sub_ref)[0]) if sub_ref.size > 0 else 0.0
 
-        # IPL médio e Densidades Intragrupo/Intergrupo específicos para a categoria
         if group_by == "regiao":
             ipl_field = "ipl_rg"
             ipl_label = "IPLRG"
@@ -543,28 +520,24 @@ def get_topology_groups(
         cent_mean = float(np.mean([it["centralidade_global"] for it in items]))
         perc_mean = float(np.mean([it["centralidade_percentil"] for it in items]))
         dens_mean = float(np.mean([it["densidade_local"] for it in items]))
-        intra_values = [it.get(dens_intra_field) for it in items]
-        valid_intra_values = [value for value in intra_values if value is not None]
+        valid_intra_values = [it.get(dens_intra_field) for it in items if it.get(dens_intra_field) is not None]
         dens_intra_mean = float(np.mean(valid_intra_values)) if valid_intra_values else None
-        inter_values = [it.get(dens_inter_field) for it in items]
-        valid_inter_values = [value for value in inter_values if value is not None]
+        valid_inter_values = [it.get(dens_inter_field) for it in items if it.get(dens_inter_field) is not None]
         dens_inter_mean = float(np.mean(valid_inter_values)) if valid_inter_values else None
         integ_mean = float(np.mean([it[integration_field] for it in items]))
         homo_mean = float(np.mean([it[homophily_field] for it in items]))
         cohesion = items[0].get(cohesion_field)
 
-        # Participação relativa nas zonas de posição global (Núcleo 20%, Intermediário 60%, Periferia 20%)
         nucleo_count = sum(1 for it in items if it.get("posicao_global_zona") == "nucleo")
         intermed_count = sum(1 for it in items if it.get("posicao_global_zona") == "intermediario")
         periferia_count = sum(1 for it in items if it.get("posicao_global_zona") == "periferia")
 
-        pct_nucleo = round(nucleo_count / total_docs * 100.0, 2)
-        pct_intermed = round(intermed_count / total_docs * 100.0, 2)
-        pct_periferia = round(periferia_count / total_docs * 100.0, 2)
+        pct_nucleo = round(nucleo_count / total_docs * 100.0, 2) if total_docs else 0.0
+        pct_intermed = round(intermed_count / total_docs * 100.0, 2) if total_docs else 0.0
+        pct_periferia = round(periferia_count / total_docs * 100.0, 2) if total_docs else 0.0
 
-        # Tipologia predominante
         counts = get_typology_counts([it["tipologia_quadrante"] for it in items])
-        predominant_quadrant = max(counts, key=counts.get)
+        predominant_quadrant = max(counts, key=counts.get) if counts else "indeterminado"
 
         result.append(
             {
@@ -596,31 +569,20 @@ def get_topology_groups(
             }
         )
 
-
     _add_group_quadrants(result, threshold_method)
-
     result.sort(key=lambda x: x["centralidade_media"], reverse=True)
     return result
 
 
-@topology_cached
-def get_topology_robustness(
-    db: Session,
+def get_topology_robustness_from_data(
+    topo_data: Dict[str, Any],
     balance_by: str = "ppg",
-    engine: str = "ai",
-    dataset: str = "completo",
-    k: int = 10,
-    threshold_method: str = "mean",
-    university: Optional[str] = None,
-    ppg: Optional[str] = None,
 ) -> Dict[str, Any]:
-    topo_data = get_topology_data(
-        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
-    )
-    metadata = topo_data["metadata"]
-    X = topo_data["vectors"]
+    """Deriva robustness a partir de topo_data já computado."""
+    metadata = topo_data.get("metadata") or []
+    X = topo_data.get("vectors", np.array([]))
 
-    if not metadata or X.size == 0:
+    if not metadata or (hasattr(X, "size") and X.size == 0):
         return {
             "balance_criterion": balance_by,
             "spearman_rank_correlation": 1.0,
@@ -630,7 +592,7 @@ def get_topology_robustness(
             "observed_vs_balanced_drift": [],
         }
 
-    group_labels = []
+    group_labels: List[str] = []
     for item in metadata:
         if balance_by == "regiao":
             group_labels.append(item["regiao"])
@@ -642,33 +604,16 @@ def get_topology_robustness(
     summary, group_comparisons = compare_observed_vs_balanced(X, group_labels)
     summary["balance_criterion"] = balance_by
     summary["observed_vs_balanced_drift"] = group_comparisons
-
     return summary
 
 
-@topology_cached
-def get_topology_robustness_multicriteria(
-    db: Session,
-    engine: str = "ai",
-    dataset: str = "completo",
-    k: int = 10,
-    threshold_method: str = "mean",
-    university: Optional[str] = None,
-    ppg: Optional[str] = None,
+def get_topology_robustness_multicriteria_from_data(
+    topo_data: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """
-    Retorna o diagnóstico de estabilidade topológica para os 3 critérios de partição
-    (PPG, Região Geográfica e Nota CAPES) simultaneamente.
-    """
-    ppg_res = get_topology_robustness(
-        db, balance_by="ppg", engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
-    )
-    regiao_res = get_topology_robustness(
-        db, balance_by="regiao", engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
-    )
-    nota_res = get_topology_robustness(
-        db, balance_by="nota", engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
-    )
+    """Deriva multicriteria robustness a partir de topo_data já computado (sem 3× recompute)."""
+    ppg_res = get_topology_robustness_from_data(topo_data, balance_by="ppg")
+    regiao_res = get_topology_robustness_from_data(topo_data, balance_by="regiao")
+    nota_res = get_topology_robustness_from_data(topo_data, balance_by="nota")
 
     return {
         "ppg": ppg_res,
@@ -705,5 +650,75 @@ def get_topology_robustness_multicriteria(
                 "drift_sub": nota_res.get("subsampled_centroid_drift", 0.0),
                 "stability": nota_res.get("stability_index", "ALTA"),
             },
-        ]
+        ],
     }
+
+
+@topology_cached
+def get_topology_summary(
+    db: Session,
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 10,
+    threshold_method: str = "mean",
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+) -> Dict[str, Any]:
+    topo_data = get_topology_data(
+        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
+    )
+    return get_topology_summary_from_data(topo_data, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method)
+
+
+@topology_cached
+def get_topology_groups(
+    db: Session,
+    group_by: str = "ppg",
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 10,
+    threshold_method: str = "mean",
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    topo_data = get_topology_data(
+        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
+    )
+    return get_topology_groups_from_data(topo_data, group_by=group_by, threshold_method=threshold_method)
+
+
+@topology_cached
+def get_topology_robustness(
+    db: Session,
+    balance_by: str = "ppg",
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 10,
+    threshold_method: str = "mean",
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+) -> Dict[str, Any]:
+    topo_data = get_topology_data(
+        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
+    )
+    return get_topology_robustness_from_data(topo_data, balance_by=balance_by)
+
+
+@topology_cached
+def get_topology_robustness_multicriteria(
+    db: Session,
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 10,
+    threshold_method: str = "mean",
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Retorna o diagnóstico de estabilidade topológica para os 3 critérios de partição
+    (PPG, Região Geográfica e Nota CAPES) simultaneamente.
+    """
+    topo_data = get_topology_data(
+        db, engine=engine, dataset=dataset, k=k, threshold_method=threshold_method, university=university, ppg=ppg
+    )
+    return get_topology_robustness_multicriteria_from_data(topo_data)
