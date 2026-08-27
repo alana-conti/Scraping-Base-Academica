@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 from typing import Dict, List, Any, Optional
 
 from ..database import models
+from ..utils.cache import topology_cached
 from .centroids import (
     compute_global_centroid,
     compute_group_centroids,
@@ -26,6 +27,7 @@ from .typology import classify_quadrants, get_typology_counts
 from .balancing import compare_observed_vs_balanced
 
 
+@topology_cached
 def get_topology_data(
     db: Session,
     engine: str = "ai",
@@ -373,6 +375,7 @@ def _add_group_quadrants(groups: List[Dict[str, Any]], method: str) -> None:
         group["quadrante_grupo"] = group["quadrante_grupo_obs_global"]
 
 
+@topology_cached
 def get_topology_summary(
     db: Session,
     engine: str = "ai",
@@ -443,6 +446,7 @@ def get_topology_summary(
     }
 
 
+@topology_cached
 def get_topology_groups(
     db: Session,
     group_by: str = "ppg",
@@ -599,6 +603,7 @@ def get_topology_groups(
     return result
 
 
+@topology_cached
 def get_topology_robustness(
     db: Session,
     balance_by: str = "ppg",
@@ -641,6 +646,7 @@ def get_topology_robustness(
     return summary
 
 
+@topology_cached
 def get_topology_robustness_multicriteria(
     db: Session,
     engine: str = "ai",

@@ -237,3 +237,42 @@ Chamado em **todo** `GET /publications/` (`main.py:772`) e `GET /search/semantic
 - `backend/database/crud.py:902-1194` — `get_analytics_sample` (`pd.read_excel` + N+1).
 - `backend/database/models.py:122-192` — `PublicationEmbedding` com `Text JSON`.
 - `frontend/src/services/api.js:1-523` — `axios` sem `AbortController`/`staleTime`.
+
+---
+
+## 9. Atualização — Verificação pós-alterações recentes (2026-08-26, após `e87a1fa`)
+
+**Método:** `git log --oneline --since="48h"`, `git diff e87a1fa..HEAD --stat`, `git diff HEAD -- <arquivos de gargalo>` e leitura direta de `Analises.jsx`, `Tematica.jsx`, `Topologia.jsx`, `MetricasLSA.jsx`, `RoslingChart.jsx`, `PalavrasChave.jsx`, `DadosPPG.jsx`, `topology/service.py`, `main.py`, `crud.py`, `models.py`, `services/api.js`.
+
+**Resultado: nenhum item de gargalo apontado nas seções 3 e 5 foi alterado.** As mudanças das últimas horas foram **isoladas à integração OpenAlex** (deduplicação de autores canônicos + evidência/expansão OpenAlex para citações).
+
+**Commits desde `e87a1fa` (BOTTLENECKS):**
+- `dd3db17` — `Atualizado schema do banco para suportar integração com OpenAlex` (apenas `backend/main.py:_ensure_openalex_schema` + `OPENALEX_API_KEY`, `openalex_client/service`, `AdminControl.jsx`, `services/api.js` para evidências em lote).
+
+**Diff `e87a1fa..HEAD` (9 arquivos, +317/-36):**
+- `backend/main.py` — apenas `get_openalex_evidence`/`batch_openalex_evidence`/`get_openalex_expansion` agora propagam `429 Retry-After` e validam `OPENALEX_API_KEY` (`main.py:132-137`). Nenhuma alteração em `thematic-data:1363`, `clusters:1432`, `intra/inter-cluster:1509/1638`, `topology/*:1866`, `get_ipg_map:718`, `GZipMiddleware`, ou cache.
+- `backend/utils/openalex_client.py` / `openalex_service.py` — novo cliente/camada de cache TTL 30d **exclusivo para OpenAlex** (`OpenAlexWorkCache`/`OpenAlexAuthorCache` em `models.py:414-454`). Não afeta `PublicationEmbedding` vetorial.
+- `frontend/src/services/api.js` — adiciona `getOpenAlexEvidence`/`batchOpenAlexEvidence`/`getOpenAlexExpansion` e tratamento `429`. Nenhum `AbortController`, `React Query` ou `cache` para `thematic-data`/`topology`/`clusters`/`motion-chart`.
+- `frontend/src/pages/AdminControl.jsx` / `NavBar.jsx` / `Acessos.jsx` — UI de pilot/batch OpenAlex, sem relação com `/analises`.
+- **Arquivos de gargalo com diff vazio** (`git diff HEAD --`): `Analises.jsx`, `Tematica.jsx`, `Topologia.jsx`, `MetricasLSA.jsx`, `RoslingChart.jsx`, `PalavrasChave.jsx`, `DadosPPG.jsx`, `topology/service.py`, `crud.py`, `models.py` (trecho vetorial). Confirmado `workdir == HEAD`.
+
+**Checagem item-a-item (seção 3):**
+
+| Item BOTTLENECKS | Status pós-mudanças | Evidência |
+|---|---|---|
+| 3.1.1 `thematic-data` sem `WHERE` + payload 2-5 MB | **Inalterado** | `main.py:1363` idêntico a `e87a1fa`; `Tematica.jsx:26` ainda `getThematicData(dataset)` sem filtro server-side |
+| 3.1.2 `clusters` KMeans on-the-fly | **Inalterado** | `main.py:1432` sem cache; `Tematica.jsx:42` sem memo |
+| 3.1.3 `topology/service.get_topology_data` duplicado (`summary`+`documents` 2×, `multicriteria` 3×) | **Inalterado** | `service.py:29-257` diff vazio desde `298cd48`; `Topologia.jsx:31-40` ainda `Promise.all([summary, documents])` com `limit=10000` |
+| 3.1.4 `motion-chart` full scan | **Inalterado** | `main.py:2035`/`crud.get_temporal_motion_data` sem cache |
+| 3.1.5 `intra/inter-cluster` pairwise `O(m²)` | **Inalterado** | `main.py:1509/1638` sem cache; `MetricasLSA.jsx:108` igual |
+| 3.1.6 `get_ipg_map` em todo `/publications/` | **Inalterado** | `main.py:718-729` ainda `topology_service.get_topology_data(..., engine="ai", dataset="completo")` síncrono por request; `_IPG_CACHE` sem TTL |
+| 3.1.7 `keywords*` loops + `sample` N+1 + `ppg-types` GROUP BY | **Inalterado** | `crud.py:578/902` sem cache/paginação |
+| 3.2 `Text JSON` + SQLite + sem `GZipMiddleware` | **Inalterado** | `models.py:139/154` ainda `Text`; `main.py:73` só `CORSMiddleware`; `academic_data.db` 804 MB |
+| 3.3 Frontend waterfall + Plotly duplo + sem `React.lazy`/`Abort`/`debounce` | **Inalterado** | `Analises.jsx:38`/`Tematica.jsx:2`/`RoslingChart.jsx:2` imports idênticos; `services/api.js` sem `AbortController` |
+
+**O que *melhorou* (fora de `/analises`):**
+- `CitationsAnalysis` / curadoria de conflitos agora tem cache OpenAlex (`openalex_work/author_cache` TTL 30d) e batch `429`-aware (`batchOpenAlexEvidence` evita N+1 até 50 refs/página). Isso **não** mitiga nenhum gargalo de Temática/Topologia, mas reduz chamadas OpenAlex repetidas em `pending-conflicts`.
+
+**Conclusão:** O diagnóstico e as 16 alternativas das seções 5.1-5.4 permanecem **100% válidas**. Nenhum quick win (cache server-side, dedup `topology/full`, filtro server-side em `thematic-data`, `include_ipg` opt-in, `GZipMiddleware`, lazy `robustness`) foi implementado nas últimas horas. Recomendação mantém-se: iniciar por **1+2+5** (cache + dedup + gzip) — menor risco, maior alívio para `/analises`.
+
+> Nota sobre linhas: `main.py:718→~725` e `topology/*:1866→~1875` deslocaram +5-10 linhas pelos imports `OPENALEX_API_KEY`/`JSONResponse`, mas o código de gargalo é byte-a-byte idêntico.
