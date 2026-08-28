@@ -162,13 +162,17 @@ export default function TopologyTargetRadialChart({
                     },
                     hoverinfo: 'text',
                     hovertext: list.map(d =>
-                        `<span style="font-size:11px;"><b>${d.titulo}</b><br>` +
-                        `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano})<br>` +
-                        `PPG: <b>${d.sigla_ppg || d.ppg}</b> (${d.sigla_uni || d.universidade || 'N/A'})<br>` +
-                        `Similaridade (IPG/IPL): <b>${d.sim.toFixed(4)}</b> (${d.zoneKey === 'nucleo' ? 'Núcleo ≥ P80' : d.zoneKey === 'periferia' ? 'Periferia < P20' : 'Intermediário'})<br>` +
+                        `<span style="font-size:11px; font-family:Inter,sans-serif;">` +
+                        `<b>${d.titulo}</b><br>` +
+                        `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano || 'N/A'})<br>` +
+                        `PPG: <b>${d.sigla_ppg || d.ppg || 'N/A'}</b> (${d.sigla_uni || d.universidade || 'N/A'})<br>` +
+                        `Nota CAPES: <b>${d.nota_capes || 'N/A'}</b> | Região: <b>${d.regiao || 'N/A'}</b><br>` +
+                        `Similaridade (${centroidType === 'global' ? 'IPG' : 'IPL'}): <b>${d.sim.toFixed(4)}</b> (Percentil: <b>P${d.centralidade_percentil ?? 'N/A'}%</b>)<br>` +
                         `Distância ao Centroide: <b>${d.distance.toFixed(4)}</b><br>` +
-                        `Densidade: <b>${d.density.toFixed(4)}</b></span>`
-                    )
+                        `Densidade Semântica: <b>${d.density.toFixed(4)}</b><br>` +
+                        `Enquadramento: <b>${d.zoneKey === 'nucleo' ? 'Núcleo (Top 20%)' : d.zoneKey === 'periferia' ? 'Periferia (Bottom 20%)' : 'Zona Intermediária'}</b></span>`
+                    ),
+                    hoverlabel: { font: { size: 11, family: 'Inter, sans-serif' }, bgcolor: '#FFFFFF', bordercolor: color }
                 });
             });
 
@@ -312,12 +316,17 @@ export default function TopologyTargetRadialChart({
                     },
                     hoverinfo: 'text',
                     hovertext: list.map(d =>
-                        `<span style="font-size:11px;"><b>${d.titulo}</b><br>` +
-                        `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano})<br>` +
-                        `PPG: <b>${d.sigla_ppg || d.ppg}</b> (${d.sigla_uni || d.universidade || 'N/A'})<br>` +
-                        `Distância ao Centroide: <b>${d.distance.toFixed(4)}</b> (Similaridade S = ${d.sim.toFixed(4)})<br>` +
-                        `Zona: <b>${d.zoneKey === 'nucleo' ? 'Núcleo (≤ ' + ringCore + ')' : d.zoneKey === 'periferia' ? 'Periferia (> ' + ringPeri + ')' : 'Intermediária'}</b></span>`
-                    )
+                        `<span style="font-size:11px; font-family:Inter,sans-serif;">` +
+                        `<b>${d.titulo}</b><br>` +
+                        `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano || 'N/A'})<br>` +
+                        `PPG: <b>${d.sigla_ppg || d.ppg || 'N/A'}</b> (${d.sigla_uni || d.universidade || 'N/A'})<br>` +
+                        `Nota CAPES: <b>${d.nota_capes || 'N/A'}</b> | Região: <b>${d.regiao || 'N/A'}</b><br>` +
+                        `Similaridade (${centroidType === 'global' ? 'IPG' : 'IPL'}): <b>${d.sim.toFixed(4)}</b> (Percentil: <b>P${d.centralidade_percentil ?? 'N/A'}%</b>)<br>` +
+                        `Distância ao Centroide: <b>${d.distance.toFixed(4)}</b><br>` +
+                        `Densidade Semântica: <b>${(d.densidade_local ?? d.density ?? 0).toFixed(4)}</b><br>` +
+                        `Zona: <b>${d.zoneKey === 'nucleo' ? 'Núcleo (Top 20%)' : d.zoneKey === 'periferia' ? 'Periferia (Bottom 20%)' : 'Zona Intermediária'}</b></span>`
+                    ),
+                    hoverlabel: { font: { size: 11, family: 'Inter, sans-serif' }, bgcolor: '#FFFFFF', bordercolor: color }
                 });
             });
 

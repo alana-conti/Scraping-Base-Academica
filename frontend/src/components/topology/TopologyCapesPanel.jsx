@@ -108,12 +108,23 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
         return '1. Observado (Estrutura Bruta Total)';
     };
 
+    const parseCapesGrade = (key) => {
+        if (!key) return 0;
+        const match = String(key).match(/\d+/);
+        return match ? parseInt(match[0], 10) : 0;
+    };
+
+    // Ordenação dos estratos CAPES do maior para o menor (Nota 7 -> Nota 3)
+    const sortedGroups = useMemo(() => {
+        return [...groups].sort((a, b) => parseCapesGrade(b.group_key) - parseCapesGrade(a.group_key));
+    }, [groups]);
+
     // Dados para o Gráfico de Dispersão 2D com os 4 Quadrantes por Nota CAPES
     const { scatter2DTraces, scatter2DLayout, draggableLabelKeys = [] } = useMemo(() => {
-        if (!groups || groups.length === 0) return { scatter2DTraces: [], scatter2DLayout: {}, draggableLabelKeys: [] };
+        if (!sortedGroups || sortedGroups.length === 0) return { scatter2DTraces: [], scatter2DLayout: {}, draggableLabelKeys: [] };
 
-        const cents = groups.map(g => getCentralityVal(g, centroidMode));
-        const denss = groups.map(g => getDensityVal(g));
+        const cents = sortedGroups.map(g => getCentralityVal(g, centroidMode));
+        const denss = sortedGroups.map(g => getDensityVal(g));
 
         const meanC = getThreshold(cents);
         const meanD = getThreshold(denss);
@@ -131,12 +142,12 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
         const extraAnnotationKeys = [];
 
         if (labelDisplayMode !== 'none') {
-            const coords = groups.map(g => ({
+            const coords = sortedGroups.map(g => ({
                 cVal: getCentralityVal(g, centroidMode),
                 dVal: getDensityVal(g)
             }));
 
-            groups.forEach((g, idx) => {
+            sortedGroups.forEach((g, idx) => {
                 const { cVal, dVal } = coords[idx];
                 const color = CAPES_COLORS[g.group_key] || '#6366F1';
                 const isHighlighted = highlightedCapes && g.group_key === highlightedCapes;
@@ -172,7 +183,7 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
             });
         }
 
-        const traces = groups.map((g) => {
+        const traces = sortedGroups.map((g) => {
             const cVal = getCentralityVal(g, centroidMode);
             const dVal = getDensityVal(g);
             const quadrant = getGroupQuadrant(g);
@@ -409,11 +420,6 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
 
         return { traces: [trace], layout };
     }, [selectedCapesDocs, densityMode]);
-
-    // Ordenação dos estratos CAPES
-    const sortedGroups = useMemo(() => {
-        return [...groups].sort((a, b) => getCentralityVal(b) - getCentralityVal(a));
-    }, [groups, centroidMode]);
 
     // Dados para o Gráfico Dinâmico por Nota CAPES
     const maxCapesValue = Math.max(

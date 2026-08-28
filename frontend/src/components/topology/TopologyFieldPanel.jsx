@@ -95,6 +95,13 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
         periferia_dispersa: '#D97706',    // Amber 600
     };
 
+    const typologyColorsDark = {
+        nucleo_consolidado: '#1E1B4B',    // Dark Indigo
+        nucleo_heterogeneo: '#0C4A6E',    // Dark Sky
+        especialidade_consolidada: '#064E3B', // Dark Emerald
+        periferia_dispersa: '#451A03',    // Dark Amber
+    };
+
     const typologyLabels = {
         nucleo_consolidado: 'Núcleo Consolidado (Q1)',
         nucleo_heterogeneo: 'Núcleo Heterogêneo (Q2)',
@@ -132,9 +139,16 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                 opacity: 0.75,
             },
             text: points.map(p => (
-                `<span style="font-size: 10px;"><b>${p.titulo}</b><br>PPG: ${p.ppg} (${p.sigla_uni})<br>Região: ${p.regiao} | Nota: ${p.nota_capes}<br>IPG (Centralidade): ${p.centralidade_global} (P${p.centralidade_percentil}%)<br>Densidade: ${p.densidade_local}<br>Integração: ${(p.integracao * 100).toFixed(1)}%</span>`
+                `<span style="font-size: 11px; font-family: Inter, sans-serif;"><b>${p.titulo}</b><br>` +
+                `Autor: <b>${p.autor || 'N/A'}</b> (${p.ano || 'N/A'})<br>` +
+                `PPG: <b>${p.sigla_ppg || p.ppg || 'N/A'}</b> (${p.sigla_uni || p.universidade || 'N/A'})<br>` +
+                `Nota CAPES: <b>${p.nota_capes || 'N/A'}</b> | Região: <b>${p.regiao || 'N/A'}</b><br>` +
+                `IPG (Centralidade): <b>${p.centralidade_global}</b> (Percentil: <b>P${p.centralidade_percentil}%</b>)<br>` +
+                `Densidade Local: <b>${p.densidade_local}</b><br>` +
+                `Integração: <b>${(p.integracao * 100).toFixed(1)}%</b></span>`
             )),
             hoverinfo: 'text',
+            hoverlabel: { font: { size: 11, family: 'Inter, sans-serif' }, bgcolor: '#FFFFFF', bordercolor: typologyColors[quadKey] }
         }));
     }, [filteredChartDocs]);
 
@@ -169,9 +183,15 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                 opacity: 0.8,
             },
             text: points.map(p => (
-                `<span style="font-size: 10px;"><b>${p.titulo}</b><br>PPG: ${p.ppg} (${p.sigla_uni})<br>Região: ${p.regiao} | Nota: ${p.nota_capes}<br>IPG (Centralidade): ${p.centralidade_global}<br>Densidade: ${p.densidade_local}</span>`
+                `<span style="font-size: 11px; font-family: Inter, sans-serif;"><b>${p.titulo}</b><br>` +
+                `Autor: <b>${p.autor || 'N/A'}</b> (${p.ano || 'N/A'})<br>` +
+                `PPG: <b>${p.sigla_ppg || p.ppg || 'N/A'}</b> (${p.sigla_uni || p.universidade || 'N/A'})<br>` +
+                `Nota CAPES: <b>${p.nota_capes || 'N/A'}</b> | Região: <b>${p.regiao || 'N/A'}</b><br>` +
+                `IPG (Centralidade): <b>${p.centralidade_global}</b><br>` +
+                `Densidade Local: <b>${p.densidade_local}</b></span>`
             )),
             hoverinfo: 'text',
+            hoverlabel: { font: { size: 11, family: 'Inter, sans-serif' }, bgcolor: '#FFFFFF', bordercolor: typologyColors[quadKey] }
         }));
     }, [filteredChartDocs]);
 
@@ -202,8 +222,15 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
             groupMap[catKey].total++;
         });
 
-        // Ordenar categorias por total descrescente
-        const sortedCategories = Object.keys(groupMap).sort((a, b) => groupMap[b].total - groupMap[a].total);
+        // Ordenar categorias por total descrescente (ou por Nota 7 -> Nota 3 se for nota_capes)
+        const sortedCategories = Object.keys(groupMap).sort((a, b) => {
+            if (categoryDimension === 'nota_capes') {
+                const numA = parseInt(String(a).replace(/\D/g, ''), 10) || 0;
+                const numB = parseInt(String(b).replace(/\D/g, ''), 10) || 0;
+                return numB - numA;
+            }
+            return groupMap[b].total - groupMap[a].total;
+        });
         const displayCategories = categoryDimension === 'ppg' ? sortedCategories.slice(0, 15) : sortedCategories;
 
         const quadKeys = ['nucleo_consolidado', 'nucleo_heterogeneo', 'especialidade_consolidada', 'periferia_dispersa'];
@@ -216,6 +243,17 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                 return isRelative ? parseFloat(((count / tot) * 100).toFixed(2)) : count;
             });
 
+            const textValues = displayCategories.map(catKey => {
+                const count = groupMap[catKey][quadKey] || 0;
+                const tot = groupMap[catKey].total || 1;
+                if (count === 0) return '';
+                if (isRelative) {
+                    const perc = ((count / tot) * 100).toFixed(1);
+                    return parseFloat(perc) > 2 ? `${perc}%` : '';
+                }
+                return count > 1 ? `${count}` : '';
+            });
+
             const hoverTexts = displayCategories.map(catKey => {
                 const count = groupMap[catKey][quadKey] || 0;
                 const tot = groupMap[catKey].total || 1;
@@ -226,6 +264,9 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
             return {
                 x: displayCategories,
                 y: yValues,
+                text: textValues,
+                textposition: 'inside',
+                textfont: { size: 9, color: typologyColorsDark[quadKey], weight: 'bold' },
                 name: typologyLabels[quadKey],
                 type: 'bar',
                 marker: { color: typologyColors[quadKey] },
@@ -234,17 +275,44 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
             };
         });
 
+        // Rótulos do Total Absoluto da Categoria no topo de cada barra empilhada
+        const maxVol = Math.max(...displayCategories.map(catKey => groupMap[catKey].total));
+        const totalTopY = displayCategories.map(catKey => {
+            if (isRelative) return 103;
+            return groupMap[catKey].total + (maxVol * 0.03);
+        });
+
+        const totalTexts = displayCategories.map(catKey => {
+            const tot = groupMap[catKey].total;
+            return `<b>${tot.toLocaleString()}</b>`;
+        });
+
+        traces.push({
+            x: displayCategories,
+            y: totalTopY,
+            text: totalTexts,
+            mode: 'text',
+            type: 'scatter',
+            name: 'Total da Categoria',
+            textposition: 'top center',
+            textfont: { size: categoryDimension === 'ppg' ? 9 : 11, color: '#0F172A', weight: 'bold' },
+            showlegend: false,
+            hoverinfo: 'none',
+        });
+
         const layout = {
             autosize: true,
-            height: 520,
-            margin: { l: 50, r: 30, b: 110, t: 30 },
+            height: categoryDimension === 'ppg' ? 640 : 540,
+            margin: { l: 50, r: 30, b: categoryDimension === 'ppg' ? 200 : 90, t: 40 },
             barmode: 'stack',
             xaxis: {
                 title: {
                     text: `<b>${categoryDimension === 'regiao' ? 'REGIÃO GEOGRÁFICA' : categoryDimension === 'nota_capes' ? 'ESTRATO DE NOTA CAPES' : 'PROGRAMAS DE PÓS-GRADUAÇÃO (TOP 15 PPGs)'}</b>`,
-                    font: { size: 11, color: '#1E293B' }
+                    font: { size: 11, color: '#1E293B' },
+                    standoff: categoryDimension === 'ppg' ? 25 : 10
                 },
-                tickangle: categoryDimension === 'ppg' ? -45 : 0,
+                tickangle: categoryDimension === 'ppg' ? -90 : 0,
+                tickfont: { size: categoryDimension === 'ppg' ? 8.5 : 10, color: '#334155', weight: 'bold' },
                 automargin: true,
             },
             yaxis: {
@@ -252,10 +320,16 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                     text: isRelative ? '<b>PROPORÇÃO NA CATEGORIA (%)</b>' : '<b>VOLUME DE PUBLICAÇÕES</b>',
                     font: { size: 11, color: '#1E293B' }
                 },
-                range: isRelative ? [0, 100] : undefined,
+                range: isRelative ? [0, 114] : undefined,
                 showgrid: true,
             },
-            legend: { orientation: 'h', y: -0.28, x: 0.5, xanchor: 'center', font: { size: 10 } },
+            legend: {
+                orientation: 'h',
+                y: categoryDimension === 'ppg' ? -0.55 : -0.28,
+                x: 0.5,
+                xanchor: 'center',
+                font: { size: 10 }
+            },
             paper_bgcolor: 'rgba(0,0,0,0)',
             plot_bgcolor: 'rgba(255,255,255,1)',
         };
@@ -603,8 +677,8 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                             {chartView === '2d'
                                 ? 'Mapa Teórico dos 4 Quadrantes (Centralidade vs. Densidade)'
                                 : chartView === '3d'
-                                ? 'Espaço Vetorial Cognitivo 3D (Projeção PCA)'
-                                : 'Distribuição dos 4 Quadrantes por Categoria'}
+                                    ? 'Espaço Vetorial Cognitivo 3D (Projeção PCA)'
+                                    : 'Distribuição dos 4 Quadrantes por Categoria'}
                         </span>
                         <HelpTooltip
                             text="Visualização gráfica do campo semântico. Filtre as publicações exibidas no gráfico por Região, Nota CAPES ou PPG, ou alterne para a visão de barras empilhadas para comparar o volume nos 4 Quadrantes."
@@ -754,7 +828,7 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                         </div>
                     )}
 
-                    <div className="relative w-full h-[520px]">
+                    <div className={`relative w-full ${chartView === 'category_volume' && categoryDimension === 'ppg' ? 'h-[640px]' : 'h-[520px]'}`}>
                         {chartView === '2d' ? (
                             scatter2DData.length > 0 ? (
                                 <Plot

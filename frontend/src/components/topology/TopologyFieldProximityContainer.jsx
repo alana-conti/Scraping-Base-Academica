@@ -88,7 +88,7 @@ export default function TopologyFieldProximityContainer({
                     <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs space-y-2">
                         <div className="flex items-center justify-between border-b pb-2 border-gray-100">
                             <span className="text-xs font-bold text-indigo-900">📊 Histograma de Frequência de Similaridade (2D)</span>
-                            <span className="text-[10px] text-gray-500 font-semibold">Distribuição de Teses por Faixa de IPG</span>
+                            <span className="text-[10px] text-gray-500 font-semibold">Distribuição de Trabalhos por Faixa de IPG</span>
                         </div>
                         <TopologySimilarityHistogramChart
                             summary={summary}

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import Plot from 'react-plotly.js';
 
 const zoneColors = {
@@ -55,6 +55,8 @@ export default function TopologyTargetRadial3DChart({
     centroidType = 'global', // 'global' | 'ppg' | 'regiao' | 'capes'
     selectedGroupKey = '',
 }) {
+    const [showSpheres, setShowSpheres] = useState(true);
+
     const { traces, layout, stats } = useMemo(() => {
         if (!documents || documents.length === 0) return { traces: [], layout: {}, stats: null };
 
@@ -135,35 +137,34 @@ export default function TopologyTargetRadial3DChart({
 
         const plotlyTraces = [];
 
-        // 1. Traces das 3 Zonas de Pontos em 3D
-        Object.keys(grouped).forEach(gKey => {
-            const list = grouped[gKey];
-            if (list.length === 0) return;
-
+        // 1. Esferas Aramadas 3D da Zona (Renderizadas PRIMEIRO no fundo para que os pontos e o hover fiquem POR CIMA)
+        if (showSpheres) {
+            const coreSphere = createSphereMesh(ringCore);
             plotlyTraces.push({
-                x: list.map(d => d.x3D),
-                y: list.map(d => d.y3D),
-                z: list.map(d => d.z3D),
-                mode: 'markers',
-                type: 'scatter3d',
-                name: zoneLabels[gKey],
-                marker: {
-                    size: 5,
-                    color: zoneColors[gKey],
-                    opacity: 0.85,
-                    line: { width: 0.5, color: '#FFFFFF' }
-                },
-                hoverinfo: 'text',
-                hovertext: list.map(d =>
-                    `<span style="font-size:11px;"><b>${d.titulo}</b><br>` +
-                    `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano})<br>` +
-                    `PPG: <b>${d.sigla_ppg || d.ppg}</b> (${d.sigla_uni || d.universidade || 'N/A'})<br>` +
-                    `Similaridade (IPG/IPL): <b>${d.sim.toFixed(4)}</b><br>` +
-                    `Distância ao Centroide: <b>${d.distance.toFixed(4)}</b><br>` +
-                    `Zona 3D: <b>${d.zoneKey === 'nucleo' ? 'Núcleo (≥ P80)' : d.zoneKey === 'periferia' ? 'Periferia (< P20)' : 'Intermediária'}</b></span>`
-                )
+                x: coreSphere.x,
+                y: coreSphere.y,
+                z: coreSphere.z,
+                type: 'surface',
+                name: `Esfera Núcleo (S ≥ ${p80Val.toFixed(4)})`,
+                showscale: false,
+                opacity: 0.12,
+                colorscale: [[0, '#4F46E5'], [1, '#4F46E5']],
+                hoverinfo: 'skip'
             });
-        });
+
+            const periSphere = createSphereMesh(ringPeri);
+            plotlyTraces.push({
+                x: periSphere.x,
+                y: periSphere.y,
+                z: periSphere.z,
+                type: 'surface',
+                name: `Esfera Periferia (S < ${p20Val.toFixed(4)})`,
+                showscale: false,
+                opacity: 0.07,
+                colorscale: [[0, '#D97706'], [1, '#D97706']],
+                hoverinfo: 'skip'
+            });
+        }
 
         // 2. Trace do Ponto Central do Centroide (Estrela 3D na Origem 0,0,0)
         const centroidTitle = centroidType === 'global' ? 'Centroide Geral' : `Centroide de ${selectedGroupKey}`;
@@ -187,34 +188,39 @@ export default function TopologyTargetRadial3DChart({
             hovertext: [`<b>${centroidTitle}</b><br>Origem do Alvo 3D (Distância = 0.0000 | Similaridade = 1.0000)`]
         });
 
-        // 3. Esfera Aramada 3D da Zona 1 (Núcleo — r = ringCore)
-        const coreSphere = createSphereMesh(ringCore);
-        plotlyTraces.push({
-            x: coreSphere.x,
-            y: coreSphere.y,
-            z: coreSphere.z,
-            type: 'surface',
-            name: `Esfera Núcleo (S ≥ ${p80Val.toFixed(4)})`,
-            showscale: false,
-            opacity: 0.12,
-            colorscale: [[0, '#4F46E5'], [1, '#4F46E5']],
-            hoverinfo: 'text',
-            hovertext: `Limite Esférico do Núcleo (Raio = ${ringCore} | S = ${p80Val.toFixed(4)})`
-        });
+        // 3. Traces das 3 Zonas de Pontos de Publicação em 3D (Renderizados POR ÚLTIMO para garantir a sobreposição das legendas)
+        Object.keys(grouped).forEach(gKey => {
+            const list = grouped[gKey];
+            if (list.length === 0) return;
 
-        // 4. Esfera Aramada 3D da Zona 2/3 (Periferia — r = ringPeri)
-        const periSphere = createSphereMesh(ringPeri);
-        plotlyTraces.push({
-            x: periSphere.x,
-            y: periSphere.y,
-            z: periSphere.z,
-            type: 'surface',
-            name: `Esfera Periferia (S < ${p20Val.toFixed(4)})`,
-            showscale: false,
-            opacity: 0.07,
-            colorscale: [[0, '#D97706'], [1, '#D97706']],
-            hoverinfo: 'text',
-            hovertext: `Limite Esférico da Periferia (Raio = ${ringPeri} | S = ${p20Val.toFixed(4)})`
+            plotlyTraces.push({
+                x: list.map(d => d.x3D),
+                y: list.map(d => d.y3D),
+                z: list.map(d => d.z3D),
+                mode: 'markers',
+                type: 'scatter3d',
+                name: zoneLabels[gKey],
+                marker: {
+                    size: 6,
+                    color: zoneColors[gKey],
+                    opacity: 0.85,
+                    line: { width: 0.5, color: '#FFFFFF' }
+                },
+                hoverinfo: 'text',
+                hovertext: list.map(d =>
+                    `<span style="font-size:11px; font-family:Inter,sans-serif;">` +
+                    `<b>${d.titulo}</b><br>` +
+                    `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano || 'N/A'})<br>` +
+                    `PPG: <b>${d.sigla_ppg || d.ppg || 'N/A'}</b> (${d.sigla_uni || d.universidade || 'N/A'})<br>` +
+                    `Nota CAPES: <b>${d.nota_capes || 'N/A'}</b> | Região: <b>${d.regiao || 'N/A'}</b><br>` +
+                    `Similaridade (${centroidType === 'global' ? 'IPG' : 'IPL'}): <b>${d.sim.toFixed(4)}</b> (Percentil: <b>P${d.centralidade_percentil ?? 'N/A'}%</b>)<br>` +
+                    `Distância ao Centroide: <b>${d.distance.toFixed(4)}</b><br>` +
+                    `Densidade Semântica: <b>${(d.densidade_local ?? d.density ?? 0).toFixed(4)}</b><br>` +
+                    `Zona 3D: <b>${d.zoneKey === 'nucleo' ? 'Núcleo (Top 20% ≥ P80)' : d.zoneKey === 'periferia' ? 'Periferia (Bottom 20% < P20)' : 'Zona Intermediária'}</b>` +
+                    `</span>`
+                ),
+                hoverlabel: { font: { size: 11, family: 'Inter, sans-serif' }, bgcolor: '#FFFFFF', bordercolor: zoneColors[gKey], namelength: -1 }
+            });
         });
 
         const maxExtent = ringPeri * 1.2;
@@ -223,6 +229,14 @@ export default function TopologyTargetRadial3DChart({
             autosize: true,
             height: 520,
             margin: { l: 20, r: 20, b: 20, t: 30 },
+            hovermode: 'closest',
+            hoverlabel: {
+                bgcolor: '#FFFFFF',
+                bordercolor: '#312E81',
+                font: { family: 'Inter, sans-serif', size: 11, color: '#0F172A' },
+                align: 'left',
+                namelength: -1
+            },
             scene: {
                 xaxis: { title: 'Eixo X 3D', range: [-maxExtent, maxExtent], gridcolor: '#E2E8F0' },
                 yaxis: { title: 'Eixo Y 3D', range: [-maxExtent, maxExtent], gridcolor: '#E2E8F0' },
@@ -252,7 +266,7 @@ export default function TopologyTargetRadial3DChart({
                 periCount
             }
         };
-    }, [documents, centroidType, selectedGroupKey]);
+    }, [documents, centroidType, selectedGroupKey, showSpheres]);
 
     if (!traces || traces.length === 0) {
         return (
@@ -264,6 +278,21 @@ export default function TopologyTargetRadial3DChart({
 
     return (
         <div className="space-y-3">
+            {/* Controles de Visualização 3D */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-2 bg-indigo-50/50 rounded-xl border border-indigo-100 text-xs">
+                <div className="flex items-center gap-2">
+                    <span className="font-bold text-indigo-900">Visualização Tridimensional:</span>
+                    <span className="text-[11px] text-gray-500 font-medium">Origem (0,0,0) é o Centroide</span>
+                </div>
+                <button
+                    onClick={() => setShowSpheres(prev => !prev)}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5 ${showSpheres ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50'}`}
+                >
+                    <span>🌐 Esferas 3D de Fronteira:</span>
+                    <span className="uppercase font-black">{showSpheres ? 'EXIBIR (ON)' : 'OCULTAR (OFF)'}</span>
+                </button>
+            </div>
+
             {stats && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                     <div className="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 flex flex-col">
