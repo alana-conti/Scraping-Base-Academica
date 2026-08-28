@@ -3,11 +3,15 @@ from sqlalchemy.orm import sessionmaker
 from .models import Base
 import os
 
-# Create database in the root project folder
+# Create database in the root project folder (default)
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "academic_data.db")
-DATABASE_URL = f"sqlite:///{DB_PATH}"
+# Permite override via env var (necessário para Docker: DATABASE_URL=sqlite:////app/academic_data.db ou postgres)
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DB_PATH}")
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+# SQLite precisa de check_same_thread=False; outros bancos (postgres) não usam
+_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+
+engine = create_engine(DATABASE_URL, connect_args=_connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def get_db():

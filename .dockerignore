@@ -1,0 +1,39 @@
+# Root .dockerignore — afeta build do backend (context: .)
+.git
+.gitattributes
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+*.log
+.pytest_cache
+
+# DB grande (803MB) — fornecido via bind mount, não copiar para imagem
+academic_data.db
+academic_data.db-shm
+academic_data.db-wal
+*.sqlite3
+
+# Node / Frontend (não necessário no backend)
+node_modules
+frontend/node_modules
+frontend/dist
+frontend/build
+frontend/.vite
+
+# Artefatos locais
+downloads_pdfs
+pdf_downloads
+full_papers
+tmp
+scratch
+graphify-out
+Informações PPGs.xlsx
+*.docx
+
+# OS
+.DS_Store
+Thumbs.db
+.vscode
+.idea
