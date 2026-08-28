@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import ForceGraph2D from 'react-force-graph-2d';
-import { 
-    BookOpen, Network, Search, AlertCircle, Sparkles, 
+import {
+    BookOpen, Network, Search, AlertCircle, Sparkles,
     RefreshCw, Award, Download, Clock, Layers, X, PieChart, Building2,
     Sliders, Info, FileText, Camera
 } from 'lucide-react';
-import { 
-    getCitationNetwork, getCitationsList, getCitationAnalyticsSummary, exportCitationNetwork 
+import {
+    getCitationNetwork, getCitationsList, getCitationAnalyticsSummary, exportCitationNetwork
 } from '../services/api';
 
 const WORK_TYPE_LEGEND = [
@@ -25,7 +25,7 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
     const [minCoCitation, setMinCoCitation] = useState(2);
     const [limitNodes, setLimitNodes] = useState(25); // Padrão de nós ou trabalhos
     const [refsPerPub, setRefsPerPub] = useState(5); // Seleção da quantia de referências por trabalho
-    
+
     // Controles de Visualização dos Nós e Física D3
     const [nodeScale, setNodeScale] = useState(0.6); // Nós menores por padrão
     const [repulsionForce, setRepulsionForce] = useState(-140); // Força equilibrada
@@ -302,16 +302,15 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                         </p>
                     </div>
                 </div>
-                
+
                 {/* Abas */}
                 {!listOnly && <div className="flex bg-gray-100 p-1 rounded-xl gap-1">
                     <button
                         onClick={() => setActiveTab('network')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                            activeTab === 'network' 
-                                ? 'bg-white text-indigo-600 shadow-sm' 
-                                : 'text-gray-500 hover:text-gray-900'
-                        }`}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'network'
+                            ? 'bg-white text-indigo-600 shadow-sm'
+                            : 'text-gray-500 hover:text-gray-900'
+                            }`}
                     >
                         <Network size={14} />
                         <span>Redes de Citação</span>
@@ -319,11 +318,10 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
 
                     <button
                         onClick={() => setActiveTab('analytics')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                            activeTab === 'analytics' 
-                                ? 'bg-white text-indigo-600 shadow-sm' 
-                                : 'text-gray-500 hover:text-gray-900'
-                        }`}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeTab === 'analytics'
+                            ? 'bg-white text-indigo-600 shadow-sm'
+                            : 'text-gray-500 hover:text-gray-900'
+                            }`}
                     >
                         <Clock size={14} />
                         <span>Painel &amp; Idade das Referências</span>
@@ -421,7 +419,7 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                                                     ? 'Todos os autores (visão geral)'
                                                     : networkType === 'co_citation_works'
                                                         ? 'Todas as obras (visão geral)'
-                                                    : 'Exibir Todos os Nós (Sem Limite)'}
+                                                        : 'Exibir Todos os Nós (Sem Limite)'}
                                             </option>
                                         </select>
                                     </div>
@@ -530,7 +528,7 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                     {/* Card Explicativo com Título Minimalista Preto (Design Limpo) */}
                     {showExplanation && (
                         <div className="bg-slate-50 border border-slate-200/80 rounded-xl shadow-sm p-4 animate-in fade-in duration-300 relative">
-                            <button 
+                            <button
                                 onClick={() => setShowExplanation(false)}
                                 className="absolute top-3 right-3 text-slate-400 hover:text-black transition-colors"
                             >
@@ -607,64 +605,82 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                                 </div>
                             )}
 
-                            {/* Legenda Dinâmica baseada no tipo de rede */}
-                            <div className="mt-3 text-[10px] text-gray-500 flex flex-wrap items-center gap-3 bg-slate-50 p-2.5 rounded-lg border border-gray-100">
-                                <span className="font-bold text-gray-700">Legenda:</span>
-                                {networkType === 'publication_reference_bipartite' && (
-                                    <>
-                                        <span className="flex items-center gap-1.5 font-bold text-indigo-700">
-                                            <span className="w-3 h-3 rounded-full bg-[#6366f1]"></span> Trabalhos do Acervo (Ambos Azuis)
+                            {/* Legenda Dinâmica Minimalista e Padronizada */}
+                            <div className="mt-3 text-xs text-gray-600 flex flex-wrap items-center justify-between gap-3 bg-slate-50/80 px-3.5 py-2.5 rounded-xl border border-gray-100 shadow-2xs">
+                                <div className="flex flex-wrap items-center gap-4">
+                                    <span className="font-bold text-gray-800 uppercase tracking-wider text-[10px]">Legenda:</span>
+                                    {networkType === 'publication_reference_bipartite' && (
+                                        <>
+                                            <span className="flex items-center gap-2 text-[11px] font-semibold text-gray-700">
+                                                <span className="w-2.5 h-2.5 rounded-full bg-[#6366f1] ring-2 ring-indigo-100"></span>
+                                                Trabalhos do Acervo
+                                            </span>
+                                            <span className="flex items-center gap-2 text-[11px] font-semibold text-gray-700">
+                                                <span className="w-2.5 h-2.5 rounded-full bg-[#10b981] ring-2 ring-emerald-100"></span>
+                                                Referências Externas
+                                            </span>
+                                            <span className="flex items-center gap-2 text-[11px] font-semibold text-gray-700">
+                                                <span className="w-4 h-0.5 rounded bg-[#ef4444]"></span>
+                                                Citação Direta (Entre o Acervo)
+                                            </span>
+                                        </>
+                                    )}
+                                    {networkType === 'co_citation_authors' && (
+                                        <>
+                                            <span className="flex items-center gap-2 text-[11px] font-semibold text-gray-700">
+                                                <span className="w-2.5 h-2.5 rounded-full bg-[#6366f1]"></span> Cluster A
+                                            </span>
+                                            <span className="flex items-center gap-2 text-[11px] font-semibold text-gray-700">
+                                                <span className="w-2.5 h-2.5 rounded-full bg-[#10b981]"></span> Cluster B
+                                            </span>
+                                            <span className="flex items-center gap-2 text-[11px] font-semibold text-gray-700">
+                                                <span className="w-2.5 h-2.5 rounded-full bg-[#f59e0b]"></span> Cluster C
+                                            </span>
+                                        </>
+                                    )}
+                                    {networkType === 'bibliographic_coupling_ppgs' && (
+                                        <span className="flex items-center gap-2 text-[11px] font-semibold text-gray-700">
+                                            <span className="w-2.5 h-2.5 rounded-full bg-[#8b5cf6] ring-2 ring-purple-100"></span>
+                                            PPG (Universidade)
                                         </span>
-                                        <span className="flex items-center gap-1.5">
-                                            <span className="w-3 h-3 rounded-full bg-[#10b981]"></span> Referência Externa Citada
-                                        </span>
-                                        <span className="flex items-center gap-1.5 font-black text-red-600">
-                                            <span className="w-4 h-0.5 bg-[#ef4444]"></span> Citação interna entre teses/dissertações do banco
-                                        </span>
-                                    </>
-                                )}
+                                    )}
+                                    {networkType === 'co_citation_works' && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {WORK_TYPE_LEGEND.map(item => {
+                                                const isActive = !hiddenWorkTypes.includes(item.type);
+                                                return (
+                                                    <button
+                                                        key={item.type}
+                                                        type="button"
+                                                        onClick={() => toggleWorkType(item.type)}
+                                                        aria-pressed={isActive}
+                                                        title={`${isActive ? 'Ocultar' : 'Exibir'} ${item.label}`}
+                                                        className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium transition-all ${isActive ? 'bg-white text-gray-700 border border-gray-200 shadow-2xs' : 'text-gray-400 line-through bg-gray-100/60 border border-transparent'}`}
+                                                    >
+                                                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }}></span>
+                                                        {item.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Descritivo Secundário Discreto */}
                                 {networkType === 'co_citation_authors' && (
-                                    <>
-                                        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-[#6366f1]"></span> Cluster A</span>
-                                        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-[#10b981]"></span> Cluster B</span>
-                                        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-[#f59e0b]"></span> Cluster C</span>
-                                        <span className="ml-auto font-medium">Comunidades Louvain ponderadas</span>
-                                    </>
+                                    <span className="text-[10px] text-gray-400 font-medium">Comunidades Louvain ponderadas</span>
                                 )}
                                 {networkType === 'bibliographic_coupling_ppgs' && (
-                                    <>
-                                        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-[#8b5cf6]"></span> PPG (Universidade)</span>
-                                        <span className="ml-auto font-medium">Rótulos no formato SIGLA_PPG (SIGLA_UNI)</span>
-                                    </>
+                                    <span className="text-[10px] text-gray-400 font-medium">Formato: SIGLA_PPG (UNIVERSIDADE)</span>
                                 )}
-                                {networkType === 'co_citation_works' && (
-                                    <>
-                                        {WORK_TYPE_LEGEND.map(item => {
-                                            const isActive = !hiddenWorkTypes.includes(item.type);
-                                            return (
-                                            <button
-                                                key={item.type}
-                                                type="button"
-                                                onClick={() => toggleWorkType(item.type)}
-                                                aria-pressed={isActive}
-                                                title={`${isActive ? 'Ocultar' : 'Exibir'} ${item.label}`}
-                                                className={`flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors ${isActive ? 'text-gray-700 hover:bg-white' : 'text-gray-400 line-through hover:bg-white/70'}`}
-                                            >
-                                                <span className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }}></span>
-                                                {item.label}
-                                            </button>
-                                            );
-                                        })}
-                                        {hiddenWorkTypes.length > 0 && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setHiddenWorkTypes([])}
-                                                className="ml-auto rounded-md bg-white px-2 py-1 font-bold text-indigo-700 hover:bg-indigo-50"
-                                            >
-                                                Exibir todos
-                                            </button>
-                                        )}
-                                    </>
+                                {networkType === 'co_citation_works' && hiddenWorkTypes.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setHiddenWorkTypes([])}
+                                        className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
+                                    >
+                                        Exibir todos
+                                    </button>
                                 )}
                             </div>
                         </div>
@@ -674,7 +690,7 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                             {/* Drawer do Nó Selecionado */}
                             {selectedNode ? (
                                 <div className="bg-slate-900 text-white rounded-xl shadow-md p-5 relative animate-in fade-in duration-200 border border-slate-800">
-                                    <button 
+                                    <button
                                         onClick={() => setSelectedNode(null)}
                                         className="absolute top-4 right-4 text-slate-400 hover:text-white"
                                     >
@@ -714,13 +730,13 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                                                 <p className="text-xs text-gray-400">Processando rede...</p>
                                             ) : (
                                                 sortedByDegree.map((node, i) => (
-                                                    <div 
-                                                        key={node.id} 
+                                                    <div
+                                                        key={node.id}
                                                         onClick={() => setSelectedNode(node)}
                                                         className="flex items-center justify-between p-2.5 bg-slate-50 hover:bg-indigo-50 rounded-lg transition-all cursor-pointer group"
                                                     >
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-[10px] font-black text-indigo-500 w-4">{i+1}.</span>
+                                                            <span className="text-[10px] font-black text-indigo-500 w-4">{i + 1}.</span>
                                                             <span className="text-xs font-bold text-gray-800 group-hover:text-indigo-900 truncate max-w-[140px]" title={node.name}>
                                                                 {node.name}
                                                             </span>
@@ -746,13 +762,13 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                                                     <p className="text-xs text-gray-400">Sem métricas de intermediação.</p>
                                                 ) : (
                                                     sortedByBetweenness.map((node, i) => (
-                                                        <div 
-                                                            key={node.id} 
+                                                        <div
+                                                            key={node.id}
                                                             onClick={() => setSelectedNode(node)}
                                                             className="flex items-center justify-between p-2.5 bg-slate-50 hover:bg-teal-50 rounded-lg transition-all cursor-pointer group"
                                                         >
                                                             <div className="flex items-center gap-2">
-                                                                <span className="text-[10px] font-black text-teal-500 w-4">{i+1}.</span>
+                                                                <span className="text-[10px] font-black text-teal-500 w-4">{i + 1}.</span>
                                                                 <span className="text-xs font-bold text-gray-800 group-hover:text-teal-900 truncate max-w-[140px]" title={node.name}>
                                                                     {node.name}
                                                                 </span>
@@ -896,8 +912,8 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                                                         <span className="text-indigo-600">{item.quantidade} ({pct}%)</span>
                                                     </div>
                                                     <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                                                        <div 
-                                                            className="bg-indigo-600 h-2.5 rounded-full transition-all" 
+                                                        <div
+                                                            className="bg-indigo-600 h-2.5 rounded-full transition-all"
                                                             style={{ width: `${Math.min(100, pct * 2.5)}%` }}
                                                         ></div>
                                                     </div>

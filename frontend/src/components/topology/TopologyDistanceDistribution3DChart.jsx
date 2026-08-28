@@ -93,38 +93,39 @@ export default function TopologyDistanceDistribution3DChart({
 
         const plotlyTraces = [];
 
-        // 1. Traces dos pontos das 3 Zonas no Espaço 3D
-        Object.keys(grouped).forEach(gKey => {
-            const list = grouped[gKey];
-            if (list.length === 0) return;
+        // Min/Max de Y e Z para construir os planos verticais 3D de corte
+        const minY = Math.min(...processedDocs.map(d => d.density));
+        const maxY = Math.max(...processedDocs.map(d => d.density));
+        const minZ = Math.min(...processedDocs.map(d => d.zVar));
+        const maxZ = Math.max(...processedDocs.map(d => d.zVar));
 
-            plotlyTraces.push({
-                x: list.map(d => d.sim),
-                y: list.map(d => d.density),
-                z: list.map(d => d.zVar),
-                mode: 'markers',
-                type: 'scatter3d',
-                name: zoneLabels[gKey],
-                marker: {
-                    size: 5,
-                    color: zoneColors[gKey],
-                    opacity: 0.85,
-                    line: { width: 0.5, color: '#FFFFFF' }
-                },
-                hoverinfo: 'text',
-                hovertext: list.map(d =>
-                    `<span style="font-size:11px;"><b>${d.titulo}</b><br>` +
-                    `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano})<br>` +
-                    `PPG: <b>${d.sigla_ppg || d.ppg}</b> (${d.sigla_uni || d.universidade || 'N/A'})<br>` +
-                    `Similaridade (Eixo X): <b>${d.sim.toFixed(4)}</b><br>` +
-                    `Densidade (Eixo Y): <b>${d.density.toFixed(4)}</b><br>` +
-                    `Variabilidade PCA 3 (Eixo Z): <b>${d.zVar.toFixed(4)}</b><br>` +
-                    `Zona: <b>${d.zoneKey === 'nucleo' ? 'Núcleo (≥ P80)' : d.zoneKey === 'periferia' ? 'Periferia (< P20)' : 'Intermediária'}</b></span>`
-                )
-            });
+        // 1. Plano 3D de Corte do Núcleo (X = P80) — Renderizado PRIMEIRO para ficar ao fundo
+        plotlyTraces.push({
+            x: [[p80Val, p80Val], [p80Val, p80Val]],
+            y: [[minY, maxY], [minY, maxY]],
+            z: [[minZ, minZ], [maxZ, maxZ]],
+            type: 'surface',
+            name: `Plano Núcleo (S = ${p80Val.toFixed(4)})`,
+            showscale: false,
+            opacity: 0.20,
+            colorscale: [[0, '#4F46E5'], [1, '#4F46E5']],
+            hoverinfo: 'skip'
         });
 
-        // 2. Trace do Ponto do Centroide Real em 3D
+        // 2. Plano 3D de Corte da Periferia (X = P20) — Renderizado SEGUNDO no fundo
+        plotlyTraces.push({
+            x: [[p20Val, p20Val], [p20Val, p20Val]],
+            y: [[minY, maxY], [minY, maxY]],
+            z: [[minZ, minZ], [maxZ, maxZ]],
+            type: 'surface',
+            name: `Plano Periferia (S = ${p20Val.toFixed(4)})`,
+            showscale: false,
+            opacity: 0.20,
+            colorscale: [[0, '#D97706'], [1, '#D97706']],
+            hoverinfo: 'skip'
+        });
+
+        // 3. Trace do Ponto do Centroide Real em 3D
         const centroidTitle = centroidType === 'global' ? 'Centroide Geral' : `Centroide de ${selectedGroupKey}`;
         plotlyTraces.push({
             x: [meanSim],
@@ -146,38 +147,38 @@ export default function TopologyDistanceDistribution3DChart({
             hovertext: [`<b>${centroidTitle}</b><br>Similaridade Média: <b>${meanSim.toFixed(4)}</b><br>Densidade Média: <b>${meanDens.toFixed(4)}</b>`]
         });
 
-        // Min/Max de Y e Z para construir os planos verticais 3D de corte
-        const minY = Math.min(...processedDocs.map(d => d.density));
-        const maxY = Math.max(...processedDocs.map(d => d.density));
-        const minZ = Math.min(...processedDocs.map(d => d.zVar));
-        const maxZ = Math.max(...processedDocs.map(d => d.zVar));
+        // 4. Traces dos pontos das 3 Zonas no Espaço 3D — Renderizados POR ÚLTIMO para garantir que fiquem no topo
+        Object.keys(grouped).forEach(gKey => {
+            const list = grouped[gKey];
+            if (list.length === 0) return;
 
-        // 3. Plano 3D de Corte do Núcleo (X = P80)
-        plotlyTraces.push({
-            x: [[p80Val, p80Val], [p80Val, p80Val]],
-            y: [[minY, maxY], [minY, maxY]],
-            z: [[minZ, minZ], [maxZ, maxZ]],
-            type: 'surface',
-            name: `Plano Núcleo (S = ${p80Val.toFixed(4)})`,
-            showscale: false,
-            opacity: 0.25,
-            colorscale: [[0, '#4F46E5'], [1, '#4F46E5']],
-            hoverinfo: 'text',
-            hovertext: `Fronteira 3D do Núcleo (Top 20% | S = ${p80Val.toFixed(4)})`
-        });
-
-        // 4. Plano 3D de Corte da Periferia (X = P20)
-        plotlyTraces.push({
-            x: [[p20Val, p20Val], [p20Val, p20Val]],
-            y: [[minY, maxY], [minY, maxY]],
-            z: [[minZ, minZ], [maxZ, maxZ]],
-            type: 'surface',
-            name: `Plano Periferia (S = ${p20Val.toFixed(4)})`,
-            showscale: false,
-            opacity: 0.25,
-            colorscale: [[0, '#D97706'], [1, '#D97706']],
-            hoverinfo: 'text',
-            hovertext: `Fronteira 3D da Periferia (Bottom 20% | S = ${p20Val.toFixed(4)})`
+            plotlyTraces.push({
+                x: list.map(d => d.sim),
+                y: list.map(d => d.density),
+                z: list.map(d => d.zVar),
+                mode: 'markers',
+                type: 'scatter3d',
+                name: zoneLabels[gKey],
+                marker: {
+                    size: 6,
+                    color: zoneColors[gKey],
+                    opacity: 0.85,
+                    line: { width: 0.5, color: '#FFFFFF' }
+                },
+                hoverinfo: 'text',
+                hovertext: list.map(d =>
+                    `<span style="font-size:11px; font-family:Inter,sans-serif;">` +
+                    `<b>${d.titulo}</b><br>` +
+                    `Autor: <b>${d.autor || 'N/A'}</b> (${d.ano || 'N/A'})<br>` +
+                    `PPG: <b>${d.sigla_ppg || d.ppg || 'N/A'}</b> (${d.sigla_uni || d.universidade || 'N/A'})<br>` +
+                    `Nota CAPES: <b>${d.nota_capes || 'N/A'}</b> | Região: <b>${d.regiao || 'N/A'}</b><br>` +
+                    `Similaridade (Eixo X): <b>${d.sim.toFixed(4)}</b> (Percentil: <b>P${d.centralidade_percentil ?? 'N/A'}%</b>)<br>` +
+                    `Densidade Semântica (Eixo Y): <b>${d.density.toFixed(4)}</b><br>` +
+                    `Variabilidade PCA 3 (Eixo Z): <b>${d.zVar.toFixed(4)}</b><br>` +
+                    `Zona: <b>${d.zoneKey === 'nucleo' ? 'Núcleo (Top 20% ≥ P80)' : d.zoneKey === 'periferia' ? 'Periferia (Bottom 20% < P20)' : 'Zona Intermediária'}</b></span>`
+                ),
+                hoverlabel: { font: { size: 11, family: 'Inter, sans-serif' }, bgcolor: '#FFFFFF', bordercolor: zoneColors[gKey], namelength: -1 }
+            });
         });
 
         const simLabel = centroidType === 'ppg' ? 'IPLPPG' : centroidType === 'regiao' ? 'IPLRG' : centroidType === 'capes' ? 'IPLNC' : 'IPG (CENTRALIDADE)';
@@ -186,6 +187,14 @@ export default function TopologyDistanceDistribution3DChart({
             autosize: true,
             height: 520,
             margin: { l: 20, r: 20, b: 20, t: 30 },
+            hovermode: 'closest',
+            hoverlabel: {
+                bgcolor: '#FFFFFF',
+                bordercolor: '#312E81',
+                font: { family: 'Inter, sans-serif', size: 11, color: '#0F172A' },
+                align: 'left',
+                namelength: -1
+            },
             scene: {
                 xaxis: { title: `Similaridade (${simLabel})`, gridcolor: '#E2E8F0' },
                 yaxis: { title: 'Densidade Semântica', gridcolor: '#E2E8F0' },

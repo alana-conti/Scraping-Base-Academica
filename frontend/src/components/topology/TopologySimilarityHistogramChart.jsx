@@ -138,62 +138,12 @@ export default function TopologySimilarityHistogramChart({
         });
         const globalTrend = computeSmoothedTrend(globalCounts, 2);
 
-        // Agrupar cores das barras por zona
-        const barColors = histogramData.map(item => {
-            const mid = (item.min_sim + item.max_sim) / 2;
-            if (mid >= p80Val) return zoneColors.nucleo;
-            if (mid < p20Val) return zoneColors.periferia;
-            return zoneColors.intermediario;
-        });
-
         const targetCounts = histogramData.map(d => d.count);
         const groupTrend = computeSmoothedTrend(targetCounts, 2);
 
-        const plotlyTraces = [
-            // Trace 1: Barras do Histograma (do Grupo Selecionado ou do Campo)
-            {
-                x: histogramData.map(d => d.bin_label),
-                y: targetCounts,
-                text: targetCounts.map(c => c > 0 ? `${c}` : ''),
-                textposition: 'outside',
-                textfont: { size: 9, color: '#1E293B', weight: 'bold' },
-                type: 'bar',
-                name: isGroupMode ? `Publicações do Grupo (${selectedGroupKey})` : 'Quantidade de Publicações',
-                marker: {
-                    color: barColors,
-                    opacity: 0.82,
-                    line: { width: 0.5, color: '#FFFFFF' }
-                },
-                hoverinfo: 'text',
-                hovertext: histogramData.map(d =>
-                    `<span style="font-size:11px;"><b>Faixa de Similaridade: ${d.bin_label}</b><br>` +
-                    `Publicações do Grupo: <b>${d.count}</b><br>` +
-                    `Proporção no Grupo: <b>${d.percentage}%</b><br>` +
-                    `Enquadramento: <b>${d.zona_label}</b></span>`
-                )
-            },
-            // Trace 2: Linha de Tendência / Dispersão do Grupo (Roxo)
-            {
-                x: histogramData.map(d => d.bin_label),
-                y: groupTrend,
-                mode: 'lines',
-                type: 'scatter',
-                name: isGroupMode ? `Linha de Dispersão: ${selectedGroupKey}` : 'Linha de Dispersão (KDE)',
-                line: {
-                    color: '#7C3AED',
-                    width: 3,
-                    shape: 'spline'
-                },
-                hoverinfo: 'text',
-                hovertext: histogramData.map((d, i) =>
-                    `<span style="font-size:11px;"><b>Tendência do Grupo (${selectedGroupKey || 'Campo'})</b><br>` +
-                    `Faixa: <b>${d.bin_label}</b><br>` +
-                    `Frequência Estimada: <b>${groupTrend[i]} publicações</b></span>`
-                )
-            }
-        ];
+        const plotlyTraces = [];
 
-        // Trace 3: Se for modo de grupo, adicionar a Linha Global de Referência PONTILHADA
+        // Trace 1: Se for modo de grupo, adicionar a Linha Global de Referência PONTILHADA primeiro (no fundo)
         if (isGroupMode) {
             plotlyTraces.push({
                 x: histogramData.map(d => d.bin_label),
@@ -203,7 +153,7 @@ export default function TopologySimilarityHistogramChart({
                 name: 'Referência Média Global (Linha Pontilhada)',
                 line: {
                     color: '#64748B',
-                    width: 2.5,
+                    width: 2.2,
                     dash: 'dash',
                     shape: 'spline'
                 },
@@ -216,12 +166,112 @@ export default function TopologySimilarityHistogramChart({
             });
         }
 
+        // Trace 2: Linha de Tendência / Dispersão do Grupo (Roxo)
+        plotlyTraces.push({
+            x: histogramData.map(d => d.bin_label),
+            y: groupTrend,
+            mode: 'lines',
+            type: 'scatter',
+            name: isGroupMode ? `Linha de Dispersão: ${selectedGroupKey}` : 'Linha de Dispersão (KDE)',
+            line: {
+                color: '#7C3AED',
+                width: 3,
+                shape: 'spline'
+            },
+            hoverinfo: 'text',
+            hovertext: histogramData.map((d, i) =>
+                `<span style="font-size:11px;"><b>Tendência do Grupo (${selectedGroupKey || 'Campo'})</b><br>` +
+                `Faixa: <b>${d.bin_label}</b><br>` +
+                `Frequência Estimada: <b>${groupTrend[i]} publicações</b></span>`
+            )
+        });
+
+        // Separar barras em 3 traces distintas para exibir 3 quadrados coloridos na legenda
+        const nucleoCounts = histogramData.map(d => d.zona === 'nucleo' ? d.count : null);
+        const interCounts = histogramData.map(d => d.zona === 'intermediario' ? d.count : null);
+        const periferiaCounts = histogramData.map(d => d.zona === 'periferia' ? d.count : null);
+
+        // Trace 3: Barras do Núcleo (Top 20% - Indigo)
+        plotlyTraces.push({
+            x: histogramData.map(d => d.bin_label),
+            y: nucleoCounts,
+            type: 'bar',
+            name: 'Núcleo (Top 20%)',
+            marker: {
+                color: zoneColors.nucleo,
+                opacity: 0.85,
+                line: { width: 0.5, color: '#FFFFFF' }
+            },
+            hoverinfo: 'text',
+            hovertext: histogramData.map(d => d.zona === 'nucleo' ?
+                `<span style="font-size:11px;"><b>Faixa de Similaridade: ${d.bin_label}</b><br>` +
+                `Publicações no Núcleo: <b>${d.count}</b><br>` +
+                `Proporção: <b>${d.percentage}%</b><br>` +
+                `Enquadramento: <b>${d.zona_label}</b></span>` : null
+            )
+        });
+
+        // Trace 4: Barras da Zona Intermediária (60% Centrais - Sky Blue)
+        plotlyTraces.push({
+            x: histogramData.map(d => d.bin_label),
+            y: interCounts,
+            type: 'bar',
+            name: 'Zona Intermediária (60%)',
+            marker: {
+                color: zoneColors.intermediario,
+                opacity: 0.85,
+                line: { width: 0.5, color: '#FFFFFF' }
+            },
+            hoverinfo: 'text',
+            hovertext: histogramData.map(d => d.zona === 'intermediario' ?
+                `<span style="font-size:11px;"><b>Faixa de Similaridade: ${d.bin_label}</b><br>` +
+                `Publicações Intermediárias: <b>${d.count}</b><br>` +
+                `Proporção: <b>${d.percentage}%</b><br>` +
+                `Enquadramento: <b>${d.zona_label}</b></span>` : null
+            )
+        });
+
+        // Trace 5: Barras da Periferia (Bottom 20% - Amber/Laranja)
+        plotlyTraces.push({
+            x: histogramData.map(d => d.bin_label),
+            y: periferiaCounts,
+            type: 'bar',
+            name: 'Periferia (Bottom 20%)',
+            marker: {
+                color: zoneColors.periferia,
+                opacity: 0.85,
+                line: { width: 0.5, color: '#FFFFFF' }
+            },
+            hoverinfo: 'text',
+            hovertext: histogramData.map(d => d.zona === 'periferia' ?
+                `<span style="font-size:11px;"><b>Faixa de Similaridade: ${d.bin_label}</b><br>` +
+                `Publicações na Periferia: <b>${d.count}</b><br>` +
+                `Proporção: <b>${d.percentage}%</b><br>` +
+                `Enquadramento: <b>${d.zona_label}</b></span>` : null
+            )
+        });
+
+        // Trace 6: Rótulos Numéricos de Frequência das Barras (Trazidos para a FRENTE)
+        plotlyTraces.push({
+            x: histogramData.map(d => d.bin_label),
+            y: targetCounts,
+            text: targetCounts.map(c => c > 0 ? `${c}` : ''),
+            mode: 'text',
+            type: 'scatter',
+            name: 'Rótulos de Frequência',
+            textposition: 'top center',
+            textfont: { size: 9.5, color: '#0F172A', weight: 'bold', family: 'Inter, sans-serif' },
+            showlegend: false,
+            hoverinfo: 'none',
+        });
+
         const simTypeLabel = centroidType === 'ppg' ? 'IPLPPG' : centroidType === 'regiao' ? 'IPLRG' : centroidType === 'capes' ? 'IPLNC' : 'IPG';
         const groupTitleStr = isGroupMode ? ` — Grupo: ${selectedGroupKey}` : '';
 
         const pLayout = {
             autosize: true,
             height: 460,
+            barmode: 'overlay',
             margin: { l: 50, r: 30, b: 70, t: 30 },
             xaxis: {
                 title: { text: `<b>FAIXA DE SIMILARIDADE COSSENO (${simTypeLabel} PASSO 0,02${groupTitleStr})</b>`, font: { size: 11, color: '#1E293B' } },
@@ -282,7 +332,7 @@ export default function TopologySimilarityHistogramChart({
                     </div>
                     <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 flex flex-col">
                         <span className="text-[10px] text-emerald-600 font-bold uppercase">Publicações do Grupo</span>
-                        <span className="text-base font-extrabold text-emerald-950">{stats.total} teses</span>
+                        <span className="text-base font-extrabold text-emerald-950">{stats.total} trabalhos</span>
                         <span className="text-[10px] text-gray-500 font-medium">{stats.isGroupMode ? 'Amostra do Grupo' : '100% do Campo'}</span>
                     </div>
                 </div>
