@@ -63,19 +63,20 @@ const Dashboard = () => {
             );
 
             if (searchMode === 'semantic' && searchTerm.trim().length > 2) {
-                // Busca Semântica
+                // Busca Semântica — include_ipg true pois coluna IPG visível
                 const response = await getSemanticSearch(
                     searchTerm,
                     filters.universidade || null,
                     filters.ppg || null,
                     PAGE_SIZE, // limit
                     activeTab, // type
-                    skip       // skip
+                    skip,       // skip
+                    { includeIpg: true }
                 );
                 setPublications(response.data);
                 setTotalCount(response.total);
             } else {
-                // Busca Tradicional (Keyword)
+                // Busca Tradicional (Keyword) — include_ipg true pois coluna IPG visível no Dashboard
                 const response = await api.get('/publications/', {
                     params: {
                         skip,
@@ -84,7 +85,8 @@ const Dashboard = () => {
                         sort_by: sortConfig.key,
                         order: sortConfig.direction,
                         filters: Object.keys(activeFilters).length > 0 ? JSON.stringify(activeFilters) : null,
-                        search: searchTerm || null
+                        search: searchTerm || null,
+                        include_ipg: true
                     }
                 });
 

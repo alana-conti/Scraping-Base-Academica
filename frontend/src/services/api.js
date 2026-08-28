@@ -16,21 +16,34 @@ api.interceptors.request.use((config) => {
     return Promise.reject(error);
 });
 
-export const getPublications = async (page = 1, limit = 100, type = 'all', sortBy = 'id', order = 'asc', filters = null, search = null) => {
-    let url = `/publications/?skip=${(page - 1) * limit}&limit=${limit}&type=${type}&sort_by=${sortBy}&order=${order}`;
+export const getPublications = async (page = 1, limit = 100, type = 'all', sortBy = 'id', order = 'asc', filters = null, search = null, opts = {}) => {
+    const { includeIpg = false, signal } = typeof opts === 'object' && opts !== null && ('includeIpg' in opts || 'signal' in opts) ? opts : {};
+    // compat: se passar boolean direto como 7º arg
+    const _includeIpg = typeof opts === 'boolean' ? opts : includeIpg;
+    let url = `/publications/?skip=${(page - 1) * limit}&limit=${limit}&type=${type}&sort_by=${sortBy}&order=${order}&include_ipg=${_includeIpg}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
     if (filters) {
         url += `&filters=${encodeURIComponent(JSON.stringify(filters))}`;
     }
-    const response = await api.get(url);
+    const response = await api.get(url, signal ? { signal } : undefined);
     return response.data;
 };
 
-export const getSemanticSearch = async (query, university = null, ppg = null, limit = 50, type = 'all', skip = 0) => {
-    let url = `/search/semantic?query=${encodeURIComponent(query)}&limit=${limit}&type=${type}&skip=${skip}`;
+export const getSemanticSearch = async (query, university = null, ppg = null, limit = 50, type = 'all', skip = 0, opts = {}) => {
+    // opts: { includeIpg, signal } — mantido compat com chamadas antigas (positional)
+    let includeIpg = false;
+    let signal;
+    if (typeof opts === 'object' && opts !== null) {
+        includeIpg = !!opts.includeIpg;
+        signal = opts.signal;
+    } else if (typeof opts === 'boolean') {
+        includeIpg = opts;
+    }
+    // se chamado com 7º arg posicional (legado), opts será number/bool
+    let url = `/search/semantic?query=${encodeURIComponent(query)}&limit=${limit}&type=${type}&skip=${skip}&include_ipg=${includeIpg}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
-    const response = await api.get(url);
+    const response = await api.get(url, signal ? { signal } : undefined);
     return response.data;
 };
 
@@ -252,8 +265,16 @@ export const getVectorizationSummary = async (page = 1, limit = 50, dataset = 'c
     return response.data;
 };
 
-export const getThematicData = async (dataset = 'completo') => {
-    const response = await api.get(`/analytics/thematic-data?dataset=${dataset}`);
+export const getThematicData = async (dataset = 'completo', opts = {}) => {
+    // opts: { university, ppg, engine, fields, skip, limit, signal }
+    const { university, ppg, engine = 'ai', fields, skip, limit, signal } = typeof opts === 'object' && opts !== null ? opts : {};
+    const params = new URLSearchParams({ dataset, engine });
+    if (university) params.set('university', university);
+    if (ppg) params.set('ppg', ppg);
+    if (fields) params.set('fields', fields);
+    if (skip != null) params.set('skip', String(skip));
+    if (limit != null) params.set('limit', String(limit));
+    const response = await api.get(`/analytics/thematic-data?${params.toString()}`, signal ? { signal } : undefined);
     return response.data;
 };
 
@@ -535,19 +556,21 @@ export const getTopologyGroups = async (groupBy = 'ppg', engine = 'ai', dataset 
     return response.data;
 };
 
-export const getTopologyRobustness = async (balanceBy = 'ppg', engine = 'ai', dataset = 'completo', k = 10, university = null, ppg = null, thresholdMethod = 'mean') => {
+export const getTopologyRobustness = async (balanceBy = 'ppg', engine = 'ai', dataset = 'completo', k = 10, university = null, ppg = null, thresholdMethod = 'mean', opts = {}) => {
+    const { signal } = typeof opts === 'object' && opts !== null ? opts : {};
     let url = `/analytics/topology/robustness?balance_by=${balanceBy}&engine=${engine}&dataset=${dataset}&k=${k}&threshold_method=${thresholdMethod}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
-    const response = await api.get(url);
+    const response = await api.get(url, signal ? { signal } : undefined);
     return response.data;
 };
 
-export const getTopologyRobustnessMulticriteria = async (engine = 'ai', dataset = 'completo', k = 10, university = null, ppg = null, thresholdMethod = 'mean') => {
+export const getTopologyRobustnessMulticriteria = async (engine = 'ai', dataset = 'completo', k = 10, university = null, ppg = null, thresholdMethod = 'mean', opts = {}) => {
+    const { signal } = typeof opts === 'object' && opts !== null ? opts : {};
     let url = `/analytics/topology/robustness/multicriteria?engine=${engine}&dataset=${dataset}&k=${k}&threshold_method=${thresholdMethod}`;
     if (university) url += `&university=${encodeURIComponent(university)}`;
     if (ppg) url += `&ppg=${encodeURIComponent(ppg)}`;
-    const response = await api.get(url);
+    const response = await api.get(url, signal ? { signal } : undefined);
     return response.data;
 };
 

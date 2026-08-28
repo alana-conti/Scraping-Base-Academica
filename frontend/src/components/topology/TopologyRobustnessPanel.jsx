@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Card from '../Card';
 import MetricCard from '../MetricCard';
 import { Activity, ShieldCheck, Scale, AlertCircle, Layers, Sliders, Globe, Building2, Award, RefreshCw } from 'lucide-react';
@@ -9,37 +9,100 @@ const TopologyRobustnessPanel = ({ robustness: initialRobustness, engine = 'ai',
     const [partitionMode, setPartitionMode] = useState('ppg'); // 'ppg' | 'regiao' | 'nota' | 'multicriteria'
     const [loading, setLoading] = useState(false);
     const [data, setData] = useState(initialRobustness || null);
-    const [multicriteriaData, setMulticriteriaData] = useState(null);
+    const [multicriteriaData, setMulticriteriaData] = useState(initialRobustness?.multicriteria_summary ? initialRobustness : null);
 
-    // Carregar dados dinamicamente ao alternar a partição
-    const loadPartitionData = async (mode) => {
+    // QW6: cache por partição + AbortController para 1 critério por vez
+    const cacheRef = useRef(new Map()); // key -> payload
+    const abortRef = useRef(null);
+
+    const cacheKey = useCallback((mode) => {
+        const uni = filters.university || '';
+        const ppg = filters.ppg || '';
+        return [engine, dataset, k, thresholdMethod, uni, ppg, mode].join('|');
+    }, [engine, dataset, k, thresholdMethod, filters.university, filters.ppg]);
+
+    // Semeia cache com initialRobustness se vier preenchido (compat quando Topologia.jsx usava full com includeRobustness)
+    useEffect(() => {
+        if (initialRobustness && !cacheRef.current.has(cacheKey('ppg'))) {
+            // tenta distribuir: se for multicriteria, semeia multicriteria; senão ppg
+            if (initialRobustness.multicriteria_summary) {
+                cacheRef.current.set(cacheKey('multicriteria'), initialRobustness);
+                setMulticriteriaData(initialRobustness);
+            } else if (initialRobustness.spearman_rank_correlation !== undefined) {
+                // heurística: assume ppg quando single
+                cacheRef.current.set(cacheKey('ppg'), initialRobustness);
+                setData(initialRobustness);
+            }
+        }
+    }, [initialRobustness, cacheKey]);
+
+    const loadPartitionData = useCallback(async (mode, { force = false } = {}) => {
+        const key = cacheKey(mode);
+        // HIT em cache local (sem request) — QW6 economiza 1 RTT + 1 pipeline
+        if (!force && cacheRef.current.has(key)) {
+            const cached = cacheRef.current.get(key);
+            if (mode === 'multicriteria') setMulticriteriaData(cached);
+            else setData(cached);
+            return;
+        }
+        // Aborta request anterior pendente para evitar race quando usuário clica rápido PPG→Região→Nota ou altera k
+        if (abortRef.current) {
+            try { abortRef.current.abort(); } catch {}
+        }
+        const controller = new AbortController();
+        abortRef.current = controller;
         setLoading(true);
         try {
             const uni = filters.university || null;
             const ppg = filters.ppg || null;
-
+            let res;
             if (mode === 'multicriteria') {
-                const multiRes = await getTopologyRobustnessMulticriteria(engine, dataset, k, uni, ppg, thresholdMethod);
-                setMulticriteriaData(multiRes);
+                res = await getTopologyRobustnessMulticriteria(engine, dataset, k, uni, ppg, thresholdMethod, { signal: controller.signal });
+                if (!controller.signal.aborted) {
+                    // LRU simples: mantém últimas 8 partições
+                    if (cacheRef.current.size >= 8) {
+                        const firstKey = cacheRef.current.keys().next().value;
+                        cacheRef.current.delete(firstKey);
+                    }
+                    cacheRef.current.set(key, res);
+                    setMulticriteriaData(res);
+                }
             } else {
-                const partRes = await getTopologyRobustness(mode, engine, dataset, k, uni, ppg, thresholdMethod);
-                setData(partRes);
+                res = await getTopologyRobustness(mode, engine, dataset, k, uni, ppg, thresholdMethod, { signal: controller.signal });
+                if (!controller.signal.aborted) {
+                    if (cacheRef.current.size >= 8) {
+                        const firstKey = cacheRef.current.keys().next().value;
+                        cacheRef.current.delete(firstKey);
+                    }
+                    cacheRef.current.set(key, res);
+                    setData(res);
+                }
             }
         } catch (err) {
+            if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED' || err?.name === 'AbortError') return;
+            if (abortRef.current?.signal?.aborted) return;
             console.error('Erro ao carregar dados de robustez por partição:', err);
         } finally {
+            if (abortRef.current === controller) abortRef.current = null;
+            // só desliga loading se este controller ainda for o atual
             setLoading(false);
         }
-    };
+    }, [cacheKey, engine, dataset, k, filters.university, filters.ppg, thresholdMethod]);
 
     const handlePartitionChange = (mode) => {
+        if (mode === partitionMode) return;
         setPartitionMode(mode);
-        loadPartitionData(mode);
+        // loadPartitionData será disparado pelo useEffect abaixo (1 request, com cache)
     };
 
     useEffect(() => {
         loadPartitionData(partitionMode);
-    }, [engine, dataset, k, filters, thresholdMethod]);
+        return () => {
+            if (abortRef.current) {
+                try { abortRef.current.abort(); } catch {}
+            }
+        };
+    }, [loadPartitionData, partitionMode]);
 
     const r_s = data?.spearman_rank_correlation ?? 1.0;
     const r_s_sub = data?.spearman_subsampled_correlation ?? 1.0;

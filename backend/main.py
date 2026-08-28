@@ -65,6 +65,10 @@ from .utils.cache import (
     invalidate_all,
     cache_stats as get_cache_stats,
 )
+import time
+import threading
+from contextlib import asynccontextmanager
+from threading import RLock
 
 load_dotenv()
 
@@ -79,7 +83,27 @@ def sanitize_for_excel(text):
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]", "", text)
 
 
-app = FastAPI(title="Academic Scraper API")
+# --- IPG cache warmup lifespan (QW4) ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Pre-aquece _IPG_CACHE em background sem bloquear startup (usa topology_cache se houver)
+    def _warm():
+        try:
+            db = connection.SessionLocal()
+            try:
+                get_ipg_map(db, force_refresh=True)
+                print("[ipg] pre-warm ok")
+            finally:
+                db.close()
+        except Exception as e:
+            print(f"[ipg] pre-warm skip: {e}")
+    try:
+        threading.Thread(target=_warm, daemon=True).start()
+    except Exception:
+        pass
+    yield
+
+app = FastAPI(title="Academic Scraper API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -732,17 +756,38 @@ def trigger_scrape(university: str, current_user: models.User = Depends(require_
         return {"message": f"Scraping failed: {str(e)}"}
 
 
-_IPG_CACHE = {}
+_IPG_CACHE: Dict[int, float] = {}
+_IPG_CACHE_TS: float = 0.0
+_IPG_TTL: float = 1800.0  # 30 min alinhado com topology_cache TTL
+_IPG_LOCK = RLock()
 
-def get_ipg_map(db: Session):
-    global _IPG_CACHE
-    if not _IPG_CACHE:
-        try:
-            topo_data = topology_service.get_topology_data(db, engine="ai", dataset="completo")
-            _IPG_CACHE = {item["id"]: item["ipg"] for item in topo_data.get("metadata", [])}
-        except Exception as e:
-            print(f"Erro ao gerar IPG map: {e}")
-    return _IPG_CACHE
+def get_ipg_map(db: Session, *, force_refresh: bool = False) -> Dict[int, float]:
+    """
+    Retorna dict {publication_id: ipg} com TTL e thread-safety.
+    Usa topology_service.get_topology_data que já é @topology_cached (HIT <0.4s).
+    """
+    global _IPG_CACHE, _IPG_CACHE_TS
+    now = time.monotonic()
+    with _IPG_LOCK:
+        if not force_refresh and _IPG_CACHE and (now - _IPG_CACHE_TS) < _IPG_TTL:
+            return _IPG_CACHE
+    try:
+        topo_data = topology_service.get_topology_data(db, engine="ai", dataset="completo")
+        new_map = {item["id"]: item["ipg"] for item in topo_data.get("metadata", [])}
+        with _IPG_LOCK:
+            _IPG_CACHE = new_map
+            _IPG_CACHE_TS = time.monotonic()
+            return _IPG_CACHE
+    except Exception as e:
+        print(f"Erro ao gerar IPG map: {e}")
+        with _IPG_LOCK:
+            return _IPG_CACHE
+
+def invalidate_ipg_cache() -> None:
+    global _IPG_CACHE, _IPG_CACHE_TS
+    with _IPG_LOCK:
+        _IPG_CACHE = {}
+        _IPG_CACHE_TS = 0.0
 
 
 @app.get("/publications/")
@@ -755,6 +800,7 @@ def read_publications(
     filters: str = None,
     search: str = None,
     ids: Optional[str] = None,
+    include_ipg: bool = Query(False, description="inclui IPG topológico (custo extra; default false para evitar pagar topologia na Biblioteca)"),
     db: Session = Depends(get_db),
     current_user: Optional[models.User] = Depends(get_current_user_optional),
 ):
@@ -784,8 +830,8 @@ def read_publications(
         search=search,
     )
 
-    # Mapeamento do IPG topológico
-    ipg_map = get_ipg_map(db)
+    # Mapeamento do IPG topológico — opt-in (QW4) para evitar pagar topologia em todo GET /publications
+    ipg_map = get_ipg_map(db) if include_ipg else {}
 
     # Map to DTO
     publications_dto = []
@@ -812,7 +858,7 @@ def read_publications(
             "universidade": pub.ppg.university.name
             if pub.ppg and pub.ppg.university
             else "N/A",
-            "ipg": ipg_map.get(pub.id),
+            "ipg": ipg_map.get(pub.id) if include_ipg else None,
             "status": pub.status,
         }
         publications_dto.append(dtos.PublicationDTO(**pub_data))
@@ -828,6 +874,7 @@ def semantic_search(
     type: str = "all",
     university: str = None,
     ppg: str = None,
+    include_ipg: bool = Query(False, description="inclui IPG topológico (custo extra)"),
     db: Session = Depends(get_db),
 ):
     """
@@ -907,7 +954,7 @@ def semantic_search(
         # Aplicar paginação (skip/limit)
         paginated_indices = sorted_rel_indices[skip : skip + limit]
 
-        ipg_map = get_ipg_map(db)
+        ipg_map = get_ipg_map(db) if include_ipg else {}
 
         final_pubs = []
         for idx in paginated_indices:
@@ -933,7 +980,7 @@ def semantic_search(
                     "link_pdf": pub.link_pdf,
                     "caminho_local": pub.caminho_local,
                     "fonte_url": pub.fonte_url,
-                    "ipg": ipg_map.get(pub.id),
+                    "ipg": ipg_map.get(pub.id) if include_ipg else None,
                     "status": pub.status,
                     "similarity": sim,
                 }
@@ -1378,16 +1425,52 @@ def get_popular_publications(
 
 @app.get("/analytics/thematic-data")
 @topology_cached
-def get_thematic_data(dataset: str = "completo", response: Response = None, db: Session = Depends(get_db)):
+def get_thematic_data(
+    dataset: str = Query("completo", pattern="^(completo|reduzido|pares)$"),
+    engine: str = Query("ai", pattern="^(ai|tfidf)$"),
+    university: Optional[str] = Query(None),
+    ppg: Optional[str] = Query(None),
+    fields: Optional[str] = Query(None, description="csv de campos: id,titulo,universidade,programa,sigla,regiao,nota_capes,tipo,similaridade,similaridade_ia,x,y,z,x_ia,y_ia,z_ia"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(10000, ge=1, le=10000),
+    response: Response = None,
+    db: Session = Depends(get_db),
+):
     """
-    Retorna todos os dados de coordenadas para a visualização 3D temática.
+    Retorna dados de coordenadas para a visualização 3D temática.
+    Filtros server-side (university/ppg) evitam transferir corpus inteiro quando a Temática filtra 1 PPG.
+    Compat: sem filtros retorna corpus completo como antes.
     """
     model_cls = (
         models.PublicationEmbeddingReduzido
         if dataset in ("reduzido", "pares")
         else models.PublicationEmbedding
     )
-    results = db.query(model_cls).options(joinedload(model_cls.publication)).all()
+    # Query base com join para permitir WHERE por universidade/ppg
+    query = db.query(model_cls).options(
+        joinedload(model_cls.publication).joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+    ).join(models.Publication, model_cls.publication_id == models.Publication.id)
+
+    _has_ppg_join = False
+    if university is not None and university.strip() != "":
+        uni_clean = university.strip()
+        query = query.join(models.PPG, models.Publication.ppg_id == models.PPG.id).join(
+            models.University, models.PPG.university_id == models.University.id
+        )
+        _has_ppg_join = True
+        query = query.filter(models.University.name == uni_clean)
+    if ppg is not None and ppg.strip() != "":
+        ppg_clean = ppg.strip()
+        if not _has_ppg_join:
+            query = query.join(models.PPG, models.Publication.ppg_id == models.PPG.id)
+            _has_ppg_join = True
+        query = query.filter(models.PPG.nome_programa == ppg_clean)
+
+    # Paginação server-side (para LOD futuro); mantém compat quando limit=10000
+    if skip != 0 or limit != 10000:
+        results = query.offset(skip).limit(limit).all()
+    else:
+        results = query.all()
 
     data = []
     for r in results:
@@ -1442,6 +1525,24 @@ def get_thematic_data(dataset: str = "completo", response: Response = None, db: 
                 "z_ia": coords_ia[2],
             }
         )
+
+    # Projeção server-side via ?fields= (reduz payload 2-5 MB → 200-600 KB)
+    if fields is not None and fields.strip() != "":
+        allowed = {"id","titulo","universidade","programa","sigla","regiao","nota_capes","tipo","similaridade","similaridade_ia","x","y","z","x_ia","y_ia","z_ia"}
+        requested = [f.strip() for f in fields.split(",") if f.strip() in allowed]
+        if requested:
+            data = [{k: v for k, v in item.items() if k in requested} for item in data]
+
+    # Headers informativos (não quebram compat; útil para debug/Datadog)
+    if response is not None:
+        try:
+            response.headers["X-Total-Count"] = str(len(data))
+            if university and university.strip():
+                response.headers["X-Filter-University"] = university.strip()
+            if ppg and ppg.strip():
+                response.headers["X-Filter-PPG"] = ppg.strip()
+        except Exception:
+            pass
 
     return data
 
@@ -2117,6 +2218,7 @@ def collect_embeddings_batch(
     # Invalida caches vetoriais — embeddings/coord mudaram
     try:
         invalidate_all()
+        invalidate_ipg_cache()
     except Exception:
         pass
     return result
@@ -2136,6 +2238,7 @@ def process_ai_analytics(
     result = admin_tasks.calculate_ai_analytics(db, mode=mode)
     try:
         invalidate_all()
+        invalidate_ipg_cache()
     except Exception:
         pass
     return result
@@ -2150,10 +2253,18 @@ def admin_cache_stats():
 def admin_cache_invalidate(domain: str = Query("all", pattern="^(all|topology|analytics)$")):
     if domain == "topology":
         invalidate_topology()
+        try:
+            invalidate_ipg_cache()
+        except Exception:
+            pass
     elif domain == "analytics":
         invalidate_analytics()
     else:
         invalidate_all()
+        try:
+            invalidate_ipg_cache()
+        except Exception:
+            pass
     return {"status": "invalidated", "domain": domain}
 
 

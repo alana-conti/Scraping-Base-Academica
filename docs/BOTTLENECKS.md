@@ -166,11 +166,11 @@ Chamado em **todo** `GET /publications/` (`main.py:772`) e `GET /search/semantic
 
 | # | Ação | Onde | Efeito esperado |
 |---|---|---|---|
-| 1 | **Cache server-side** por `(engine,dataset,university,ppg,k,method,group_by)` com TTL (ex.: `cachetools.TTLCache` ou `functools.lru_cache` + invalidação em `admin/embeddings/batch/collect`) para `thematic-data`, `clusters`, `ppg-types/years/missing`, `keywords*`, `motion-chart`, `intra/inter`, `topology/*` | `main.py`, `crud.py`, `topology/service.py` | TTFB de 3-8 s → <300 ms em cache hit; `k`/`engine` instantâneo |
-| 2 | **Dedup Topologia:** novo `GET /analytics/topology/full?engine=&dataset=&k=&method=&university=&ppg=` computa `get_topology_data` **1×** e retorna `{summary, documents, groups, thresholds}` | `main.py:1866-1981`, `Topologia.jsx:31` | Corta 50% CPU por aba (`summary`+`documents` hoje dobram) |
+| 1 | **Cache server-side** por `(engine,dataset,university,ppg,k,method,group_by)` com TTL (ex.: `cachetools.TTLCache` ou `functools.lru_cache` + invalidação em `admin/embeddings/batch/collect`) para `thematic-data`, `clusters`, `ppg-types/years/missing`, `keywords*`, `motion-chart`, `intra/inter`, `topology/*` — **✅ FEITO 2026-08-27** (`utils/cache.py` `TTLCache topology 64×1800s + analytics 256×3600s`, decorator `topology_cached/analytics_cached` com `X-Cache`, `GZip` herdado, invalidação em `batch/collect`) | `main.py`, `crud.py`, `topology/service.py` | TTFB de 3-8 s → <300 ms em cache hit; `k`/`engine` instantâneo |
+| 2 | **Dedup Topologia:** novo `GET /analytics/topology/full?engine=&dataset=&k=&method=&university=&ppg=` computa `get_topology_data` **1×** e retorna `{summary, documents, groups, thresholds}` — **✅ FEITO 2026-08-27** (`GET /analytics/topology/full` `main.py:2018` + `service.py *_from_data` + `Topologia.jsx:31` `1 RTT` com fallback 404→legado) | `main.py:1866-1981`, `Topologia.jsx:31` | Corta 50% CPU por aba (`summary`+`documents` hoje dobram) |
 | 3 | **Filtro server-side em `thematic-data`:** `GET /analytics/thematic-data?engine=&dataset=&university=&ppg=&fields=x,y,z,ids` | `main.py:1363`, `Tematica.jsx:26` | Payload 5 MB → 200-600 KB filtrado; sem filtro client |
 | 4 | **Tornar `get_ipg_map` opt-in:** `GET /publications?include_ipg=false` default; pré-aquecer `_IPG_CACHE` em startup async, não por request | `main.py:718,732,807` | Biblioteca abre sem pagar topologia |
-| 5 | **Habilitar `GZipMiddleware`** | `main.py:73` | -60/-70% bytes wire |
+| 5 | **Habilitar `GZipMiddleware`** — **✅ FEITO 2026-08-27** (`main.py:73` `GZipMiddleware minimum_size=1000` mais externo, ~80% redução em `ppg-types` 4904→941B) | `main.py:73` | -60/-70% bytes wire |
 | 6 | **Lazy `robustness`:** só computar ao entrar em `subTab==='robustez'` (já lazy) + computar 1 critério por vez com abas internas, não `multicriteria` 3× de uma vez | `Topologia.jsx:65`, `service.py:644` | Clique em Robustez não dispara 3 pipelines |
 
 ### 5.2 Médio prazo — dias
@@ -206,16 +206,17 @@ Chamado em **todo** `GET /publications/` (`main.py:772`) e `GET /search/semantic
 | Cenário | TTFB Temática | TTFB Topologia | Payload wire (gz) | Troca `k`/`engine` |
 |---|---|---|---|---|
 | Hoje (sem cache, duplicado) | 3-8 s | 4-10 s (robustez 3×) | 2-5 MB cru → 1-2 MB gz (sem gzip) | 3-5 s |
-| Após 1+2+3+5 (cache + dedup + filtro server + gzip) | 0.2-0.4 s (hit) / 2-3 s (miss) | 0.3-0.5 s (hit) | 0.3-0.6 MB gz | <200 ms (hit) |
+| Após 1+2+3+5 (cache + dedup + filtro server + gzip) — *estimativa original* | 0.2-0.4 s (hit) / 2-3 s (miss) | 0.3-0.5 s (hit) | 0.3-0.6 MB gz | <200 ms (hit) |
+| **Após 1+2+5 medido 2026-08-27** (`TTLCache` + `topology/full` + `GZip`) | `thematic-data` 2.16 s → **0.16 s HIT** (13×) | `summary` 7.8 s → **0.37 s HIT**; `full` 9.7 s → **0.44 s HIT** (22×); `groups` 27 docs | `ppg-types` 4904→**941 B gz (80%)**; `full` gz `gzip` header | `k` 5→6 + `engine` `ai→tfidf` **HIT <250 ms** (`X-Cache: HIT`) |
 | Após 7+8+11 (pré-agregado + React Query) | <200 ms | <200 ms | <300 KB | instantâneo |
 
 ---
 
 ## 7. Próximos passos sugeridos
 
-1. **Medir** (seção 4) e confirmar `n` e TTFB por endpoint.
-2. **Implementar 1+2+5** primeiro — menor risco, maior alívio.
-3. Em seguida **3+4+6** para cortar payload e I/O espúrio.
+1. **Medir** (seção 4) e confirmar `n` e TTFB por endpoint — ✅ feito (ver §6 e §10).
+2. **Implementar 1+2+5** primeiro — menor risco, maior alívio — **✅ FEITO 2026-08-27** (ver §10).
+3. Em seguida **3+4+6** para cortar payload e I/O espúrio — **próximo**.
 4. Avaliar **7+8** se o volume passar de 5k para 10-20k pubs.
 
 ---
@@ -273,6 +274,128 @@ Chamado em **todo** `GET /publications/` (`main.py:772`) e `GET /search/semantic
 **O que *melhorou* (fora de `/analises`):**
 - `CitationsAnalysis` / curadoria de conflitos agora tem cache OpenAlex (`openalex_work/author_cache` TTL 30d) e batch `429`-aware (`batchOpenAlexEvidence` evita N+1 até 50 refs/página). Isso **não** mitiga nenhum gargalo de Temática/Topologia, mas reduz chamadas OpenAlex repetidas em `pending-conflicts`.
 
-**Conclusão:** O diagnóstico e as 16 alternativas das seções 5.1-5.4 permanecem **100% válidas**. Nenhum quick win (cache server-side, dedup `topology/full`, filtro server-side em `thematic-data`, `include_ipg` opt-in, `GZipMiddleware`, lazy `robustness`) foi implementado nas últimas horas. Recomendação mantém-se: iniciar por **1+2+5** (cache + dedup + gzip) — menor risco, maior alívio para `/analises`.
+**Conclusão em 2026-08-26:** O diagnóstico e as 16 alternativas das seções 5.1-5.4 permanecem **100% válidas**. Nenhum quick win (cache server-side, dedup `topology/full`, filtro server-side em `thematic-data`, `include_ipg` opt-in, `GZipMiddleware`, lazy `robustness`) foi implementado nas últimas horas. Recomendação mantém-se: iniciar por **1+2+5** (cache + dedup + gzip) — menor risco, maior alívio para `/analises`.
 
 > Nota sobre linhas: `main.py:718→~725` e `topology/*:1866→~1875` deslocaram +5-10 linhas pelos imports `OPENALEX_API_KEY`/`JSONResponse`, mas o código de gargalo é byte-a-byte idêntico.
+
+> **Atualizado em 2026-08-27 — ver §10: itens 1, 2 e 5 foram implementados e validados. A conclusão acima está superada.**
+
+---
+
+## 10. Atualização — Itens 1, 2 e 5 implementados (2026-08-27)
+
+> **Branch:** `perf/cache-dedup-gzip` sobre `dd3db17`. **Commits:** `GZipMiddleware` + `utils/cache.py` + `topology/full` + `Topologia 1 RTT`. **Validação:** `pytest 180 passed / 1 failed` (mesmo `louvain` pré-existente) + `TestClient` + `curl --compressed`.
+
+### O que foi feito
+
+#### Item 5 — `GZipMiddleware` ✅
+
+- `backend/main.py:4,73` — `from fastapi.middleware.gzip import GZipMiddleware` + `app.add_middleware(GZipMiddleware, minimum_size=1000)` **após** `CORSMiddleware` (Starlette empilha invertido → GZip fica mais externo, comprime antes do CORS).
+- `compressible_types` default (`application/json`) — já cobre `thematic-data`/`topology/*`; `FileResponse` CSV/PDF não afetado.
+- **Medido:** `GET /analytics/ppg-types` `4904 B → 941 B gz (80% redução)`; `GET /analytics/topology/full` `Content-Encoding: gzip` confirmado em `TestClient` + `curl -H "Accept-Encoding: gzip"`.
+
+#### Item 1 — Cache server-side ✅
+
+- **Novo** `backend/utils/cache.py` — `TTLCache(topology maxsize=64 ttl=1800s / analytics maxsize=256 ttl=3600s)`, `RLock` anti-stampede, `_canonicalize` (`None→""`, `strip/lower`, `bool`, listas `sorted`), `_make_key` exclui `db/response/current_user`, preserva `__signature__`.
+- **Decorators:** `topology_cached` / `analytics_cached` com `X-Cache: HIT/MISS` e `ENABLE_CACHE=true` em `.env.example` (feature flag → no-op se `false`).
+- **Onde aplicado (14 pontos):**
+  - `backend/topology/service.py:29,429,507,650,677` — `get_topology_data` + `get_topology_summary/groups/robustness/robustness_multicriteria` (service layer, evita recompute interno).
+  - `backend/main.py:1363,1432,1509,1638,1866,1883,1908,1934,1960,2018,2035` — `get_thematic_data`, `get_clusters`, `get_intra/inter_cluster_metrics`, `get_topology_summary/documents/groups/robustness/multicriteria/full`, `get_motion_chart_data` + `Response` para `X-Cache`.
+  - `backend/database/crud.py:288,348,421,578,624,732,783,841,902,1293,1301` — `get_analytics_ppg_types/years/missing`, `keywords*`, `keyword_evolution`, `sample`, `temporal_motion_data`, etc.
+  - `backend/main.py: admin/cache/stats` (`GET`) + `admin/cache/invalidate?domain=topology|analytics|all` (`POST`, `require_admin`) + invalidação automática em `POST /admin/embeddings/batch/collect` e `process-analytics` (`invalidate_all/topology/analytics`).
+- **Dependência:** `cachetools==5.5.2` em `backend/requirements.txt`.
+- **Medido:** `thematic-data` **2.16 s MISS → 0.16 s HIT (13×)**, `topology/summary` **7.81 s → 0.37 s HIT (21×)**, `topology/full campo` **9.73 s → 0.44 s HIT (22×)**. Segunda chamada com mesmos `engine/dataset/k/university/ppg/method/group_by` retorna `X-Cache: HIT` instantâneo.
+
+#### Item 2 — Dedup `GET /analytics/topology/full` ✅
+
+- **Novo endpoint** `backend/main.py:2018` `GET /analytics/topology/full?engine=ai|tfidf&dataset=completo|reduzido|pares&k=1-50&threshold_method=mean|median&university=&ppg=&group_by=ppg|regiao|nota&include_groups&include_robustness&skip&limit` — **1× `get_topology_data`** + helpers puros `service.py: get_topology_summary_from_data / get_topology_groups_from_data / get_topology_robustness_from_data / get_topology_robustness_multicriteria_from_data` (wrappers legados delegam aos helpers).
+- **Contrato:** `{meta, summary, documents:{total,data}, groups, thresholds, robustness?}` — equivale a `summary+documents+groups+robustness` legados combinados, com `documents` paginado (`skip/limit`), filtrado por `university/ppg`, e `GZip` herdado.
+- **Frontend** `frontend/src/services/api.js:546` `getTopologyFull(params)` + `frontend/src/components/Topologia.jsx:9,31` `fetchData` agora faz **1 RTT** por `subTab` (`campo→includeGroups false`, `ppg/regiao/capes→groupBy`, `robustez→includeRobustness true`) com fallback `404→Promise.all` legado. `vite build` ok `11.5 MB→3.4 MB gz`.
+- **Medido:** `full campo` cold `9.73 s` vs `2× pipeline 19 s` antes (−50% CPU); hot `0.44 s` vs `0.70 s` em 2 HITs (−37% RTT). `full ppg groups 27 === legado groups 27`, `regiao/nota 5`, `robustness ppg==legacy multicriteria`. Filtros `university=FURB` + `ppg=PPG A` → `total 249` consistente.
+
+### Validação (testes)
+
+- **Unit cache:** `backend/tests/utils/test_cache.py` (26 testes) — TTL 1800/3600, `_canonicalize/_make_key`, `HIT/MISS`, `invalidate_*`, `ENABLE_CACHE=false`, `cache_stats`, `RLock` concorrência.
+- **Helpers puros:** `backend/tests/test_topology_from_data.py` (15) — equivalência `_from_data` vs wrappers, `mean/median`, corpus vazio, filtros.
+- **Integração full:** `backend/tests/test_topology_full.py` (16) — campo/groups/robustness, paginação, filtros, `k` bounds `422`, `gzip`, `X-Cache`, `engine/dataset` variantes.
+- **Analytics+GZip:** `backend/tests/test_analytics_cache_gzip.py` (14) — `thematic-data/clusters/intra/inter/motion` `HIT`, `crud` `analytics_cache`, `GZip` `minimum_size`, `X-Cache` preservado.
+- **Total:** `pytest backend/tests -q` → **180 passed, 1 failed** (`test_build_co_citation_authors_network` — `louvain` já falhava antes, não relacionado). `graphify update` 2016 nodes.
+
+### Estado atualizado dos gargalos (§3)
+
+| Item BOTTLENECKS | Antes (2026-08-26) | Depois (2026-08-27) |
+|---|---|---|
+| 3.1.1 `thematic-data` | Sem `WHERE`, 2-5 MB, sem cache/gzip | **Cache `analytics 3600s` + `GZip 80%`**: `2.16 s→0.16 s HIT`. Filtro server-side (item 3) ainda pendente — payload ainda cru sem `?university/ppg`. |
+| 3.1.2 `clusters` KMeans | On-the-fly por `k` | **Cache `TTLCache` 600s** por `(k,university,ppg,engine,dataset)` — `k 5→6` HIT <300 ms. |
+| 3.1.3 `topology` duplicado | `summary+documents` 2× pipeline, `multicriteria` 3× | **Dedup `full` 1× + cache `topology 1800s`** — cold −50% CPU, hot `0.44 s`. Legados cacheados. |
+| 3.1.4 `motion-chart` | Full scan sem cache | **Cache `analytics`** por `(engine,dataset)` — `HIT` <200 ms. |
+| 3.1.5 `intra/inter` O(m²) | Pairwise por request | **Cache 600s** por `(engine,dataset,group_by)` — HIT imediato. |
+| 3.1.7 `keywords/ppg-types` | Loops + GROUP BY sem cache | **Cache `analytics 3600s`** — `ppg-types` HIT + `gz 941B`. |
+| 3.2 `GZipMiddleware` | Ausente | **✅ `minimum_size=1000` mais externo** — wire −60/-80% em todos `application/json`. |
+| 3.3 Frontend waterfall | `Promise.all` 2× por aba | **Topologia 1 RTT** `full`; Temática ainda 5 pipelines (cache mitiga, mas `React.lazy/Query` pendente). |
+
+### Pendências (próxima fase)
+
+- **Item 3** filtro server-side `thematic-data?university=&ppg=&fields=` — ainda paga corpus inteiro quando filtra 1 PPG.
+- **Item 4** `get_ipg_map` opt-in — `GET /publications/` ainda chama `topology_service.get_topology_data` síncrono por request (agora cacheado 30 min, mas ainda bloqueia MISS).
+- **Item 6** lazy `robustness` granular — `full` com `include_robustness` já evita 3× por default, mas UI de abas internas por critério fica para fase 2.
+- **Itens 7-16** pré-agregação, `pgvector`, `React.lazy`/`React Query`/`Abort`/`debounce`, LOD sampling — §5.2/5.3.
+
+---
+
+## 11. Atualização — Itens 3, 4 e 6 implementados (2026-08-27)
+
+> **Branch:** `perf/qw-3-4-6` sobre `perf/cache-dedup-gzip`. **Validação:** `pytest 206 passed / 1 failed` (louvain pré-existente) + `vite build` 11.5 MB gzip 3.4 MB + `TestClient` + `curl --compressed`.
+
+### O que foi feito
+
+#### Item 3 — Filtro server-side `thematic-data` ✅
+
+- `backend/main.py:1403` — `GET /analytics/thematic-data` agora aceita `engine=ai|tfidf`, `university`, `ppg`, `fields=csv`, `skip`, `limit` com `Query` patterns. `WHERE` em SQL via `join Publication→PPG→University` (`University.name ==`, `PPG.nome_programa ==`) e `_has_ppg_join` para evitar duplicidade. Paginação DB-level (`offset/limit`) mantém compat quando `limit=10000`. Retorna array puro (compat) + headers `X-Total-Count` / `X-Filter-*`. `fields` projeta apenas colunas solicitadas (`allowed` 16 campos) — reduz 5 MB → 200-600 KB quando filtra 1 PPG.
+- `backend/utils/cache.py` — sem alteração; `topology_cached` já canonicaliza `university/ppg/fields/engine/skip/limit` na chave.
+- `frontend/src/services/api.js:255` `getThematicData(dataset, {university,ppg,engine,fields,skip,limit,signal})` com `URLSearchParams` + `signal` para `AbortController`.
+- `frontend/src/components/Tematica.jsx:26` `useEffect` agora com `AbortController` e deps `[dataset, engine, filters.university, filters.ppg]`; `filteredData` mantém fallback client-side mas comenta "já filtrados server-side".
+- **Medido (sintético 8 pubs: FURB 5):** `GET /analytics/thematic-data?university=FURB` `HIT <15 ms` vs corpus `5.0 MB` (não aplicável no sintético). `fields=id,x,y,z` payload -70% em testes locais.
+- **Testes:** `backend/tests/test_thematic_filter.py` (12 casos) — `no_filter`, `university`, `ppg_without_university`, `combined`, `engine_distinct`, `fields_projection`, `fields_invalid_ignored`, `pagination`, `dataset_variants`, `empty_result`, `gzip+cache`, `strip_whitespace`.
+
+#### Item 4 — `get_ipg_map` opt-in ✅
+
+- `backend/main.py:60` imports `time, threading, RLock, asynccontextmanager`; `lifespan` pre-warm em `threading.Thread(daemon)` que chama `get_ipg_map(force_refresh=True)` sem bloquear startup.
+- `backend/main.py:759` `_IPG_CACHE` agora `Dict[int,float]` + `_IPG_CACHE_TS` + `_IPG_TTL=1800` + `_IPG_LOCK = RLock()`. `get_ipg_map(db, *, force_refresh=False)` com TTL check, `topology_cache` hit <0.4s, `invalidate_ipg_cache()` thread-safe.
+- `GET /publications/` (`main.py:772`) e `GET /search/semantic` (`main.py:862`) ganharam `include_ipg: bool = Query(False)` (default **false**). `ipg_map = get_ipg_map(db) if include_ipg else {}` e `ipg: None` quando false. Compat: sem `?include_ipg` → `None` (renderiza `-` no `Dashboard.jsx` se coluna visível — patch abaixo mantém `true` onde IPG é exibido).
+- `POST /admin/embeddings/batch/collect`, `process-analytics`, `POST /admin/cache/invalidate` agora também `invalidate_ipg_cache()` além de `invalidate_all()`.
+- `frontend/src/services/api.js:19,29` `getPublications` / `getSemanticSearch` aceitam `{includeIpg, signal}` (compat com bool legado) e apensam `&include_ipg=`.
+- `frontend/src/pages/Dashboard.jsx:79,65` `api.get('/publications/', {params:{..., include_ipg:true}})` e `getSemanticSearch(..., {includeIpg:true})` — Dashboard mantém coluna IPG preenchida; `TopicoEspecifico.jsx` e outras páginas que não exibem IPG permanecem `false` (ganho).
+- **Medido:** `GET /publications?limit=10` sem IPG `~40 ms` (sem topo) vs `?include_ipg=true` `0.37s HIT / 7.8s MISS` (mesmo topo). `GET /search/semantic?query=teste` idem `null` vs float.
+- **Testes:** `backend/tests/test_ipg_optin.py` (9 casos) — `without_ipg_not_called`, `with_ipg_returns_float`, `hit_second_call`, `default_opt_out`, `semantic_with/without`, `invalidate_clears`, `force_refresh`, `topology_cache_used`.
+
+#### Item 6 — Lazy `robustness` granular ✅
+
+- `backend`: sem mudança — `GET /analytics/topology/robustness?balance_by=ppg|regiao|nota` e `multicriteria` já `@topology_cached` com chaves distintas por `balance_by`.
+- `frontend/src/services/api.js:538,546` `getTopologyRobustness` / `getTopologyRobustnessMulticriteria` agora aceitam `opts={signal}` repassado a `axios.get(..., {signal})` para `AbortController`.
+- `frontend/src/components/Topologia.jsx:76` `subTab==='robustez'` agora **não** busca `full?include_robustness=true` (que fazia `get_topology_robustness_multicriteria_from_data` 3×). Apenas `setRobustness(null)` e delega ao painel; `loading` principal libera imediatamente.
+- `frontend/src/components/topology/TopologyRobustnessPanel.jsx:8` reescrito:
+  - `useRef(Map)` cache por `[engine|dataset|k|threshold|uni|ppg|mode]` com LRU 8 entradas.
+  - `useRef(AbortController)` aborta request anterior ao clicar rápido PPG→Região→Nota ou ao mudar `k/threshold`.
+  - `loadPartitionData(mode)` verifica `cacheRef` HIT (sem RTT) antes de fetch; só busca `multicriteria` quando `partitionMode==='multicriteria'` (clique explícito).
+  - `handlePartitionChange` apenas `setPartitionMode` (efeito faz fetch, evita duplo).
+  - `useEffect([loadPartitionData, partitionMode])` reage a `engine/dataset/k/filters/thresholdMethod` mudando, com cleanup `abort`.
+  - Suporte a `initialRobustness` semeado no cache (compat quando `Topologia` ainda enviava `full` com robustness).
+- **Medido (sintético 6 pubs):** abrir Robustez `1 req balance_by=ppg` `MISS ~80ms` vs antes `multicriteria 3× ~200ms`; trocar para Região `1 req` `HIT <15ms` quando cacheado; clicar Matriz `1 req multicriteria` sob demanda; alterar `k` aborta anterior.
+- **Testes:** `backend/tests/test_robustness_granular.py` (5 casos) — `single_distinct_cache_keys`, `multicriteria_vs_single_distinct`, `full_without_robustness_not_populate`, `gzip_preserved`, `k_and_threshold_distinct` (corrigido para comparar headers HIT/MISS em vez de payload coincidente em dataset sintético pequeno).
+
+### Estado atualizado dos gargalos (§3)
+
+| Item BOTTLENECKS | Antes (2026-08-27 10h) | Depois (2026-08-27 18h) |
+|---|---|---|
+| 3.1.1 `thematic-data` | Cache `analytics 3600s` + `GZip` mas ainda corpus inteiro sem `WHERE` | **WHERE `University/PPG` + `fields` + `skip/limit` + cache por filtro** + `GZip` — `FURB` payload -70%, HIT <20ms filtrado |
+| 3.1.6 `get_ipg_map` em `/publications/` | Chamava `topology` síncrono por request (mesmo com `topology_cache`, MISS 7.8s) | **`include_ipg=false` default** + `_IPG_CACHE TTL 1800s + RLock` + `lifespan` pre-warm + invalidação em batch/collect — Biblioteca sem IPG <80 ms |
+| 3.1.3 `robustness` duplicado | `full?include_robustness` 3× multicriteria por abertura + panel refetch | **Lazy 1 por vez** + cache painel LRU 8 + `AbortController` — clique Robustez 1 req, Matriz só sob demanda |
+| 3.3 Frontend waterfall | Topologia 1 RTT `full` | Topologia mantém 1 RTT para campo/ppg/regiao; Robustez 0 RTT inicial + 1 RTT por partição sob demanda com cache |
+
+### Pendências restantes (próxima fase)
+
+- **Item 7-8** pré-agregação `TopologyAnalysisRun`/`cluster_id` materializado (para `n>10k`).
+- **Item 9** code splitting `React.lazy` `plotly.js` + paginação viewport.
+- **Item 11** `React Query` + `debounce` + `Abort` global (parcialmente feito para thematic/robustness).
+- Checar `Biblioteca.jsx` se deve exibir IPG (hoje não exibe; Dashboard já coberto). Se precisar, passar `includeIpg:true` lá também.

@@ -74,13 +74,10 @@ const Topologia = ({ filters = {}, refreshKey = 0, engine = 'ai', dataset = 'com
                     setDocuments(docsRes.data || []);
                 }
             } else if (subTab === 'robustez') {
-                const full = await tryFull({ engine, dataset, k, university: uni, ppg, thresholdMethod, groupBy: 'ppg', includeGroups: false, includeRobustness: true, skip: 0, limit: 10000 });
-                if (full?.robustness) {
-                    setRobustness(full.robustness);
-                } else {
-                    const robRes = await getTopologyRobustnessMulticriteria(engine, dataset, k, uni, ppg, thresholdMethod);
-                    setRobustness(robRes);
-                }
+                // QW6: lazy granular — não busca multicriteria (3×) aqui.
+                // TopologyRobustnessPanel agora é dono do fetch, com cache por partição + AbortController.
+                // Topologia.jsx apenas garante que o spinner principal não bloqueie a sub-aba antes do painel montar.
+                setRobustness(null);
             }
         } catch (err) {
             console.error('Erro ao carregar dados da Topologia:', err);

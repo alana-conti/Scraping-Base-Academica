@@ -24,19 +24,27 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
     const [localFilters, setLocalFilters] = useState({ nota: '', regiao: '' });
 
     useEffect(() => {
+        const controller = new AbortController();
         const fetchData = async () => {
             setLoading(true);
             try {
-                const data = await getThematicData(dataset);
-                setRawData(data);
+                const data = await getThematicData(dataset, {
+                    university: filters.university || undefined,
+                    ppg: filters.ppg || undefined,
+                    engine,
+                    signal: controller.signal,
+                });
+                if (!controller.signal.aborted) setRawData(data);
             } catch (error) {
+                if (controller.signal.aborted || error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError') return;
                 console.error("Erro ao buscar dados temáticos:", error);
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         };
         fetchData();
-    }, [dataset]);
+        return () => controller.abort();
+    }, [dataset, engine, filters.university, filters.ppg]);
 
     // Buscar clusters quando o K muda, o modo muda, os filtros mudam, o motor muda ou o dataset muda
     useEffect(() => {
@@ -89,7 +97,7 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
     const availableRegions = useMemo(() => [...new Set(rawData.map(d => d.regiao).filter(Boolean))].sort(), [rawData]);
     const availableNotas = useMemo(() => [...new Set(rawData.map(d => d.nota_capes).filter(Boolean))].sort(), [rawData]);
 
-    // Aplicar filtros globais E locais
+    // Aplicar filtros locais + engine (university/ppg já filtrados server-side via ?university=&ppg= — fallback client mantido)
     const filteredData = useMemo(() => {
         return rawData.filter(item => {
             const matchesUniv = !filters.university || item.universidade === filters.university;
