@@ -147,12 +147,6 @@ class TestThematicDataCache(unittest.TestCase):
         r2 = self.client.get("/analytics/metrics/inter-cluster?engine=ai&dataset=completo&group_by=ppg")
         self.assertEqual(r2.headers.get("x-cache"), "HIT")
 
-    def test_motion_chart_hit(self):
-        r1 = self.client.get("/api/analytics/motion-chart?engine=ai&dataset=completo")
-        self.assertEqual(r1.headers.get("x-cache"), "MISS")
-        r2 = self.client.get("/api/analytics/motion-chart?engine=ai&dataset=completo")
-        self.assertEqual(r2.headers.get("x-cache"), "HIT")
-
 
 class TestAnalyticsCrudCache(unittest.TestCase):
     def setUp(self):

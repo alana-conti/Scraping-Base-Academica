@@ -5,7 +5,6 @@ import { getThematicData, getClusters } from '../services/api';
 import Card from './Card';
 import Spinner from './Spinner';
 import MetricasLSA from './MetricasLSA';
-import RoslingChart from './RoslingChart';
 import { Share2, Info, Maximize2, Move3d, ChevronDown, ChevronUp, HelpCircle, Layers, Globe, Star, Users, Filter, Sparkles, Database } from 'lucide-react';
 
 
@@ -365,8 +364,6 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
                     </div>
                 </div>
             </Card>
-
-            <RoslingChart filters={filters} engine={engine} dataset={dataset} />
 
             <MetricasLSA filters={filters} engine={engine} dataset={dataset} />
         </div>

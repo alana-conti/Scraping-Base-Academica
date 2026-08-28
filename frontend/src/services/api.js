@@ -604,7 +604,4 @@ export const getTopologyFull = async ({
     return response.data;
 };
 
-export const getMotionChartData = async (engine = 'ai', dataset = 'completo') => {
-    const response = await api.get(`/analytics/motion-chart?engine=${engine}&dataset=${dataset}`);
-    return response.data;
-};
+

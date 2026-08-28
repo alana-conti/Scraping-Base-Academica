@@ -2269,17 +2269,6 @@ def admin_cache_invalidate(domain: str = Query("all", pattern="^(all|topology|an
     return {"status": "invalidated", "domain": domain}
 
 
-@app.get("/api/analytics/motion-chart")
-@topology_cached
-def get_motion_chart_data(
-    engine: str = "ai", dataset: str = "completo", response: Response = None, db: Session = Depends(get_db)
-):
-    """
-    Retorna a série temporal acumulada por PPG de 2000 a 2026 para o gráfico de movimento de Hans Rosling.
-    """
-    return crud.get_temporal_motion_data(db, engine=engine, dataset=dataset)
-
-
 # --- CITATIONS MODULE ENDPOINTS ---
 
 
