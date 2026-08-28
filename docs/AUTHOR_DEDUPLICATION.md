@@ -57,30 +57,49 @@ em formato ABNT (ex: `CONTI, A.`), e o sistema precisa:
                     │ validation_need           │  0=aprovado, 1=pendente
                     └─────────────┬────────────┘
                                   │
-                    ┌─────────────▼────────────┐
-                    │     CanonicalAuthor       │
-                    ├──────────────────────────┤
-                    │ id                        │
-                    │ canonical_name             │
-                    └─────────────┬────────────┘
-                                  │
-                    ┌─────────────▼────────────┐
-                    │       AuthorAlias         │
-                    ├──────────────────────────┤
-                    │ canonical_author_id (FK)  │
-                    │ alias_name                │ UNIQUE por autor
-                    └──────────────────────────┘
+                     ┌─────────────▼────────────┐
+                     │     CanonicalAuthor       │
+                     ├──────────────────────────┤
+                     │ id                        │
+                     │ canonical_name             │
+                     │ openalex_author_id        │ NULL, UNIQUE, índice — vínculo externo auditável
+                     └─────────────┬────────────┘
+                                   │
+                     ┌─────────────▼────────────┐
+                     │       AuthorAlias         │
+                     ├──────────────────────────┤
+                     │ canonical_author_id (FK)  │
+                     │ alias_name                │ UNIQUE por autor
+                     └──────────────────────────┘
+
+                     ┌──────────────────────────┐
+                     │ openalex_work_cache       │ TTL 30d — obra por titulo+ano
+                     ├──────────────────────────┤
+                     │ cited_reference_id (FK)   │
+                     │ query_title / query_year  │
+                     │ openalex_id / confidence  │
+                     │ authorships_json          │
+                     └──────────────────────────┘
+
+                     ┌──────────────────────────┐
+                     │ openalex_author_cache     │ TTL 30d — lista de obras por autor
+                     ├──────────────────────────┤
+                     │ openalex_author_id (UQ)   │
+                     │ works_json / works_count  │
+                     └──────────────────────────┘
 ```
 
 ### Tabelas principais
 
 | Tabela | Papel |
 |--------|-------|
-| `canonical_authors` | Entidade canônica de autor (nome completo normalizado) |
+| `canonical_authors` | Entidade canônica de autor (nome completo normalizado) + `openalex_author_id` (TEXT UNIQUE NULL, índice) — vínculo externo preenchido só após curadoria HIGH |
 | `author_aliases` | Variações de grafia registradas pela curadoria quando a automação futura é solicitada |
 | `cited_references` | Referência bibliográfica extraída de uma publicação |
 | `cited_reference_authors` | Tabela associativa N:M entre referências e autores canônicos (com `validation_need`) |
 | `publication_cited_references` | Tabela associativa N:M (qual publicação cita qual referência) |
+| `openalex_work_cache` | Cache por obra: `query_title`+`query_year` → `Work` + `confidence` (`HIGH` exige `normalize_title` exato + `year` exato). TTL 30d (`OPENALEX_TTL_DAYS`). |
+| `openalex_author_cache` | Cache por autor: `openalex_author_id` → lista de `works` (`display_name`, `publication_year`, `authorships`). Reaproveitado na expansão 2.1 para múltiplas refs do mesmo autor sem nova chamada. TTL 30d. |
 
 ---
 
@@ -407,6 +426,25 @@ com a lista de publicações que compartilham cada referência (via N:M).
     **Aprovar** nunca remove. Sem essa remoção, uma abreviação não confirmada
     continuaria aprovando ocorrências futuras por match exato, contrariando a
     regra 2.
+
+11. **OpenAlex é evidência, não oráculo — Etapa 2.x.** O piloto 2.0 busca `Work` por
+    `title.search + publication_year` e só classifica `HIGH` quando
+    `normalize_title` é exato **e** `year` é exato **e** um único `authorship` casa
+    `surname+initial+ordem` com o autor pendente. A expansão 2.1 parte dessa âncora
+    `HIGH`, extrai `openalex_author_id`, busca `works?filter=author.id:A…` (cache
+    `openalex_author_cache`, TTL 30d) e sugere outros vínculos pendentes cujo
+    `título+ano` casem `HIGH` com essa lista. O pivô continua sendo `título+ano`,
+    não a string abreviada. Mesmo com `HIGH` duplo, a Etapa 2.x não executa
+    lote silencioso: a UI agrupa por `openalex_author_id` e exige confirmação
+    explícita (`auto_resolve_alias`) para criar alias, vincular
+    `canonical_authors.openalex_author_id` e aplicar ao lote.
+
+12. **`openalex_author_id` é vínculo auditável.** `canonical_authors.openalex_author_id`
+    é `UNIQUE NULL` (múltiplos `NULL` permitidos em SQLite) com índice. Só é
+    preenchido após curadoria com `HIGH` (ou na Etapa 3 com confiança auditável),
+    nunca pelo pipeline sozinho na Etapa 2.0. Cache `OPENALEX_API_KEY`
+    (`Authorization: Bearer`, https://help.openalex.org/api/authentication/, 10× budget, `X-RateLimit-*`)
+    e `OPENALEX_TTL_DAYS=30` em `.env`.
 
 ---
 

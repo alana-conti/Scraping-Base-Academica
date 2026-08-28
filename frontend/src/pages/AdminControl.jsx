@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Settings, Cpu, RefreshCw, CheckCircle, AlertCircle, Clock, Filter, List, BarChart3, BookOpen, Layers, UserCheck, ShieldAlert, Check, X, Copy } from 'lucide-react';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
@@ -21,7 +22,9 @@ import {
     previewConflictResolution,
     resolveConflict,
     getBatchJobs,
-    checkBatchJobStatus
+    checkBatchJobStatus,
+    batchOpenAlexEvidence,
+    getOpenAlexExpansion
 } from '../services/api';
 
 const StatCard = ({ title, value, icon: Icon, colorClass, loading = false, isId = false }) => (
@@ -45,7 +48,8 @@ const StatCard = ({ title, value, icon: Icon, colorClass, loading = false, isId 
 const CONFLICTS_PAGE_SIZE = 25;
 
 const AdminControl = () => {
-    const { user } = useContext(AuthContext);
+    const { user, loading } = useContext(AuthContext);
+    const navigate = useNavigate();
     const [scraping, setScraping] = useState(false);
     const [isScrapeModalOpen, setIsScrapeModalOpen] = useState(false);
     
@@ -82,6 +86,82 @@ const AdminControl = () => {
     const [checkingJobId, setCheckingJobId] = useState(null);
     const [collectingJobId, setCollectingJobId] = useState(null);
 
+    // OpenAlex Evidence State (2.0 obra-primeiro, 2.1 expansão)
+    const [openalexEvidence, setOpenalexEvidence] = useState({});
+    const [openalexExpansion, setOpenalexExpansion] = useState({});
+    const [loadingOpenAlex, setLoadingOpenAlex] = useState(false);
+    const [openalexRateLimited, setOpenalexRateLimited] = useState(null); // { retryAfter, at, until }
+
+    const formatRetryAfter = (seconds) => {
+        if (!seconds || seconds <= 0) return 'em breve';
+        if (seconds < 60) return `em ${seconds}s`;
+        const m = Math.ceil(seconds / 60);
+        if (m < 60) return `em ${m} min`;
+        const h = Math.floor(m / 60);
+        const rem = m % 60;
+        return rem ? `em ${h}h ${rem}min` : `em ${h}h`;
+    };
+
+    const fetchOpenAlexForPage = async (items) => {
+        if (!items || items.length === 0) return;
+        // se ainda em janela de rate limit, não queima quota
+        if (openalexRateLimited && Date.now() < openalexRateLimited.until) return;
+        const ids = items.map(c => c.id);
+        setLoadingOpenAlex(true);
+        try {
+            const batch = await batchOpenAlexEvidence(ids);
+            // lote pode voltar como {results, rate_limited, retry_after} em 429
+            if (batch && batch.rate_limited) {
+                const retryAfter = parseInt(batch.retry_after || batch.retryAfter || 60, 10);
+                setOpenalexRateLimited({ retryAfter, at: Date.now(), until: Date.now() + retryAfter * 1000 });
+                const results = batch.results || {};
+                setOpenalexEvidence(prev => ({ ...prev, ...results }));
+                setMessage({ type: 'error', text: `Quota OpenAlex esgotada. Tente novamente ${formatRetryAfter(retryAfter)} (Retry-After ${retryAfter}s). Evidências em cache continuam visíveis.` });
+                return;
+            }
+            // resposta normal é mapa id->evidence (sem wrapper)
+            setOpenalexEvidence(prev => ({ ...prev, ...batch }));
+            // sucesso limpa flag se já expirou
+            if (openalexRateLimited && Date.now() >= openalexRateLimited.until) setOpenalexRateLimited(null);
+        } catch (e) {
+            console.error("Erro ao buscar evidência OpenAlex:", e);
+            if (e.isRateLimited) {
+                const retryAfter = parseInt(e.retryAfter || 60, 10);
+                setOpenalexRateLimited({ retryAfter, at: Date.now(), until: Date.now() + retryAfter * 1000 });
+                setMessage({ type: 'error', text: `Quota OpenAlex esgotada. Tente novamente ${formatRetryAfter(retryAfter)}.` });
+            }
+        } finally {
+            setLoadingOpenAlex(false);
+        }
+    };
+
+    const handleExpandOpenAlex = async (refId) => {
+        if (openalexRateLimited && Date.now() < openalexRateLimited.until) {
+            setMessage({ type: 'error', text: `Quota OpenAlex esgotada. Tente novamente ${formatRetryAfter(Math.ceil((openalexRateLimited.until - Date.now())/1000))}.` });
+            return;
+        }
+        try {
+            const data = await getOpenAlexExpansion(refId);
+            setOpenalexExpansion(prev => ({ ...prev, [refId]: data }));
+            if (data && data.reason === 'rate_limited') {
+                const retryAfter = parseInt(data.retry_after || 60, 10);
+                setOpenalexRateLimited({ retryAfter, at: Date.now(), until: Date.now() + retryAfter * 1000 });
+                setMessage({ type: 'error', text: `Quota OpenAlex esgotada na expansão. Tente novamente ${formatRetryAfter(retryAfter)}.` });
+            }
+        } catch (e) {
+            console.error("Erro ao buscar expansão OpenAlex:", e);
+            if (e.isRateLimited) {
+                const retryAfter = parseInt(e.retryAfter || 60, 10);
+                setOpenalexRateLimited({ retryAfter, at: Date.now(), until: Date.now() + retryAfter * 1000 });
+                // se tem dados parciais no erro, aproveita
+                if (e.data) setOpenalexExpansion(prev => ({ ...prev, [refId]: e.data }));
+                setMessage({ type: 'error', text: `Quota OpenAlex esgotada. Tente novamente ${formatRetryAfter(retryAfter)} (expansão).` });
+            } else {
+                setMessage({ type: 'error', text: "Falha ao buscar expansão OpenAlex." });
+            }
+        }
+    };
+
     const fetchConflicts = async (page = conflictsPage) => {
         setLoadingConflicts(true);
         try {
@@ -113,6 +193,8 @@ const AdminControl = () => {
                 });
                 return nextActions;
             });
+            // 2.0: busca evidência obra-primeiro em lote para a página (evita N+1)
+            fetchOpenAlexForPage(items);
         } catch (error) {
             console.error("Erro ao buscar conflitos de autor:", error);
             setMessage({ type: 'error', text: "Erro ao buscar conflitos de autor." });
@@ -419,11 +501,26 @@ const AdminControl = () => {
         }
     };
 
+    if (loading) {
+        return (
+            <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+                <RefreshCw className="animate-spin text-indigo-600 mb-2" size={24} />
+                <p className="text-gray-600">Carregando...</p>
+            </div>
+        );
+    }
+
     if (!user || user.role !== 'admin') {
         return (
             <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
                 <h1 className="text-2xl font-bold text-gray-800 mb-2">Acesso Negado</h1>
                 <p className="text-gray-600">Você não tem permissão para visualizar esta página.</p>
+                <button
+                    onClick={() => navigate('/')}
+                    className="mt-6 px-6 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm font-medium"
+                >
+                    Voltar ao início
+                </button>
             </div>
         );
     }
@@ -829,6 +926,35 @@ const AdminControl = () => {
                                 </div>
                             </div>
 
+                            {openalexRateLimited && Date.now() < openalexRateLimited.until && (
+                                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex gap-3 text-amber-900 text-xs">
+                                    <AlertCircle size={20} className="text-amber-600 flex-shrink-0" />
+                                    <div className="flex-1">
+                                        <p className="font-extrabold">Quota OpenAlex atingida — evidências em pausa</p>
+                                        <p className="mt-1 leading-relaxed text-amber-800 font-medium">
+                                            A API retornou <span className="font-black">429</span> com <span className="font-mono font-bold">Retry-After {openalexRateLimited.retryAfter}s</span> ({formatRetryAfter(openalexRateLimited.retryAfter)}). Novas buscas estão suspensas; dados em cache (TTL 30d) continuam visíveis. Tente novamente após o prazo — meia-noite UTC para quota diária.
+                                        </p>
+                                        <div className="mt-2 flex gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => setOpenalexRateLimited(null)}
+                                                className="text-[10px] font-black uppercase tracking-widest bg-white border border-amber-200 text-amber-700 rounded-lg px-3 py-1 hover:bg-amber-50"
+                                            >
+                                                Dispensar aviso
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => { setOpenalexRateLimited(null); fetchOpenAlexForPage(conflicts); }}
+                                                disabled={Date.now() < openalexRateLimited.until}
+                                                className="text-[10px] font-black uppercase tracking-widest bg-amber-600 text-white rounded-lg px-3 py-1 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            >
+                                                Tentar novamente
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Curation List Content */}
                             {loadingConflicts ? (
                                 <div className="p-8 text-center text-gray-400">
@@ -878,12 +1004,122 @@ const AdminControl = () => {
                                                         </div>
                                                     </div>
 
-                                                    <div className="text-[10px] text-gray-400 leading-normal border-t border-slate-200 pt-2 flex flex-col gap-0.5">
+                                                     <div className="text-[10px] text-gray-400 leading-normal border-t border-slate-200 pt-2 flex flex-col gap-0.5">
                                                         <p><span className="font-extrabold uppercase text-gray-500">Universidade Citada:</span> <span className="font-medium text-gray-700 font-bold">{c.university || 'N/A'}</span></p>
                                                         <p className="truncate" title={c.publication_title}>
                                                             <span className="font-extrabold uppercase text-gray-500">Extraído de:</span> <span className="font-medium text-gray-600 italic">"{c.publication_title}"</span>
                                                         </p>
                                                     </div>
+
+                                                    {/* OpenAlex Evidence 2.0 */}
+                                                    {(() => {
+                                                        const ev = openalexEvidence[String(c.id)];
+                                                        if (!ev) {
+                                                            return loadingOpenAlex ? (
+                                                                <div className="bg-sky-50 border border-sky-100 rounded-lg p-2.5 flex items-center gap-2 text-sky-700 text-[10px] font-bold">
+                                                                    <RefreshCw size={12} className="animate-spin" /> Buscando evidência OpenAlex...
+                                                                </div>
+                                                            ) : null;
+                                                        }
+                                                        if (ev.reason === 'rate_limited') {
+                                                            return (
+                                                                <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-amber-900 text-[10px] font-bold flex items-center gap-2">
+                                                                    <AlertCircle size={12} className="text-amber-600" />
+                                                                    Quota OpenAlex 429 — Retry-After {ev.retry_after || 60}s ({formatRetryAfter(ev.retry_after || 60)}). Cache intacto.
+                                                                </div>
+                                                            );
+                                                        }
+                                                        if (ev.reason === 'transient_error') {
+                                                            return (
+                                                                <div className="bg-orange-50 border border-orange-200 rounded-lg p-2.5 text-orange-900 text-[10px] font-bold">
+                                                                    OpenAlex indisponível (5xx/timeout) — tente novamente em instantes. Não cacheado.
+                                                                </div>
+                                                            );
+                                                        }
+                                                        const isHigh = ev.confidence === 'HIGH' && ev.mapped_author;
+                                                        const work = ev.work;
+                                                        const mapped = ev.mapped_author;
+                                                        const openalexUrl = work?.openalex_id ? work.openalex_id.replace('https://openalex.org/', 'https://openalex.org/works/') : null;
+                                                        // tenta extrair A id para link
+                                                        const authorUrl = mapped?.openalex_author_id || null;
+                                                        return (
+                                                            <div className={`rounded-lg p-2.5 border text-[10px] leading-relaxed ${isHigh ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-gray-50 border-gray-200 text-gray-600'}`}>
+                                                                <div className="flex items-center gap-1.5 mb-1">
+                                                                    <span className={`font-black px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wider ${isHigh ? 'bg-emerald-600 text-white' : 'bg-gray-200 text-gray-700'}`}>
+                                                                        OpenAlex {ev.confidence || 'NO_MATCH'}
+                                                                    </span>
+                                                                    {ev.cache_hit && <span className="text-[9px] text-gray-400 font-bold">(cache)</span>}
+                                                                    {isHigh && work && (
+                                                                        <a href={openalexUrl} target="_blank" rel="noreferrer" className="text-emerald-700 underline font-bold truncate">
+                                                                            {work.display_name?.slice(0, 40) || 'obra'} ({work.publication_year || '?'})
+                                                                        </a>
+                                                                    )}
+                                                                    {!isHigh && <span className="italic">sem obra HIGH (título+ano)</span>}
+                                                                </div>
+                                                                {isHigh && mapped && (
+                                                                    <div className="flex flex-col gap-0.5">
+                                                                        <p className="font-bold">
+                                                                            Sugestão: <span className="font-black">{mapped.display_name || '?'}</span>
+                                                                            {authorUrl && (
+                                                                                <a href={authorUrl} target="_blank" rel="noreferrer" className="ml-1 underline text-emerald-700">
+                                                                                    {authorUrl.split('/').pop()}
+                                                                                </a>
+                                                                            )}
+                                                                            <span className="ml-1 text-gray-500">↔ {c.authors.find(a => a.author_id)?.author_name || ''} (surname+initial+ordem)</span>
+                                                                        </p>
+                                                                        <p className="text-[9px] text-emerald-700 font-medium">Pivô título+ano exato. Use Mesclar para criar alias e vincular openalex_author_id.</p>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })()}
+
+                                                    {/* OpenAlex Expansion 2.1 */}
+                                                    {(() => {
+                                                        const exp = openalexExpansion[String(c.id)];
+                                                        const ev = openalexEvidence[String(c.id)];
+                                                        const isHighAnchor = ev?.confidence === 'HIGH' && ev?.mapped_author;
+                                                        if (!isHighAnchor) return null;
+                                                        if (exp && exp.reason === 'rate_limited') {
+                                                            return (
+                                                                <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-amber-900 text-[10px] font-bold flex items-center gap-2">
+                                                                    <AlertCircle size={12} className="text-amber-600" />
+                                                                    Quota 429 na expansão — Retry-After {exp.retry_after || 60}s ({formatRetryAfter(exp.retry_after || 60)}).
+                                                                </div>
+                                                            );
+                                                        }
+                                                        if (!exp) {
+                                                            return (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleExpandOpenAlex(c.id)}
+                                                                    className="w-full text-[10px] font-black uppercase tracking-widest bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 rounded-lg px-3 py-1.5"
+                                                                >
+                                                                    Buscar outras refs deste autor no OpenAlex (2.1)
+                                                                </button>
+                                                            );
+                                                        }
+                                                        const sugg = exp.suggestions || [];
+                                                        if (sugg.length === 0) {
+                                                            return <div className="text-[10px] text-gray-500 italic bg-gray-50 border border-gray-200 rounded-lg p-2">Nenhuma outra referência pendente com título+ano HIGH neste autor (cache TTL 30d).</div>;
+                                                        }
+                                                        return (
+                                                            <div className="bg-sky-50 border border-sky-200 rounded-lg p-2.5 space-y-1">
+                                                                <p className="text-[10px] font-black text-sky-800 uppercase tracking-wider">
+                                                                    Expansão 2.1 — {exp.openalex_author_id?.split('/').pop()} — {sugg.length} sugestão(ões) agrupada(s)
+                                                                </p>
+                                                                <p className="text-[9px] text-sky-700 font-medium">Pivô título+ano HIGH. Lote assistido requer Mesclar + alias explícito (auto_resolve_alias).</p>
+                                                                <ul className="space-y-1 max-h-32 overflow-y-auto">
+                                                                    {sugg.slice(0, 5).map(s => (
+                                                                        <li key={s.reference_id} className="text-[10px] font-bold text-sky-900 truncate">
+                                                                            #{s.reference_id} {s.parsed_title?.slice(0, 35)} ({s.parsed_year}) → {s.author_name}
+                                                                        </li>
+                                                                    ))}
+                                                                    {sugg.length > 5 && <li className="text-[9px] text-sky-600">+{sugg.length - 5} mais...</li>}
+                                                                </ul>
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </div>
 
                                                 {/* Right: Decision Panel — Nested Authors */}

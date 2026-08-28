@@ -90,7 +90,8 @@ evidência externa, mas não é pré-requisito e não autoriza resolução em lo
 | Etapa | Estado | Resultado esperado |
 |---|---|---|
 | 1. Política determinística e aliases seguros | Concluída* | Abreviações pendentes por padrão; aliases explícitos, inclusive abreviados, resolvem os vínculos pendentes e as ocorrências futuras do mesmo autor temporário, sem escolher um alvo ambíguo. *A auditoria e a migração da unicidade global do `alias_name` ficam como pendência registrada (ver abaixo). |
-| 2. Piloto OpenAlex orientado à obra | Planejada | Para uma referência com título/ano confiáveis, localizar primeiro a obra e usar seus autores como evidência, sem alteração automática em baixa confiança. |
+| 2. Piloto OpenAlex orientado à obra (2.0) | Concluída | Para uma referência com título/ano confiáveis, localizar primeiro a obra e usar seus autores como evidência, sem alteração automática em baixa confiança. |
+| 2.1 Expansão por autor via OpenAlex (título+ano) | Concluída | Partindo de uma obra HIGH (título+ano), extrair o `openalex_author_id`, buscar as obras do autor e resolver/sugerir outros vínculos pendentes cujo título+ano casem HIGH com essa lista. Cache TTL 30d por autor reaproveitado. |
 | 3. Resolvedor híbrido com confiança auditável | Planejada | Combinar regra local, título/ano, coautores e OpenAlex; classificar em automático, sugestão para curadoria ou pendente. |
 | 4. Fontes complementares | Planejada | Usar DOI/Crossref e ORCID como evidências adicionais; avaliar Lattes separadamente pela disponibilidade e manutenção. |
 | 5. Assistência à curadoria | Planejada | Manter a tela por referência, exibindo candidato sugerido, evidências e prioridade. LLM, se usado, será somente um rankeador/sugeridor. |
@@ -205,6 +206,57 @@ Executar os testes unitários do parser e os testes relevantes da API. Antes de
 aplicar a migração na base de produção, gerar um relatório de aliases
 duplicados e validar que o índice único pode ser criado sem perda de dados.
 
+## Etapa 2 — Piloto OpenAlex orientado à obra
+
+### 2.0 Piloto obra-primeiro (base)
+
+Para `CitedReference` com `parsed_title` confiável (≥10 chars, normalizado) e
+`parsed_year` não nulo, buscar `Work` no OpenAlex por `title.search + publication_year`.
+Re-rank local por `normalize_title()` (mesma função de `citation_parser.py`) e
+classificar:
+
+* `HIGH`: `normalize_title` exato + `year` exato + exatamente um `authorship`
+  casa `surname+initial+ordem` com o autor pendente;
+* `MEDIUM/LOW/NO_MATCH`: abaixo disso — permanece `validation_need=1` sem escrita.
+
+Nenhum `UPDATE` automático em `LOW`. `HIGH` nesta sub-etapa ainda gera apenas
+evidência/sugestão para a referência âncora.
+
+### 2.1 Expansão por autor (correção do usuário — título+ano como pivô)
+
+> Não é `autor -> resolve todos os "CONTI, A."`. É
+> `obra HIGH -> openalex_author_id -> obras do autor -> título+ano HIGH no nosso banco`.
+
+1. Âncora `P1("CONTI, A.", "Metodologia...", 2023)` casa `HIGH` com `W123` e
+   extrai `A123 = https://openalex.org/A…` (ex: `Alana Conti`). Mapeamento
+   exige `1:1` por `surname+initial+ordem`; ambiguidade na mesma obra = sem expansão.
+2. Buscar `works?filter=author.id:A123` (paginado, `Authorization: Bearer OPENALEX_API_KEY`) e
+    cachear em `openalex_author_cache` (`TTL 30d`, `works_json`, `fetched_at`).
+    Reaproveita para novas `P` do mesmo autor sem nova chamada.
+3. Varregar `CitedReference` pendentes `P2..Pn` e verificar duplo `HIGH`:
+   `normalize_title(Pk.parsed_title)==normalize_title(W.title) && Pk.parsed_year==W.year`
+   onde `W` pertence a `works(A123)`. O pivô continua sendo `título+ano`, não a string abreviada.
+4. Para cada `Pk` com `HIGH`, sugerir o `canonical_author` local que já possui
+   `openalex_author_id=A123` (ver `CanonicalAuthor.openalex_author_id`, único e auditável).
+   Se o canônico ainda não tem `openalex_author_id`, a sugestão propõe vinculá-lo após confirmação humana.
+
+Cache:
+
+* `openalex_work_cache` (por `cited_reference_id` ou `query_title+year`) — evita re-buscar obra.
+* `openalex_author_cache` (`openalex_author_id` único) — lista de obras do autor.
+
+Mesmo com `HIGH` duplo, a Etapa 2.x não executa lote silencioso. A UI agrupa
+`A123 — 4 refs com título+ano confirmados` e oferece lote assistido:
+`Mesclar + criar alias "CONTI, A." -> CONTI, ALANA + vincular openalex_author_id + aplicar a X pendentes`
+com confirmação explícita (`auto_resolve_alias`). Auto-resolve sem curadoria fica para a Etapa 3.
+
+### Armazenamento do vínculo externo
+
+`CanonicalAuthor.openalex_author_id TEXT UNIQUE NULL` (índice, `NULL` permitido,
+múltiplos `NULL` em SQLite). Preenchido apenas após confirmação humana ou após
+`HIGH` duplo validado em curadoria; nunca pelo pipeline sozinho na Etapa 2.0.
+Permite `JOIN` futuro com `openalex_author_cache` e dedup de autores.
+
 ## Critério de conclusão da etapa 1
 
 A etapa estará concluída quando a documentação e os testes refletirem a
@@ -220,3 +272,17 @@ existentes na base de produção (relatório de `alias_name` duplicados entre
 autores canônicos), validação e migração SQLite do índice único global de
 `alias_name`. Até a migração, a resolução já é segura: alias aceito somente com
 um único alvo; inconsistências viram pendência.
+
+## Critério de conclusão da etapa 2.x
+
+Piloto 2.0 + 2.1 concluídos quando: `openalex_client` + `openalex_service` com
+cache TTL 30d, `CanonicalAuthor.openalex_author_id` com índice único, endpoint
+`GET /api/citations/{id}/openalex-evidence` (e agrupado) retornando `HIGH`
+apenas com duplo `título+ano`, UI agrupada por `openalex_author_id` sem
+auto-lote silencioso, e relatório de precisão em amostra ≥30 refs pendentes.
+
+**Status: concluída** — `openalex_client` (`title.search + publication_year` + `is_paratext/is_retracted`, `doi` reservado) + `openalex_service` (`HIGH` exige `normalize_title` exato + `year` + `first_prenome` exato — corrige `FERNANDO→Fernanda`/`MAÍRA→Mariana`), `openalex_work_cache`/`openalex_author_cache` TTL 30d (`OPENALEX_API_KEY` Bearer obrigatório, https://help.openalex.org/api/authentication/), `canonical_authors.openalex_author_id UNIQUE NULL`, endpoints `GET /openalex-evidence/{id}`, `POST /openalex-evidence/batch` e `GET /openalex-expansion/{id}`, `AdminControl` com badge `HIGH` + expansão `2.1` por `A123` sem lote silencioso, `pilot.json` 30 âncoras re-executado `HIGH 5/30 (16,7%) + LOW 2` validado via `pilot_validation.html`; suite `test_openalex_service` 10 testes passando.
+
+**Correção de quota (pós-piloto):** `OpenAlexRateLimited` com `Retry-After`/`X-RateLimit-Reset` não é cacheado como `NO_MATCH`; `5xx`/timeout vira `transient_error` sem cache; `POST /batch` aborta restante do lote após primeiro `429` e retorna `429` com `Retry-After` e `results` parciais; `GET` único retorna `429` com header; front exibe banner `Quota 429 — Retry-After Ns` e suspende novas buscas até expirar, preservando cache. `OPENALEX_API_KEY` (Bearer) tornado obrigatório (`OpenAlexConfigError` → `500`); `mailto` removido.
+
+**Pendência herdada:** auditoria/migração do índice único global de `alias_name` (Etapa 1) permanece fora de escopo desta etapa.

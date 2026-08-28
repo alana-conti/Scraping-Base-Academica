@@ -6,6 +6,7 @@ import os
 import re
 from collections import defaultdict, Counter
 from ..utils.keyword_normalizer import KeywordNormalizer
+from ..utils.cache import analytics_cached, topology_cached
 
 # Instância global do normalizador para as análises
 normalizer = KeywordNormalizer()
@@ -285,6 +286,7 @@ def delete_publication(db: Session, publication_id: int):
     return False
 
 
+@analytics_cached
 def get_analytics_ppg_types(db: Session):
     from sqlalchemy import func
 
@@ -345,6 +347,7 @@ def get_analytics_ppg_types(db: Session):
     ]
 
 
+@analytics_cached
 def get_analytics_ppg_years(db: Session):
     from sqlalchemy import func
 
@@ -418,6 +421,7 @@ def get_analytics_ppg_years(db: Session):
     ]
 
 
+@analytics_cached
 def get_analytics_ppg_missing(db: Session):
     from sqlalchemy import func, case
 
@@ -574,6 +578,7 @@ def get_analytics_ppg_missing(db: Session):
     ]
 
 
+@analytics_cached
 def get_analytics_keywords(db: Session, limit: int = 50):
     import re
 
@@ -621,6 +626,7 @@ def get_analytics_keywords(db: Session, limit: int = 50):
     }
 
 
+@analytics_cached
 def get_analytics_keywords_by_ppg(db: Session):
     from sqlalchemy import func
     import re
@@ -729,6 +735,7 @@ def get_analytics_keywords_by_ppg(db: Session):
     return sorted(result, key=lambda x: x["total_publications"], reverse=True)
 
 
+@analytics_cached
 def get_analytics_keywords_by_year(db: Session):
     import re
     from collections import Counter
@@ -780,6 +787,7 @@ def get_analytics_keywords_by_year(db: Session):
     return sorted(result, key=lambda x: x["year"], reverse=True)
 
 
+@analytics_cached
 def get_analytics_keywords_by_grade(db: Session, year: Optional[int] = None):
     import re
     from collections import Counter
@@ -838,6 +846,7 @@ def get_analytics_keywords_by_grade(db: Session, year: Optional[int] = None):
     return result
 
 
+@analytics_cached
 def get_analytics_keywords_by_region(db: Session, year: Optional[int] = None):
     import re
     from collections import Counter
@@ -899,6 +908,7 @@ def get_analytics_keywords_by_region(db: Session, year: Optional[int] = None):
     return result
 
 
+@analytics_cached
 def get_analytics_sample(db: Session):
     import pandas as pd
     import os
@@ -1194,6 +1204,7 @@ def get_analytics_sample(db: Session):
     return final_sample
 
 
+@analytics_cached
 def get_capes_stats(db: Session):
     from sqlalchemy import func
 
@@ -1212,6 +1223,7 @@ def get_capes_stats(db: Session):
     }
 
 
+@analytics_cached
 def get_programs_by_grade(db: Session, grade: str, period: str):
     column = (
         models.PPG.nota_2021_2024
@@ -1242,6 +1254,7 @@ def get_programs_by_grade(db: Session, grade: str, period: str):
     ]
 
 
+@analytics_cached
 def get_analysis_tracking_stats(db: Session):
     # IDs a serem ignorados na análise de citações/PDF conforme solicitação do usuário
     ignored_pdf_ids = [258, 323, 447, 673, 778, 867, 1799, 1912, 1913, 1916]
@@ -1290,6 +1303,7 @@ def get_analysis_tracking_stats(db: Session):
     }
 
 
+@analytics_cached
 def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
     import re
 
@@ -1402,6 +1416,7 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
     return result
 
 
+@analytics_cached
 def get_analytics_stats_by_grade(db: Session):
     from sqlalchemy import func, case
 
@@ -1442,6 +1457,7 @@ def get_analytics_stats_by_grade(db: Session):
     return sorted(final_stats, key=lambda x: x["nota"], reverse=True)
 
 
+@analytics_cached
 def get_analytics_stats_by_region(db: Session):
     from sqlalchemy import func, case
 
@@ -1767,6 +1783,7 @@ def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
     }
 
 
+@topology_cached
 def get_temporal_motion_data(
     db: Session, engine: str = "ai", dataset: str = "completo"
 ):

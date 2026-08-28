@@ -2,7 +2,8 @@ from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException, Query, sta
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import or_, func, delete, insert, update, select
+from fastapi.middleware.gzip import GZipMiddleware
+from sqlalchemy import or_, func, delete, insert, update, select, text
 from sqlalchemy.orm import Session, joinedload
 from fastapi.security import OAuth2PasswordRequestForm
 from .database import models, connection, crud, dtos
@@ -56,6 +57,14 @@ from .utils import admin_tasks
 from .utils import citation_parser
 from .utils import citation_network_service
 from .topology import service as topology_service
+from .utils.cache import (
+    topology_cached,
+    analytics_cached,
+    invalidate_topology,
+    invalidate_analytics,
+    invalidate_all,
+    cache_stats as get_cache_stats,
+)
 
 load_dotenv()
 
@@ -79,6 +88,8 @@ app.add_middleware(
     allow_methods=["*"],  # Allows all methods
     allow_headers=["*"],  # Allows all headers
 )
+# GZip externo ao CORS: em Starlette, o último add_middleware é o mais externo
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Scraper registry: maps university key to its scraper class
 SCRAPERS: dict[str, type[BaseScraper]] = {
@@ -110,8 +121,32 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
     # "ufrj_pos": UFRJPantheonScraper,
 }
 
-# Initialize DB
+# Initialize DB (inclui cache OpenAlex e openalex_author_id)
 models.Base.metadata.create_all(bind=connection.engine)
+
+# Migração in-place para bancos já existentes (SQLite não adiciona coluna via create_all)
+def _ensure_openalex_schema():
+    try:
+        with connection.engine.connect() as conn:
+            cols = [row[1] for row in conn.execute(text("PRAGMA table_info(canonical_authors)")).fetchall()]
+            if "openalex_author_id" not in cols:
+                conn.execute(text("ALTER TABLE canonical_authors ADD COLUMN openalex_author_id TEXT"))
+                conn.commit()
+            # índice único (NULLs múltiplos permitidos em SQLite)
+            try:
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_canonical_authors_openalex_author_id ON canonical_authors (openalex_author_id)"))
+                conn.commit()
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"[openalex] migração in-place ignorada: {e}")
+
+_ensure_openalex_schema()
+
+# OPENALEX_API_KEY obrigatório — https://help.openalex.org/api/authentication/
+import os as _os
+if not _os.getenv("OPENALEX_API_KEY"):
+    print("[openalex] AVISO: OPENALEX_API_KEY não configurado — chamadas OpenAlex retornarão 500. Gere em https://openalex.org/settings/api e configure no .env")
 
 db_init = connection.SessionLocal()
 try:
@@ -1342,7 +1377,8 @@ def get_popular_publications(
 
 
 @app.get("/analytics/thematic-data")
-def get_thematic_data(dataset: str = "completo", db: Session = Depends(get_db)):
+@topology_cached
+def get_thematic_data(dataset: str = "completo", response: Response = None, db: Session = Depends(get_db)):
     """
     Retorna todos os dados de coordenadas para a visualização 3D temática.
     """
@@ -1411,12 +1447,14 @@ def get_thematic_data(dataset: str = "completo", db: Session = Depends(get_db)):
 
 
 @app.get("/analytics/clusters")
+@topology_cached
 def get_clusters(
     k: int = 5,
     university: str = None,
     ppg: str = None,
     engine: str = "tfidf",
     dataset: str = "completo",
+    response: Response = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -1488,12 +1526,14 @@ def get_clusters(
 
 
 @app.get("/analytics/metrics/intra-cluster")
+@topology_cached
 def get_intra_cluster_metrics(
     university: str = None,
     ppg: str = None,
     engine: str = "tfidf",
     dataset: str = "completo",
     group_by: str = "ppg",
+    response: Response = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -1617,12 +1657,14 @@ def get_intra_cluster_metrics(
 
 
 @app.get("/analytics/metrics/inter-cluster")
+@topology_cached
 def get_inter_cluster_metrics(
     university: str = None,
     ppg: str = None,
     engine: str = "tfidf",
     dataset: str = "completo",
     group_by: str = "ppg",
+    response: Response = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -1845,6 +1887,7 @@ def get_vectorization_summary(
 
 
 @app.get("/analytics/topology/summary")
+@topology_cached
 def get_topology_summary(
     engine: str = "ai",
     dataset: str = "completo",
@@ -1852,6 +1895,7 @@ def get_topology_summary(
     threshold_method: str = Query("mean", pattern="^(mean|median)$"),
     university: Optional[str] = None,
     ppg: Optional[str] = None,
+    response: Response = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -1863,6 +1907,7 @@ def get_topology_summary(
 
 
 @app.get("/analytics/topology/documents")
+@topology_cached
 def get_topology_documents(
     engine: str = "ai",
     dataset: str = "completo",
@@ -1872,6 +1917,7 @@ def get_topology_documents(
     ppg: Optional[str] = None,
     skip: int = 0,
     limit: int = 10000,
+    response: Response = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -1887,6 +1933,7 @@ def get_topology_documents(
 
 
 @app.get("/analytics/topology/groups")
+@topology_cached
 def get_topology_groups(
     group_by: str = "ppg",
     engine: str = "ai",
@@ -1895,6 +1942,7 @@ def get_topology_groups(
     threshold_method: str = Query("mean", pattern="^(mean|median)$"),
     university: Optional[str] = None,
     ppg: Optional[str] = None,
+    response: Response = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -1913,6 +1961,7 @@ def get_topology_groups(
 
 
 @app.get("/analytics/topology/robustness")
+@topology_cached
 def get_topology_robustness(
     balance_by: str = "ppg",
     engine: str = "ai",
@@ -1921,6 +1970,7 @@ def get_topology_robustness(
     threshold_method: str = Query("mean", pattern="^(mean|median)$"),
     university: Optional[str] = None,
     ppg: Optional[str] = None,
+    response: Response = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -1939,6 +1989,7 @@ def get_topology_robustness(
 
 
 @app.get("/analytics/topology/robustness/multicriteria")
+@topology_cached
 def get_topology_robustness_multicriteria(
     engine: str = "ai",
     dataset: str = "completo",
@@ -1946,6 +1997,7 @@ def get_topology_robustness_multicriteria(
     threshold_method: str = Query("mean", pattern="^(mean|median)$"),
     university: Optional[str] = None,
     ppg: Optional[str] = None,
+    response: Response = None,
     db: Session = Depends(get_db),
 ):
     """
@@ -1994,9 +2046,15 @@ def collect_embeddings_batch(
     mode: Optional[str] = None,
     batch_job_id: Optional[int] = None,
 ):
-    return admin_tasks.collect_openai_batch(
+    result = admin_tasks.collect_openai_batch(
         db, batch_id, mode=mode, batch_job_id=batch_job_id
     )
+    # Invalida caches vetoriais — embeddings/coord mudaram
+    try:
+        invalidate_all()
+    except Exception:
+        pass
+    return result
 
 
 @app.get("/admin/embeddings/batch/status", dependencies=[Depends(require_admin)])
@@ -2010,12 +2068,34 @@ def check_embeddings_batch_status(batch_id: str = None):
 def process_ai_analytics(
     mode: Optional[str] = None, db: Session = Depends(connection.get_db)
 ):
-    return admin_tasks.calculate_ai_analytics(db, mode=mode)
+    result = admin_tasks.calculate_ai_analytics(db, mode=mode)
+    try:
+        invalidate_all()
+    except Exception:
+        pass
+    return result
+
+
+@app.get("/admin/cache/stats", dependencies=[Depends(require_admin)])
+def admin_cache_stats():
+    return get_cache_stats()
+
+
+@app.post("/admin/cache/invalidate", dependencies=[Depends(require_admin)])
+def admin_cache_invalidate(domain: str = Query("all", pattern="^(all|topology|analytics)$")):
+    if domain == "topology":
+        invalidate_topology()
+    elif domain == "analytics":
+        invalidate_analytics()
+    else:
+        invalidate_all()
+    return {"status": "invalidated", "domain": domain}
 
 
 @app.get("/api/analytics/motion-chart")
+@topology_cached
 def get_motion_chart_data(
-    engine: str = "ai", dataset: str = "completo", db: Session = Depends(get_db)
+    engine: str = "ai", dataset: str = "completo", response: Response = None, db: Session = Depends(get_db)
 ):
     """
     Retorna a série temporal acumulada por PPG de 2000 a 2026 para o gráfico de movimento de Hans Rosling.
@@ -2039,6 +2119,14 @@ class ResolveConflictDTO(BaseModel):
 class ConflictResolutionPreviewDTO(BaseModel):
     reference_id: int
     author_id: int
+
+
+class OpenAlexEvidenceDTO(BaseModel):
+    reference_id: int
+
+
+class OpenAlexBatchDTO(BaseModel):
+    reference_ids: list[int]
 
 
 @app.post("/api/citations/extract-pagedetect", dependencies=[Depends(require_admin)])
@@ -2385,6 +2473,90 @@ def delete_orphaned_provisional(db: Session, author_id: int) -> None:
             delete(models.CanonicalAuthor).where(models.CanonicalAuthor.id == author_id)
         )
         db.flush()
+
+
+@app.get("/api/citations/openalex-evidence/{reference_id}", dependencies=[Depends(require_admin)])
+def get_openalex_evidence(reference_id: int, db: Session = Depends(get_db)):
+    """
+    Evidência OpenAlex 2.0 (obra-primeiro) para uma CitedReference âncora.
+    Retorna HIGH apenas com normalize_title exato + year exato + 1:1 surname+initial+ordem. Sem escrita.
+    Propaga 429 com Retry-After quando a quota OpenAlex esgota (sem cachear).
+    """
+    from fastapi.responses import JSONResponse
+    from .utils import openalex_service
+    from .utils.openalex_client import OpenAlexConfigError
+
+    try:
+        ev = openalex_service.evidence_for_reference(db, reference_id, use_cache=True)
+    except OpenAlexConfigError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if ev.get("reason") == "rate_limited":
+        return JSONResponse(
+            status_code=429,
+            content=ev,
+            headers={"Retry-After": str(ev.get("retry_after", 60))},
+        )
+    return ev
+
+
+@app.post("/api/citations/openalex-evidence/batch", dependencies=[Depends(require_admin)])
+def batch_openalex_evidence(dto: OpenAlexBatchDTO, db: Session = Depends(get_db)):
+    """
+    Lote de evidências 2.0 para a página atual de curadoria (evita N+1).
+    Em 429 aborta o restante do lote sem cachear e retorna rate_limited com Retry-After.
+    """
+    from fastapi.responses import JSONResponse
+    from .utils import openalex_service
+    from .utils.openalex_client import OpenAlexConfigError
+
+    out: dict = {}
+    rate_limited_after: Optional[int] = None
+    retry_after_val: Optional[int] = None
+
+    ids = (dto.reference_ids or [])[:50]
+    for idx, rid in enumerate(ids):
+        # após um 429, não queima quota do restante
+        if rate_limited_after is not None:
+            out[str(rid)] = {"confidence": "NO_MATCH", "reason": "rate_limited", "retry_after": retry_after_val, "cache_hit": False}
+            continue
+        try:
+            ev = openalex_service.evidence_for_reference(db, int(rid), use_cache=True)
+        except OpenAlexConfigError as e:
+            raise HTTPException(status_code=500, detail=str(e))
+        except Exception as e:
+            ev = {"confidence": "NO_MATCH", "reason": f"error: {e}"}
+        out[str(rid)] = ev
+        if ev.get("reason") == "rate_limited":
+            rate_limited_after = idx
+            retry_after_val = int(ev.get("retry_after", 60))
+
+    if rate_limited_after is not None:
+        return JSONResponse(
+            status_code=429,
+            content={"results": out, "rate_limited": True, "retry_after": retry_after_val, "rate_limited_at_index": rate_limited_after},
+            headers={"Retry-After": str(retry_after_val or 60)},
+        )
+    return out
+
+
+@app.get("/api/citations/openalex-expansion/{reference_id}", dependencies=[Depends(require_admin)])
+def get_openalex_expansion(reference_id: int, db: Session = Depends(get_db)):
+    """
+    Expansão 2.1: âncora HIGH -> works(A123) -> sugestões agrupadas por título+ano HIGH.
+    Pivô continua sendo título+ano, não a string abreviada.
+    """
+    from fastapi.responses import JSONResponse
+    from .utils import openalex_service
+    from .utils.openalex_client import OpenAlexConfigError
+
+    try:
+        ev = openalex_service.expansion_for_anchor(db, reference_id, use_cache=True)
+    except OpenAlexConfigError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if ev.get("reason") == "rate_limited" or (isinstance(ev.get("anchor"), dict) and ev["anchor"].get("reason") == "rate_limited"):
+        retry = ev.get("retry_after") or (ev.get("anchor") or {}).get("retry_after") or 60
+        return JSONResponse(status_code=429, content=ev, headers={"Retry-After": str(retry)})
+    return ev
 
 
 @app.post("/api/citations/resolve-conflict-preview", dependencies=[Depends(require_admin)])

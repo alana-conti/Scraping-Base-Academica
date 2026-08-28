@@ -450,6 +450,55 @@ export const exportCitationNetwork = (params = {}) => {
     window.open(url, '_blank');
 };
 
+export const getOpenAlexEvidence = async (referenceId) => {
+    try {
+        const response = await api.get(`/api/citations/openalex-evidence/${referenceId}`);
+        return response.data;
+    } catch (e) {
+        if (e.response?.status === 429) {
+            const data = e.response.data || {};
+            const retryAfter = e.response.headers?.['retry-after'] || data.retry_after;
+            const err = new Error(data.detail || 'OpenAlex rate limited');
+            err.isRateLimited = true;
+            err.retryAfter = retryAfter ? parseInt(retryAfter, 10) : (data.retry_after || 60);
+            err.data = data;
+            throw err;
+        }
+        throw e;
+    }
+};
+
+export const batchOpenAlexEvidence = async (referenceIds) => {
+    try {
+        const response = await api.post('/api/citations/openalex-evidence/batch', { reference_ids: referenceIds });
+        return response.data;
+    } catch (e) {
+        if (e.response?.status === 429) {
+            // lote abortado por quota: retorna partial results para não perder o que já veio
+            return e.response.data;
+        }
+        throw e;
+    }
+};
+
+export const getOpenAlexExpansion = async (referenceId) => {
+    try {
+        const response = await api.get(`/api/citations/openalex-expansion/${referenceId}`);
+        return response.data;
+    } catch (e) {
+        if (e.response?.status === 429) {
+            const data = e.response.data || {};
+            const retryAfter = e.response.headers?.['retry-after'] || data.retry_after || (data.anchor && data.anchor.retry_after);
+            const err = new Error(data.detail || 'OpenAlex rate limited');
+            err.isRateLimited = true;
+            err.retryAfter = retryAfter ? parseInt(retryAfter, 10) : 60;
+            err.data = data;
+            throw err;
+        }
+        throw e;
+    }
+};
+
 export const getBatchJobs = async (limit = 20) => {
     const response = await api.get(`/api/batch-jobs?limit=${limit}`);
     return response.data;
