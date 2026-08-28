@@ -1458,13 +1458,14 @@ def get_thematic_data(
             models.University, models.PPG.university_id == models.University.id
         )
         _has_ppg_join = True
-        query = query.filter(models.University.name == uni_clean)
+        # case-insensitive para alinhar com cache canonicalize(lower)
+        query = query.filter(func.lower(models.University.name) == uni_clean.lower())
     if ppg is not None and ppg.strip() != "":
         ppg_clean = ppg.strip()
         if not _has_ppg_join:
             query = query.join(models.PPG, models.Publication.ppg_id == models.PPG.id)
             _has_ppg_join = True
-        query = query.filter(models.PPG.nome_programa == ppg_clean)
+        query = query.filter(func.lower(models.PPG.nome_programa) == ppg_clean.lower())
 
     # Paginação server-side (para LOD futuro); mantém compat quando limit=10000
     if skip != 0 or limit != 10000:

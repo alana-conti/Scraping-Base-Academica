@@ -1,3 +1,16 @@
+"""
+QW3 — Filtro server-side thematic-data
+
+Cobre GET /analytics/thematic-data?engine=&dataset=&university=&ppg=&fields=&skip=&limit=
+Verifica WHERE via join, projeção fields e headers X-Total-Count / X-Cache.
+
+Manutenção: quando BOTTLENECKS §3.1.1 for totalmente resolvido (pgvector, índices),
+estes testes continuam como regressão. Se mudar o contrato (ex.: remover array puro
+para objeto {data,meta}), atualizar asserts de len() e X-Total-Count.
+
+Seed: 3 unis, 4 PPGs, 8 pubs (FURB 5, UNISC 2, UFRJ 1) em PublicationEmbedding +
+reduzido. Ver seed_thematic_db abaixo.
+"""
 import unittest
 import json
 from sqlalchemy import create_engine
@@ -76,6 +89,8 @@ def seed_thematic_db(db):
 
 
 class TestThematicDataServerSideFilter(unittest.TestCase):
+    """Testa WHERE, paginação e projeção de thematic-data — sem esses, Tematica paga corpus inteiro."""
+
     def setUp(self):
         invalidate_all()
         self.engine = create_engine(
@@ -105,6 +120,7 @@ class TestThematicDataServerSideFilter(unittest.TestCase):
         invalidate_all()
 
     def test_no_filter_returns_all(self):
+        """Sem filtros deve retornar corpus completo (8) e popular cache (MISS→HIT)."""
         r = self.client.get("/analytics/thematic-data?dataset=completo")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(len(r.json()), 8)
@@ -113,22 +129,21 @@ class TestThematicDataServerSideFilter(unittest.TestCase):
         self.assertEqual(r2.headers.get("x-cache"), "HIT")
 
     def test_university_filter(self):
+        """Filtro ?university=FURB deve retornar só FURB (5) e particionar cache por university."""
         r = self.client.get("/analytics/thematic-data?dataset=completo&university=FURB")
         self.assertEqual(r.status_code, 200)
         data = r.json()
-        # FURB has 5 pubs (3 PPGDR +2 PPGD)
         self.assertEqual(len(data), 5)
         for item in data:
             self.assertEqual(item["universidade"], "FURB")
-        # HIT on second call same filter
         r2 = self.client.get("/analytics/thematic-data?dataset=completo&university=FURB")
         self.assertEqual(r2.headers.get("x-cache"), "HIT")
-        # different university should be MISS and different size
         r3 = self.client.get("/analytics/thematic-data?dataset=completo&university=UNISC")
         self.assertEqual(r3.headers.get("x-cache"), "MISS")
         self.assertEqual(len(r3.json()), 2)
 
     def test_ppg_filter_without_university(self):
+        """Filtro só ppg (sem university) deve funcionar — testa caminho has_ppg_join sem university."""
         ppg_name = "PROGRAMA DE POS EM DESENVOLVIMENTO REGIONAL"
         r = self.client.get(f"/analytics/thematic-data?dataset=completo&ppg={ppg_name}")
         self.assertEqual(r.status_code, 200)
@@ -137,55 +152,55 @@ class TestThematicDataServerSideFilter(unittest.TestCase):
             self.assertEqual(item["programa"], ppg_name)
 
     def test_combined_university_and_ppg(self):
+        """university+ppg combinados devem fazer interseção (FURB+PPGDR=3, UNISC+PPGDR=0)."""
         ppg_name = "PROGRAMA DE POS EM DESENVOLVIMENTO REGIONAL"
-        # FURB + PPGDR => 3
         r = self.client.get(f"/analytics/thematic-data?dataset=completo&university=FURB&ppg={ppg_name}")
         self.assertEqual(len(r.json()), 3)
-        # UNISC + same PPG name should be 0 (different uni)
         r2 = self.client.get(f"/analytics/thematic-data?dataset=completo&university=UNISC&ppg={ppg_name}")
         self.assertEqual(len(r2.json()), 0)
 
     def test_engine_param_distinct_cache(self):
+        """engine=ai vs tfidf deve gerar chaves de cache distintas (mesmo dataset)."""
         r_ai = self.client.get("/analytics/thematic-data?dataset=completo&engine=ai")
         self.assertEqual(r_ai.headers.get("x-cache"), "MISS")
         r_tfidf = self.client.get("/analytics/thematic-data?dataset=completo&engine=tfidf")
         self.assertEqual(r_tfidf.headers.get("x-cache"), "MISS")
         r_ai2 = self.client.get("/analytics/thematic-data?dataset=completo&engine=ai")
         self.assertEqual(r_ai2.headers.get("x-cache"), "HIT")
-        # content should be same length (both return all) but cache keys distinct
         self.assertEqual(len(r_ai.json()), len(r_tfidf.json()))
 
     def test_fields_projection(self):
+        """?fields=id,x,y,z deve projetar apenas colunas pedidas (payload -70%)."""
         r = self.client.get("/analytics/thematic-data?dataset=completo&university=FURB&fields=id,x,y,z")
         self.assertEqual(r.status_code, 200)
         data = r.json()
         self.assertEqual(len(data), 5)
         for item in data:
             self.assertEqual(set(item.keys()), {"id", "x", "y", "z"})
-        # full without fields has many keys
         r_full = self.client.get("/analytics/thematic-data?dataset=completo&university=FURB")
         self.assertGreater(len(r_full.json()[0].keys()), 4)
         self.assertNotEqual(len(r.json()[0].keys()), len(r_full.json()[0].keys()))
 
     def test_fields_invalid_ignored(self):
+        """fields com nomes inválidos deve ignorá-los e manter apenas válidos (id)."""
         r = self.client.get("/analytics/thematic-data?dataset=completo&fields=id,nonexistent,xyz")
         self.assertEqual(r.status_code, 200)
-        # only id is valid, so each item has only id
         for item in r.json():
             self.assertIn("id", item)
             self.assertNotIn("nonexistent", item)
 
     def test_pagination_skip_limit(self):
+        """skip/limit deve paginar no DB e cachear por (skip,limit); slice deve bater com corpus."""
         r_all = self.client.get("/analytics/thematic-data?dataset=completo")
         self.assertEqual(len(r_all.json()), 8)
         r_page = self.client.get("/analytics/thematic-data?dataset=completo&skip=2&limit=3")
         self.assertEqual(len(r_page.json()), 3)
         r_page2 = self.client.get("/analytics/thematic-data?dataset=completo&skip=2&limit=3")
         self.assertEqual(r_page2.headers.get("x-cache"), "HIT")
-        # first item of paginated should be 3rd of full
         self.assertEqual(r_page.json()[0]["id"], r_all.json()[2]["id"])
 
     def test_dataset_reduzido_and_pares(self):
+        """dataset=completo|reduzido|pares devem todos retornar 8 (usa tabelas diferentes mas mesmo seed)."""
         r_comp = self.client.get("/analytics/thematic-data?dataset=completo")
         r_red = self.client.get("/analytics/thematic-data?dataset=reduzido")
         r_pares = self.client.get("/analytics/thematic-data?dataset=pares")
@@ -195,16 +210,17 @@ class TestThematicDataServerSideFilter(unittest.TestCase):
         self.assertEqual(len(r_comp.json()), 8)
         self.assertEqual(len(r_red.json()), 8)
         self.assertEqual(len(r_pares.json()), 8)
-        # pares uses different coord column but still returns
         self.assertIn("x", r_pares.json()[0])
 
     def test_empty_result(self):
+        """University inexistente deve retornar lista vazia com X-Total-Count 0 (não 404)."""
         r = self.client.get("/analytics/thematic-data?dataset=completo&university=UNIVERSIDADE INEXISTENTE")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json(), [])
         self.assertEqual(r.headers.get("x-total-count"), "0")
 
     def test_gzip_and_cache_preserved(self):
+        """GZip deve comprimir payload filtrado e preservar X-Cache HIT/MISS."""
         r1 = self.client.get("/analytics/thematic-data?dataset=completo&university=FURB", headers={"Accept-Encoding": "gzip"})
         self.assertEqual(r1.headers.get("x-cache"), "MISS")
         self.assertEqual(r1.headers.get("content-encoding"), "gzip")
@@ -214,9 +230,9 @@ class TestThematicDataServerSideFilter(unittest.TestCase):
         self.assertEqual(r1.json(), r2.json())
 
     def test_strip_whitespace_filter(self):
+        """Filtro com espaços ' FURB ' deve fazer strip e ainda retornar 5."""
         r = self.client.get("/analytics/thematic-data?dataset=completo&university= FURB ")
         self.assertEqual(r.status_code, 200)
-        # strip handles whitespace — should still match FURB
         self.assertEqual(len(r.json()), 5)
 
 

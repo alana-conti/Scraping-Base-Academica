@@ -1,3 +1,13 @@
+"""
+QW6 — Robustez granular 1 critério por vez
+
+Cobre GET /analytics/topology/robustness?balance_by=ppg|regiao|nota
+e /robustness/multicriteria com cache por balance_by + full?include_robustness
+Verifica que Topologia.jsx pós-QW6 não faz multicriteria 3× na abertura.
+
+Manutenção: se mudar balance_by para Query(pattern) ou trocar ppg→program,
+atualizar URLs. Se trocar topology_cache TTL, HIT/MISS ainda vale.
+"""
 import unittest
 import json
 from sqlalchemy import create_engine
@@ -22,7 +32,6 @@ def seed_robustness_db(db):
     ppg_c = PPG(nome_programa="PPG C", sigla="PPGC", nota_capes="4", university_id=uni_nordeste.id)
     db.add_all([ppg_a, ppg_b, ppg_c])
     db.commit()
-    # 2 pubs per ppg with distinct vectors to give variation
     vecs = [
         [1.0, 0.0, 0.0],
         [0.95, 0.05, 0.0],
@@ -51,6 +60,8 @@ def seed_robustness_db(db):
 
 
 class TestRobustnessGranular(unittest.TestCase):
+    """Verifica que robustez usa cache por partição e que full não polui multicriteria."""
+
     def setUp(self):
         invalidate_all()
         topology_cache.clear()
@@ -81,7 +92,7 @@ class TestRobustnessGranular(unittest.TestCase):
         invalidate_all()
 
     def test_single_partition_distinct_cache_keys(self):
-        # QW6: 1 critério por vez — cada balance_by tem cache independente
+        """Cada balance_by (ppg/regiao/nota) deve ter chave de cache independente e HIT na segunda chamada."""
         r_ppg = self.client.get("/analytics/topology/robustness?balance_by=ppg&engine=ai&dataset=completo&k=3")
         self.assertEqual(r_ppg.status_code, 200)
         self.assertEqual(r_ppg.headers.get("x-cache"), "MISS")
@@ -90,46 +101,39 @@ class TestRobustnessGranular(unittest.TestCase):
         self.assertNotEqual(r_ppg.json(), r_reg.json())
         r_nota = self.client.get("/analytics/topology/robustness?balance_by=nota&engine=ai&dataset=completo&k=3")
         self.assertEqual(r_nota.headers.get("x-cache"), "MISS")
-
-        # segunda chamada para mesmo ppg deve ser HIT (sem repagar pipeline)
         r_ppg2 = self.client.get("/analytics/topology/robustness?balance_by=ppg&engine=ai&dataset=completo&k=3")
         self.assertEqual(r_ppg2.headers.get("x-cache"), "HIT")
         self.assertEqual(r_ppg.json(), r_ppg2.json())
 
     def test_multicriteria_vs_single_are_distinct(self):
+        """Endpoint multicriteria deve ter cache separado de single e retornar ppg+regiao+nota."""
         r_single = self.client.get("/analytics/topology/robustness?balance_by=ppg&engine=ai&dataset=completo&k=3")
         r_multi = self.client.get("/analytics/topology/robustness/multicriteria?engine=ai&dataset=completo&k=3")
         self.assertEqual(r_single.headers.get("x-cache"), "MISS")
         self.assertEqual(r_multi.headers.get("x-cache"), "MISS")
-        # multicriteria retorna dict com 3 chaves: ppg, regiao, nota + multicriteria_summary
         self.assertIn("ppg", r_multi.json())
         self.assertIn("regiao", r_multi.json())
         self.assertIn("nota", r_multi.json())
         self.assertIn("multicriteria_summary", r_multi.json())
-        # single não deve ser usado para popular multicriteria cache vice-versa
         r_multi2 = self.client.get("/analytics/topology/robustness/multicriteria?engine=ai&dataset=completo&k=3")
         self.assertEqual(r_multi2.headers.get("x-cache"), "HIT")
         r_single2 = self.client.get("/analytics/topology/robustness?balance_by=ppg&engine=ai&dataset=completo&k=3")
         self.assertEqual(r_single2.headers.get("x-cache"), "HIT")
 
     def test_full_without_robustness_does_not_populate_multicriteria_cache(self):
-        # Topologia.jsx pós-QW6 não deve chamar multicriteria ao abrir robustez
+        """full?include_robustness=false não deve criar cache para multicriteria; true deve conter robustness."""
         r_full_no_rob = self.client.get("/analytics/topology/full?engine=ai&dataset=completo&k=3&include_groups=false&include_robustness=false")
         self.assertEqual(r_full_no_rob.status_code, 200)
         self.assertIsNone(r_full_no_rob.json().get("robustness"))
-        # garante que chamar full sem robustness não cria entrada para multicriteria
-        # (verifica que multicriteria ainda é MISS)
         r_multi = self.client.get("/analytics/topology/robustness/multicriteria?engine=ai&dataset=completo&k=3")
         self.assertEqual(r_multi.headers.get("x-cache"), "MISS")
-        # full com robustness=true deve popular multicriteria? Não, full usa _from_data, mas é separado do endpoint multicriteria
-        # então full com robustness ainda deixa multicriteria MISS (cache separado) — esperado
         r_full_rob = self.client.get("/analytics/topology/full?engine=ai&dataset=completo&k=3&include_groups=false&include_robustness=true")
         self.assertIsNotNone(r_full_rob.json().get("robustness"))
         r_multi2 = self.client.get("/analytics/topology/robustness/multicriteria?engine=ai&dataset=completo&k=3")
-        # ainda HIT do anterior (não do full)
         self.assertEqual(r_multi2.headers.get("x-cache"), "HIT")
 
     def test_robustness_gzip_preserved(self):
+        """Robustez deve ser gzipada (payload >1000) e preservar X-Cache."""
         r = self.client.get("/analytics/topology/robustness?balance_by=ppg&engine=ai&dataset=completo&k=3", headers={"Accept-Encoding": "gzip"})
         self.assertEqual(r.headers.get("content-encoding"), "gzip")
         self.assertEqual(r.headers.get("x-cache"), "MISS")
@@ -138,12 +142,11 @@ class TestRobustnessGranular(unittest.TestCase):
         self.assertEqual(r2.headers.get("content-encoding"), "gzip")
 
     def test_k_and_threshold_method_distinct_keys(self):
-        # QW6: k e threshold_method fazem parte da chave de cache — mesmo que payload coincida em dataset pequeno, deve ser MISS distinto
+        """k e threshold_method distintos devem gerar MISS distintos (mesmo que payload coincida em corpus pequeno)."""
         r1 = self.client.get("/analytics/topology/robustness?balance_by=ppg&engine=ai&dataset=completo&k=3&threshold_method=mean")
         r2 = self.client.get("/analytics/topology/robustness?balance_by=ppg&engine=ai&dataset=completo&k=4&threshold_method=mean")
         self.assertEqual(r1.headers.get("x-cache"), "MISS")
         self.assertEqual(r2.headers.get("x-cache"), "MISS")
-        # k diferente gera chave diferente (MISS), mesmo que resultado coincida em corpus pequeno sintético
         r1_repeat = self.client.get("/analytics/topology/robustness?balance_by=ppg&engine=ai&dataset=completo&k=3&threshold_method=mean")
         self.assertEqual(r1_repeat.headers.get("x-cache"), "HIT")
         r3 = self.client.get("/analytics/topology/robustness?balance_by=ppg&engine=ai&dataset=completo&k=3&threshold_method=median")

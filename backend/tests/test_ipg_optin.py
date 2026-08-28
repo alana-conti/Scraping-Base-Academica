@@ -1,3 +1,12 @@
+"""
+QW4 — get_ipg_map opt-in para /publications e /search/semantic
+
+Cobre include_ipg=false default (Biblioteca sem pagar topologia),
+TTL 1800s + RLock + lifespan pre-warm e invalidação.
+Manutenção: se voltar a default true ou mudar nome para with_ipg,
+atualizar asserts de IsNone/IsNotNone. Se trocar ai→tfidf no IPG,
+atualizar seed para vetores correspondentes.
+"""
 import unittest
 import json
 from unittest.mock import patch, MagicMock
@@ -48,6 +57,8 @@ def seed_ipg_db(db):
 
 
 class TestIPGOptIn(unittest.TestCase):
+    """Garante que Biblioteca não paga topologia sem opt-in e que IPG usa cache TTL."""
+
     def setUp(self):
         invalidate_all()
         invalidate_ipg_cache()
@@ -80,18 +91,17 @@ class TestIPGOptIn(unittest.TestCase):
         invalidate_ipg_cache()
 
     def test_publications_without_ipg_ipg_null_and_no_topology_cost(self):
-        # Sem include_ipg, deve retornar rápido e ipg null, e não popular topology_cache via get_ipg_map?
-        # Na prática, get_ipg_map não deve ser chamado
+        """Sem ?include_ipg (default false) não deve chamar get_ipg_map e ipg=null."""
         with patch("backend.main.get_ipg_map") as mock_ipg:
             mock_ipg.return_value = {999: 0.9}
             r = self.client.get("/publications/?limit=5")
             self.assertEqual(r.status_code, 200)
-            # deve ter chamado get_ipg_map? Não, pois include_ipg=false default
             mock_ipg.assert_not_called()
             for item in r.json()["data"]:
                 self.assertIsNone(item["ipg"])
 
     def test_publications_with_include_ipg_returns_float(self):
+        """?include_ipg=true deve retornar ipg float em [-1,1] e povoar topology_cache."""
         r = self.client.get("/publications/?limit=5&include_ipg=true")
         self.assertEqual(r.status_code, 200)
         data = r.json()["data"]
@@ -101,13 +111,12 @@ class TestIPGOptIn(unittest.TestCase):
             self.assertIsInstance(item["ipg"], float)
             self.assertGreaterEqual(item["ipg"], -1.0)
             self.assertLessEqual(item["ipg"], 1.0)
-        # segunda chamada com include_ipg true deve ser HIT (topology cache)
         r2 = self.client.get("/publications/?limit=5&include_ipg=true")
         self.assertEqual(r2.status_code, 200)
-        # topology_cache deve ter entrada get_topology_data
         self.assertGreater(len(topology_cache), 0)
 
     def test_publications_ipg_cache_hit_second_call(self):
+        """Segunda chamada com mesmo include_ipg=true deve dar mesmo ipg (HIT de _IPG_CACHE/topology)."""
         r1 = self.client.get("/publications/?limit=2&include_ipg=true")
         self.assertEqual(r1.status_code, 200)
         ipg_first = [p["ipg"] for p in r1.json()["data"]]
@@ -116,13 +125,13 @@ class TestIPGOptIn(unittest.TestCase):
         self.assertEqual(ipg_first, ipg_second)
 
     def test_publications_default_without_param_is_opt_out(self):
-        # chamada legada sem ?include_ipg deve se comportar como false
+        """Chamada legada sem ?include_ipg deve se comportar como false (ipg null) — compat."""
         r = self.client.get("/publications/?limit=2")
         for item in r.json()["data"]:
             self.assertIsNone(item["ipg"])
 
     def test_semantic_without_ipg(self):
-        # semantic sem include_ipg deve ter ipg null
+        """Busca semântica sem include_ipg deve ter ipg null (mock AI para evitar OPENAI_API_KEY)."""
         with patch("backend.utils.ai_handler.AIHandler") as MockAI:
             mock_inst = MagicMock()
             mock_inst.get_embedding.return_value = [1.0, 0.0, 0.0]
@@ -133,23 +142,22 @@ class TestIPGOptIn(unittest.TestCase):
                 self.assertIsNone(item.get("ipg"))
 
     def test_semantic_with_ipg(self):
+        """Semântica com include_ipg=true deve retornar ipg quando há resultados; false volta a null."""
         with patch("backend.utils.ai_handler.AIHandler") as MockAI:
             mock_inst = MagicMock()
             mock_inst.get_embedding.return_value = [1.0, 0.0, 0.0]
             MockAI.return_value = mock_inst
             r = self.client.get("/search/semantic?query=teste&limit=5&include_ipg=true")
             self.assertEqual(r.status_code, 200)
-            # deve ter ipg quando relevante
             if r.json()["data"]:
                 for item in r.json()["data"]:
                     self.assertIsNotNone(item.get("ipg"))
-            # segunda chamada com include_ipg=false deve voltar a null
             r2 = self.client.get("/search/semantic?query=teste&limit=5&include_ipg=false")
             for item in r2.json()["data"]:
                 self.assertIsNone(item.get("ipg"))
 
     def test_invalidate_ipg_cache_clears(self):
-        # preenche
+        """invalidate_ipg_cache() deve zerar _IPG_CACHE; próxima chamada repopula."""
         r = self.client.get("/publications/?limit=2&include_ipg=true")
         self.assertIsNotNone(r.json()["data"][0]["ipg"])
         from backend.main import _IPG_CACHE as cache_before
@@ -157,28 +165,24 @@ class TestIPGOptIn(unittest.TestCase):
         invalidate_ipg_cache()
         from backend.main import _IPG_CACHE as cache_after
         self.assertEqual(len(cache_after), 0)
-        # também via admin endpoint requer auth, mas testar função direta
-        # após invalidar, prox call repopula
         r2 = self.client.get("/publications/?limit=2&include_ipg=true")
         self.assertIsNotNone(r2.json()["data"][0]["ipg"])
 
     def test_get_ipg_map_force_refresh(self):
+        """get_ipg_map sem force deve usar _IPG_CACHE; com force deve recomputar (mesmo valor, novo timestamp)."""
         db = self.Session()
         try:
-            # first call populates
             m1 = get_ipg_map(db)
             self.assertGreater(len(m1), 0)
-            # second call sem force deve retornar mesmo objeto (cache)
             m2 = get_ipg_map(db)
             self.assertEqual(m1, m2)
-            # force_refresh deve recomputar (mesmo resultado mas novo timestamp)
             m3 = get_ipg_map(db, force_refresh=True)
             self.assertEqual(m1, m3)
         finally:
             db.close()
 
     def test_topology_cache_used_by_ipg(self):
-        # get_ipg_map deve usar topology_service.get_topology_data que é cacheado
+        """get_ipg_map deve usar get_topology_data que é @topology_cached — segunda chamada sem force não cresce cache."""
         from backend.topology.service import get_topology_data
         db = self.Session()
         try:
@@ -186,7 +190,6 @@ class TestIPGOptIn(unittest.TestCase):
             get_ipg_map(db, force_refresh=True)
             size_after = len(topology_cache)
             self.assertGreater(size_after, 0)
-            # segunda chamada sem force não deve aumentar cache
             get_ipg_map(db)
             self.assertEqual(len(topology_cache), size_after)
         finally:
