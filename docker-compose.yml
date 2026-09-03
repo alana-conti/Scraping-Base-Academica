@@ -3,12 +3,14 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: scraping-backend:latest
+    image: guideschamps/scraper-backend:latest
     container_name: scraping-backend
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8001}:8001"
     env_file:
       - .env
+    environment:
+      - VITE_FRONTEND_URL=${VITE_FRONTEND_URL:-http://localhost:5173}
     # DB é arquivo único na raiz (803MB, Git LFS). Bind mount mantém host e container no mesmo arquivo.
     # Obs: SQLite WAL cria academic_data.db-wal/-shm ao lado do .db. Montar só o arquivo deixa WAL
     # efêmero no writable layer; para dataset acadêmico (leitura >> escrita) o risco é baixo
@@ -17,8 +19,9 @@ services:
     volumes:
       - ./academic_data.db:/app/academic_data.db
     restart: unless-stopped
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8001
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      test: ["CMD", "curl", "-f", "http://localhost:8001/"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -29,13 +32,12 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        # No build, Vite injeta VITE_API_URL no bundle. Para servidor com domínio,
-        # troque para https://api.seudominio.com ou use "" com proxy no nginx.conf
-        VITE_API_URL: http://localhost:8000
-    image: scraping-frontend:latest
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8001}
+        VITE_FRONTEND_URL: ${VITE_FRONTEND_URL:-http://localhost:5173}
+    image: guideschamps/scraper-frontend:latest
     container_name: scraping-frontend
     ports:
-      - "5173:80"
+      - "${FRONTEND_PORT:-5173}:80"
     depends_on:
       backend:
         condition: service_healthy

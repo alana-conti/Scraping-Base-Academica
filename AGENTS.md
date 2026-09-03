@@ -21,8 +21,8 @@ them in SQLite via SQLAlchemy, and applies TF-IDF / OpenAI embeddings for semant
 # Activate (Mac OS / WSL):
 source .venv\bin\activate
 
-# Run the API server (from project root)
-python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+# Run the API server (from project root) — Docker maps 8001:8001, manual can use 8001
+python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8001
 
 # Run a single test
 python -m pytest backend/tests/utils/test_citation_parser.py -v
@@ -43,6 +43,23 @@ npm run build      # Production build
 npm run lint       # ESLint (js, jsx — max-warnings 0)
 npm run preview    # Preview production build
 ```
+
+### Makefile — Docker dev / build / prod (preferred over raw compose)
+
+`Makefile` wraps the single `docker-compose.yml` (parametrized via `VITE_API_URL`, `VITE_FRONTEND_URL`, `BACKEND_PORT`, `FRONTEND_PORT`; defaults = dev `http://localhost:8001`/`http://localhost:5173`). Production bake: `https://academic-base.guivi.tech` (front) + `https://api.academic-base.guivi.tech` (back), images `guideschamps/scraper-backend:latest` / `guideschamps/scraper-frontend:latest`.
+
+```bash
+make help              # list all targets + resolved env
+make dev               # dev foreground: VITE_API_URL=http://localhost:8001 ... docker compose up --build
+make dev-d             # dev detached (-d) + ps  (aliases: dev-detached, up)
+make build             # prod bake: VITE_API_URL=https://api.academic-base.guivi.tech ... build --no-cache + push (needs docker login)
+make prod              # prod deploy: pull + up -d with PROD_ENV (no rebuild) — use on server
+make config-dev        # compose config resolved as dev
+make config-prod       # compose config resolved as prod
+make logs / ps / health / down / clean / prod-restart
+```
+
+Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull + `up -d` prod. Overrides: `TAG=v1.2 make build`, `BACKEND_PORT=8001 FRONTEND_PORT=5173 make dev`, `REGISTRY=...`. Manual equivalent without make: `VITE_API_URL=... docker compose up --build` / `docker compose build --no-cache && docker push` + `docker compose pull && docker compose up -d`.
 
 ### Database
 
@@ -80,13 +97,18 @@ npm run preview    # Preview production build
 │   │   └── scrapers/     Tests for backend/scrapers/ modules
 │   └── requirements.txt  Python dependencies
 ├── frontend/             React SPA
+│   ├── Dockerfile        Multi-stage Node 20 -> Nginx 1.27 (Vite bake via VITE_API_URL)
+│   ├── nginx.conf        SPA fallback + gzip + cache
 │   └── src/
 │       ├── App.jsx       Router (6 routes)
 │       ├── pages/        Dashboard, Analises, Biblioteca, Vetorizacao, Acessos, AdminControl
 │       ├── components/   Reusable UI (NavBar, Table, Charts, Modals, etc.)
 │       ├── contexts/     AuthContext (JWT login state)
-│       └── services/     Axios API wrapper
-└── academic_data.db      SQLite database (LFS tracked)
+│       └── services/     Axios API wrapper (VITE_API_URL)
+├── docker-compose.yml    Parametrized (VITE_API_URL, VITE_FRONTEND_URL, BACKEND_PORT, FRONTEND_PORT)
+├── Makefile              dev / build (prod bake+push) / prod (pull deploy) — see Makefile section
+├── .dockerignore         Optimizes backend build context (ignores 803 MB DB)
+└── academic_data.db      SQLite database (LFS tracked, bind mount in compose)
 ```
 
 ---

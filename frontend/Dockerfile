@@ -10,9 +10,10 @@ RUN npm ci
 
 COPY . .
 
-# VITE_API_URL injetado no build (ex: http://localhost:8000 ou https://api.seudominio.com)
-ARG VITE_API_URL=http://localhost:8000
+ARG VITE_API_URL=http://localhost:8001
 ENV VITE_API_URL=$VITE_API_URL
+ARG VITE_FRONTEND_URL=http://localhost:5173
+ENV VITE_FRONTEND_URL=$VITE_FRONTEND_URL
 
 RUN npm run build
 
