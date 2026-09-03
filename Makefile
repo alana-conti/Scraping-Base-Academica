@@ -10,9 +10,9 @@
 #   back  -> https://api.academic-base.guivi.tech
 #
 # Uso rápido:
-#   make dev        # sobe stack dev (build local, hot logs)
-#   make dev-d      # sobe stack dev detached
-#   make build      # builda com valores de produção e push p/ Docker Hub
+#   make dev        # sobe stack dev (build local nativo, hot logs)
+#   make dev-d      # sobe stack dev detached (arch nativa)
+#   make build      # builda linux/amd64 com valores de produção e push p/ Docker Hub
 #   make prod       # pull + up com valores de produção (sem rebuild)
 #
 # Todos os targets exibem o comando real antes de executar (--dry-run com -n).
@@ -22,6 +22,7 @@ REGISTRY            ?= guideschamps
 BACKEND_IMAGE       := $(REGISTRY)/scraper-backend
 FRONTEND_IMAGE      := $(REGISTRY)/scraper-frontend
 TAG                ?= latest
+PLATFORM           ?= linux/amd64
 
 # Domínios de produção (Vite injeta em build-time; backend lê em runtime p/ CORS/logs)
 PROD_VITE_API_URL       ?= https://api.academic-base.guivi.tech
@@ -53,8 +54,8 @@ help: ## Mostra esta ajuda
 	@printf "\n\033[1mScraping-Base-Academica\033[0m — make help\n\n"
 	@printf "  \033[2mcompose file:\033[0m %s\n" "$(COMPOSE_FILE)"
 	@printf "  \033[2mregistry:\033[0m     %s  (images: %s:%s, %s:%s)\n" "$(REGISTRY)" "$(BACKEND_IMAGE)" "$(TAG)" "$(FRONTEND_IMAGE)" "$(TAG)"
-	@printf "  \033[2mdev:\033[0m          API=%s  FRONT=%s  ports %s->8001, %s->80\n" "$(DEV_VITE_API_URL)" "$(DEV_VITE_FRONTEND_URL)" "$(BACKEND_PORT)" "$(FRONTEND_PORT)"
-	@printf "  \033[2mprod:\033[0m         API=%s  FRONT=%s\n\n" "$(PROD_VITE_API_URL)" "$(PROD_VITE_FRONTEND_URL)"
+	@printf "  \033[2mdev:\033[0m          API=%s  FRONT=%s  ports %s->8001, %s->80  (arch nativa)\n" "$(DEV_VITE_API_URL)" "$(DEV_VITE_FRONTEND_URL)" "$(BACKEND_PORT)" "$(FRONTEND_PORT)"
+	@printf "  \033[2mprod:\033[0m         API=%s  FRONT=%s  (bake %s)\n\n" "$(PROD_VITE_API_URL)" "$(PROD_VITE_FRONTEND_URL)" "$(PLATFORM)"
 	@awk 'BEGIN {FS = ":.*## *"} /^[a-zA-Z0-9_\/ -]+:.*##/ {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@printf "\n\033[2mExemplos:\033[0m\n"
 	@printf "  make dev              # dev foreground (Ctrl+C para parar)\n"
@@ -125,28 +126,29 @@ config-dev: ## Mostra compose resolvido em DEV (interpolação de variáveis)
 	$(DEV_ENV) $(COMPOSE) config
 
 # ---------------------------------------------------------------------------
-# BUILD — produção: build com domínios prod e push p/ Docker Hub
+# BUILD — produção: build com domínios prod e push p/ Docker Hub (linux/amd64)
 # ---------------------------------------------------------------------------
 .PHONY: build build-backend build-frontend push login config-prod
 
-build: check-env ## Builda imagens de PRODUÇÃO (Vite bake) + push p/ Docker Hub
-	@echo ">> BUILD produção"
+build: check-env ## Builda imagens de PRODUÇÃO (Vite bake, $(PLATFORM)) + push p/ Docker Hub
+	@echo ">> BUILD produção [$(PLATFORM)]"
 	@echo "   VITE_API_URL=$(PROD_VITE_API_URL)"
 	@echo "   VITE_FRONTEND_URL=$(PROD_VITE_FRONTEND_URL)"
 	@echo "   images: $(BACKEND_IMAGE):$(TAG), $(FRONTEND_IMAGE):$(TAG)"
-	$(PROD_ENV) $(COMPOSE) build --no-cache
-	@echo ">> docker push $(BACKEND_IMAGE):$(TAG)"
+	@docker buildx version >/dev/null 2>&1 || (echo "ERRO: docker buildx não encontrado" && exit 1)
+	DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build --no-cache
+	@echo ">> docker push $(BACKEND_IMAGE):$(TAG) [$(PLATFORM)]"
 	docker push $(BACKEND_IMAGE):$(TAG)
-	@echo ">> docker push $(FRONTEND_IMAGE):$(TAG)"
+	@echo ">> docker push $(FRONTEND_IMAGE):$(TAG) [$(PLATFORM)]"
 	docker push $(FRONTEND_IMAGE):$(TAG)
-	@echo ">> BUILD + PUSH concluídos."
+	@echo ">> BUILD + PUSH concluídos [$(PLATFORM)]."
 
-build-backend: check-env ## Builda só backend com env de produção
-	$(PROD_ENV) $(COMPOSE) build --no-cache backend
+build-backend: check-env ## Builda só backend com env de produção (linux/amd64)
+	DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build --no-cache backend
 	docker push $(BACKEND_IMAGE):$(TAG)
 
-build-frontend: check-env ## Builda só frontend com Vite prod bake
-	$(PROD_ENV) $(COMPOSE) build --no-cache frontend
+build-frontend: check-env ## Builda só frontend com Vite prod bake (linux/amd64)
+	DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build --no-cache frontend
 	docker push $(FRONTEND_IMAGE):$(TAG)
 
 push: ## Push das duas imagens já buildadas (sem rebuild)
