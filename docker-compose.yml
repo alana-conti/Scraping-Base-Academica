@@ -10,6 +10,7 @@ services:
     env_file:
       - .env
     environment:
+      - EXCEL_PATH=/app/Informações PPGs.xlsx
       - VITE_FRONTEND_URL=${VITE_FRONTEND_URL:-http://localhost:5173}
     # DB é arquivo único na raiz (803MB, Git LFS). Bind mount mantém host e container no mesmo arquivo.
     # Obs: SQLite WAL cria academic_data.db-wal/-shm ao lado do .db. Montar só o arquivo deixa WAL
@@ -18,6 +19,7 @@ services:
     #   - ./:/app/host_data  + DATABASE_URL=sqlite:////app/host_data/academic_data.db
     volumes:
       - ./academic_data.db:/app/academic_data.db
+      - ./Informações PPGs.xlsx:/app/Informações PPGs.xlsx:ro
     restart: unless-stopped
     command: uvicorn backend.main:app --host 0.0.0.0 --port 8001
     healthcheck:

@@ -5,8 +5,13 @@ from . import models
 import os
 import re
 from collections import defaultdict, Counter
+from dotenv import load_dotenv
 from ..utils.keyword_normalizer import KeywordNormalizer
 from ..utils.cache import analytics_cached, topology_cached
+
+load_dotenv()
+
+EXCEL_PATH = os.getenv("EXCEL_PATH", "").strip()
 
 # Instância global do normalizador para as análises
 normalizer = KeywordNormalizer()
@@ -914,23 +919,19 @@ def get_analytics_sample(db: Session):
     import os
     from sqlalchemy import func
 
-    # Try different paths for robustness
-    paths_to_try = [
-        r"c:\Users\vande\Documents\Mestrado Alana\Maiko-dissertação\Scraping Teses e Dissertações\Informações PPGs.xlsx",
-        "Informações PPGs.xlsx",
-        "../Informações PPGs.xlsx",
-        os.path.join(os.getcwd(), "Informações PPGs.xlsx"),
-    ]
-
-    excel_path = None
-    for p in paths_to_try:
-        if os.path.exists(p):
-            excel_path = p
-            break
+    excel_path = EXCEL_PATH
 
     if not excel_path:
         print(
-            f"CRITICAL: Excel file not found in any of these paths: {paths_to_try}. Current CWD: {os.getcwd()}"
+            "CRITICAL: EXCEL_PATH não configurado. Defina EXCEL_PATH no .env "
+            "(ex.: EXCEL_PATH=Informações PPGs.xlsx local, /app/Informações PPGs.xlsx no Docker)"
+        )
+        return []
+
+    if not os.path.exists(excel_path):
+        print(
+            f"CRITICAL: Excel não encontrado em EXCEL_PATH={excel_path}. "
+            f"CWD={os.getcwd()} — verifique o bind mount e o valor no .env"
         )
         return []
 
