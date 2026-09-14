@@ -1,4 +1,6 @@
 {
+  "license": "MIT",
+  "author": "Alana Vitória Conti Deschamps",
   "dependencies": {
     "html2canvas": "^1.4.1",
     "jszip": "^3.10.1",

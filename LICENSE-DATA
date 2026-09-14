@@ -1,0 +1,41 @@
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+Aplicado ao dataset academic_data.db e demais dados compilados deste repositório
+
+Copyright (c) 2026 Alana Vitória Conti Deschamps
+
+Resumo da licença (não substitui o texto legal completo):
+Você é livre para:
+
+  Compartilhar — copiar e redistribuir o material em qualquer suporte ou formato
+  Adaptar — remixar, transformar, e criar a partir do material para qualquer fim,
+             inclusive comercial.
+
+Sob as seguintes condições:
+
+  Atribuição — Você deve dar o crédito apropriado, prover um link para a licença
+               e indicar se mudanças foram feitas. Você deve fazê-lo de qualquer
+               maneira razoável, mas não de maneira que sugira que o licenciante
+               apoia você ou o seu uso.
+
+  Sem restrições adicionais — Você não pode aplicar termos jurídicos ou medidas
+                               tecnológicas que restrinjam legalmente outros de
+                               fazerem algo que a licença permita.
+
+Texto legal completo:
+https://creativecommons.org/licenses/by/4.0/legalcode
+https://creativecommons.org/licenses/by/4.0/legalcode.pt
+
+Como atribuir:
+  "Dataset academic_data.db compilado por Alana Vitória Conti Deschamps,
+   disponível em https://github.com/alana-conti/Scraping-Base-Academica,
+   licenciado sob CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)."
+
+Notas:
+  - Esta licença aplica-se APENAS aos dados compilados (metadados de teses/dissertações,
+    academic_data.db, CSVs derivados, etc.).
+  - O código-fonte do projeto é licenciado separadamente sob MIT License (ver arquivo LICENSE).
+  - Metadados individuais (título, resumo, autoria) permanecem de titularidade de seus
+    respectivos autores/instituições; esta licença cobre a compilação, organização e
+    curadoria do dataset como obra coletiva.
+  - Conteúdo integral de PDFs das teses não está incluído nesta licença e deve respeitar
+    os direitos autorais originais de cada autor/instituição.

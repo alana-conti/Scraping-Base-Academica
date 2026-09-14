@@ -271,3 +271,15 @@ A aplicação web é subdividida em telas funcionais projetadas para diferentes 
 4.  **Análises (Clusters & Semântica)**: Modelagem de clusterização (K-Means) de 2 a 7 grupos. Exibe o grafo interativo inter-cluster de forças (centróides de PPGs) e a coesão semântica interna de cada programa acadêmico.
 5.  **Acessos & Favoritos**: Métricas detalhadas de acessos por publicação, termos mais procurados no sistema, cesta de análise customizada e área pessoal de artigos salvos (favoritos) por usuário.
 6.  **Controle Administrativo**: Interface exclusiva para perfil `admin` para gerenciamento completo dos usuários (criação, edição e exclusão com tratamento de deleção em cascata) e controle de jobs assíncronos em lote para indexação vetorial.
+
+---
+
+## 📄 Licença
+
+Este projeto utiliza licenciamento duplo:
+
+*   **Código-fonte** (backend, frontend, scrapers, scripts): [MIT License](LICENSE) — Copyright (c) 2026 Alana Vitória Conti Deschamps. Livre para uso, modificação e distribuição, inclusive comercial, com atribuição.
+*   **Dataset compilado** (`academic_data.db` e dados derivados): [CC BY 4.0](LICENSE-DATA) — Copyright (c) 2026 Alana Vitória Conti Deschamps. Livre para compartilhar e adaptar, com atribuição obrigatória.
+
+> **Como citar:** `Dataset compilado por Alana Vitória Conti Deschamps, disponível em https://github.com/alana-conti/Scraping-Base-Academica, licenciado sob CC BY 4.0. Código licenciado sob MIT.`
+> Texto legal CC BY 4.0: https://creativecommons.org/licenses/by/4.0/legalcode

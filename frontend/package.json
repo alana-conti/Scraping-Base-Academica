@@ -2,6 +2,8 @@
     "name": "academic-scraper-frontend",
     "private": true,
     "version": "0.0.0",
+    "license": "MIT",
+    "author": "Alana Vitória Conti Deschamps",
     "type": "module",
     "scripts": {
         "dev": "vite",

@@ -28,6 +28,9 @@ services:
       timeout: 10s
       retries: 3
       start_period: 20s
+    networks:
+      - default
+      - proxy-net
 
   frontend:
     build:
@@ -49,6 +52,13 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+    networks:
+      - default
+      - proxy-net
+
+networks:
+  proxy-net:
+    external: true
 
 # Volumes nomeados não são necessários para DB (usamos bind mount no arquivo)
 # nem para pdf_downloads (removido a pedido). Descomente se precisar de cache persistente:
