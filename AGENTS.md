@@ -116,9 +116,18 @@ Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull 
 │       └── services/     Axios API wrapper (VITE_API_URL)
 ├── docker-compose.yml    Parametrized (VITE_API_URL, VITE_FRONTEND_URL, BACKEND_PORT, FRONTEND_PORT)
 ├── Makefile              dev / build (prod bake+push) / prod (pull deploy) — see Makefile section
+├── .agents/skills/       Project agent skills (e.g. playwright-cli)
 ├── .dockerignore         Optimizes backend build context (ignores 803 MB DB)
 └── academic_data.db      SQLite database (LFS tracked, bind mount in compose)
 ```
+
+---
+
+## Agent Skills
+
+- Project skills live in `.agents/skills/` (project-scoped, committed to repo). Verify with `npx skills list`.
+- Currently installed: `playwright-cli` (`.agents/skills/playwright-cli/SKILL.md`) — browser automation via the `playwright-cli` command (`open`, `goto`, `snapshot`, `click`, `fill`, `eval`, `screenshot`, `close`, etc.).
+- Use `playwright-cli` for E2E / UI verification against `http://localhost:5173` (frontend) and `http://localhost:8001` (backend). Always `close` / `close-all` after use.
 
 ---
 

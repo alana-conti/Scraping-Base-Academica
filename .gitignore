@@ -46,3 +46,5 @@ graphify-out/
 pdf_downloads/
 tmp/
 /scratch/
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
