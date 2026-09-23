@@ -18,13 +18,9 @@ def populate_reduced_embeddings():
     
     # Initialize DB (creates the new table if it doesn't exist)
     connection.init_db()
-    
-    # Run column migrations to ensure the new 2gram columns exist
-    try:
-        from backend.scripts.migrate_2gram_columns import run_migration
-        run_migration()
-    except Exception as e:
-        print(f"Erro ao rodar migração das colunas 2gram: {e}")
+
+    # Colunas 2-gram fazem parte do schema baseline do Alembic;
+    # sem migração ad-hoc aqui.
 
     db = connection.SessionLocal()
     print("Conectado ao banco de dados. Carregando processador NLP...")

@@ -202,6 +202,34 @@ prod-restart: check-env ## Reinicia stack PROD (pull + up -d --force-recreate)
 prod-update: prod-restart ## Alias p/ prod-restart (pull + recreate)
 
 # ---------------------------------------------------------------------------
+# DB — Alembic (fluxo de DEV; prod recebe schema via academic_data.db do LFS)
+# Nunca rodar upgrade em produção.
+# ---------------------------------------------------------------------------
+.PHONY: migrate migrate-new migrate-check migrate-diff db-scratch
+
+ALEMBIC ?= .venv/bin/alembic -c backend/alembic.ini
+MSG ?= schema change
+
+migrate: ## Aplica revisions pendentes no .db local de trabalho (DEV)
+	$(ALEMBIC) upgrade head
+
+migrate-new: ## Nova revision por autogenerate (uso: make migrate-new MSG="add coluna X")
+	$(ALEMBIC) revision --autogenerate -m "$(MSG)"
+
+migrate-check: ## Gate estrutural: banco carimbado em head único (falha caso contrário)
+	@test -n "$$($(ALEMBIC) current 2>/dev/null)" || (echo "ERRO: banco sem stamp. Rode: $(ALEMBIC) stamp head" && exit 1)
+	@test "$$($(ALEMBIC) heads 2>/dev/null | wc -l)" -eq 1 || (echo "ERRO: múltiplos heads. Faça merge das revisions." && exit 1)
+	@echo ">> migrate-check ok: $$($(ALEMBIC) current 2>/dev/null)"
+
+migrate-diff: ## Detector de drift models-vs-banco (informativo; ver drifts conhecidos na baseline)
+	$(ALEMBIC) check
+
+db-scratch: ## Banco de teste p/ rodar revisions (vazio até a 1ª revision real; não commitar)
+	rm -f academic_data.scratch.db
+	DATABASE_URL="sqlite:///./academic_data.scratch.db" $(ALEMBIC) upgrade head
+	@echo ">> scratch pronto: academic_data.scratch.db (não commitar)"
+
+# ---------------------------------------------------------------------------
 # Limpeza / utilitários
 # ---------------------------------------------------------------------------
 .PHONY: clean clean-all prune shell-backend shell-frontend

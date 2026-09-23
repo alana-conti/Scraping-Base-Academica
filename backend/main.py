@@ -149,6 +149,8 @@ SCRAPERS: dict[str, type[BaseScraper]] = {
 models.Base.metadata.create_all(bind=connection.engine)
 
 # Migração in-place para bancos já existentes (SQLite não adiciona coluna via create_all)
+# FROZEN — não estender. Novo schema só via Alembic (backend/alembic, fluxo de DEV).
+# Mantida por compatibilidade com bancos criados antes da baseline do Alembic.
 def _ensure_openalex_schema():
     try:
         with connection.engine.connect() as conn:
