@@ -7,7 +7,7 @@ import re
 from collections import defaultdict, Counter
 from dotenv import load_dotenv
 from ..utils.keyword_normalizer import KeywordNormalizer
-from ..utils.cache import analytics_cached, topology_cached
+from ..utils.cache import analytics_cached, topology_cached, stats_cached
 
 load_dotenv()
 
@@ -263,7 +263,9 @@ def get_all_publication_titles(db: Session):
     ]
 
 
+@stats_cached
 def get_publication_stats(db: Session):
+    """Totais globais (3× COUNT(*)). Cache em memória TTL 5 min — zero peso no DB."""
     total = db.query(models.Publication).count()
     teses = (
         db.query(models.Publication)

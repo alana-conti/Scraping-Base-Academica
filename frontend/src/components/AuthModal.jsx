@@ -1,4 +1,4 @@
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
 import { AuthContext } from '../contexts/AuthContext';
 import { X, ArrowLeft, Mail, Key, ShieldCheck } from 'lucide-react';
 import Button from './Button';
@@ -22,6 +22,15 @@ const AuthModal = ({ isOpen, onClose }) => {
         universidade: '',
         programa_pos_graduacao: ''
     });
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, onClose]);
 
     if (!isOpen) return null;
 

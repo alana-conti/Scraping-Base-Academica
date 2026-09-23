@@ -20,7 +20,7 @@ from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 
 from backend.database.models import Base, University, PPG, Publication, PublicationEmbedding, PublicationEmbeddingReduzido
-from backend.main import app, get_db, get_ipg_map, invalidate_ipg_cache
+from backend.main import app, get_db, get_ipg_map
 from backend.utils.cache import invalidate_all, topology_cache, analytics_cache
 
 
@@ -177,7 +177,7 @@ class TestIpgOptInEdgeCases(unittest.TestCase):
     """Edge cases do IPG opt-in (QW4). Complementa test_ipg_optin.py."""
 
     def setUp(self):
-        invalidate_all(); invalidate_ipg_cache(); topology_cache.clear()
+        invalidate_all(); topology_cache.clear()
         self.engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         Base.metadata.create_all(bind=self.engine)
         self.Session = sessionmaker(bind=self.engine)
@@ -192,7 +192,7 @@ class TestIpgOptInEdgeCases(unittest.TestCase):
 
     def tearDown(self):
         app.dependency_overrides.clear()
-        self.db.close(); self.engine.dispose(); invalidate_all(); invalidate_ipg_cache()
+        self.db.close(); self.engine.dispose(); invalidate_all()
 
     def test_explicit_false_string(self):
         """include_ipg=false explícito deve retornar ipg=null (mesmo que default)."""
@@ -215,33 +215,26 @@ class TestIpgOptInEdgeCases(unittest.TestCase):
         r2 = self.client.get("/publications/?limit=2&include_ipg=true")
         self.assertGreater(len(topology_cache), 0)
 
-    def test_admin_invalidate_endpoint_clears_ipg(self):
-        """Invalidação admin (all/topology) deve limpar _IPG_CACHE e topology_cache."""
+    def test_admin_invalidate_endpoint_clears_topology(self):
+        """Invalidação admin (all/topology) deve limpar topology_cache; ipg continua servido."""
         r = self.client.get("/publications/?limit=2&include_ipg=true")
         self.assertIsNotNone(r.json()["data"][0]["ipg"])
-        from backend.main import _IPG_CACHE
-        self.assertGreater(len(_IPG_CACHE), 0)
-        self.assertGreater(len(topology_cache), 0)
         invalidate_all()
-        invalidate_ipg_cache()
         self.assertEqual(len(topology_cache), 0)
-        from backend.main import _IPG_CACHE as after
-        self.assertEqual(len(after), 0)
         r2 = self.client.get("/publications/?limit=2&include_ipg=true")
         self.assertIsNotNone(r2.json()["data"][0]["ipg"])
-        self.assertGreater(len(topology_cache), 0)
 
-    def test_lifespan_prewarm_empty_db_does_not_crash(self):
-        """DB vazio (sem pubs) — get_ipg_map(force_refresh) deve retornar {} sem exceção."""
+    def test_empty_db_returns_empty_map(self):
+        """DB vazio (sem pubs) — get_ipg_map deve retornar {} sem exceção."""
         empty_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         Base.metadata.create_all(bind=empty_engine)
         empty_Session = sessionmaker(bind=empty_engine)
         empty_db = empty_Session()
         try:
-            m = get_ipg_map(empty_db, force_refresh=True)
+            m = get_ipg_map(empty_db)
             self.assertIsInstance(m, dict)
             self.assertEqual(len(m), 0)
-            m2 = get_ipg_map(empty_db)
+            m2 = get_ipg_map(empty_db, [])
             self.assertEqual(m, m2)
         finally:
             empty_db.close(); empty_engine.dispose()

@@ -1,8 +1,9 @@
 """
 QW4 — get_ipg_map opt-in para /publications e /search/semantic
 
-Cobre include_ipg=false default (Biblioteca sem pagar topologia),
-TTL 1800s + RLock + lifespan pre-warm e invalidação.
+Cobre include_ipg=false default (Biblioteca sem pagar topologia) e o lookup
+de IPG no cache topológico persistido (com fallback para o pipeline legado
+quando não há run no banco).
 Manutenção: se voltar a default true ou mudar nome para with_ipg,
 atualizar asserts de IsNone/IsNotNone. Se trocar ai→tfidf no IPG,
 atualizar seed para vetores correspondentes.
@@ -16,7 +17,8 @@ from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 
 from backend.database.models import Base, University, PPG, Publication, PublicationEmbedding
-from backend.main import app, get_db, get_ipg_map, invalidate_ipg_cache, _IPG_CACHE
+from backend.main import app, get_db, get_ipg_map
+from backend.topology.cache_builder import build_single_run
 from backend.utils.cache import invalidate_all, topology_cache
 
 
@@ -57,11 +59,10 @@ def seed_ipg_db(db):
 
 
 class TestIPGOptIn(unittest.TestCase):
-    """Garante que Biblioteca não paga topologia sem opt-in e que IPG usa cache TTL."""
+    """Garante que Biblioteca não paga topologia sem opt-in e que IPG usa lookup persistido."""
 
     def setUp(self):
         invalidate_all()
-        invalidate_ipg_cache()
         topology_cache.clear()
         self.engine = create_engine(
             "sqlite:///:memory:",
@@ -88,7 +89,6 @@ class TestIPGOptIn(unittest.TestCase):
         self.db.close()
         self.engine.dispose()
         invalidate_all()
-        invalidate_ipg_cache()
 
     def test_publications_without_ipg_ipg_null_and_no_topology_cost(self):
         """Sem ?include_ipg (default false) não deve chamar get_ipg_map e ipg=null."""
@@ -101,7 +101,7 @@ class TestIPGOptIn(unittest.TestCase):
                 self.assertIsNone(item["ipg"])
 
     def test_publications_with_include_ipg_returns_float(self):
-        """?include_ipg=true deve retornar ipg float em [-1,1] e povoar topology_cache."""
+        """?include_ipg=true deve retornar ipg float em [-1,1] (pipeline legado, sem run)."""
         r = self.client.get("/publications/?limit=5&include_ipg=true")
         self.assertEqual(r.status_code, 200)
         data = r.json()["data"]
@@ -111,12 +111,9 @@ class TestIPGOptIn(unittest.TestCase):
             self.assertIsInstance(item["ipg"], float)
             self.assertGreaterEqual(item["ipg"], -1.0)
             self.assertLessEqual(item["ipg"], 1.0)
-        r2 = self.client.get("/publications/?limit=5&include_ipg=true")
-        self.assertEqual(r2.status_code, 200)
-        self.assertGreater(len(topology_cache), 0)
 
-    def test_publications_ipg_cache_hit_second_call(self):
-        """Segunda chamada com mesmo include_ipg=true deve dar mesmo ipg (HIT de _IPG_CACHE/topology)."""
+    def test_publications_ipg_stable_across_calls(self):
+        """Chamadas repetidas com include_ipg=true devem dar o mesmo ipg."""
         r1 = self.client.get("/publications/?limit=2&include_ipg=true")
         self.assertEqual(r1.status_code, 200)
         ipg_first = [p["ipg"] for p in r1.json()["data"]]
@@ -156,42 +153,29 @@ class TestIPGOptIn(unittest.TestCase):
             for item in r2.json()["data"]:
                 self.assertIsNone(item.get("ipg"))
 
-    def test_invalidate_ipg_cache_clears(self):
-        """invalidate_ipg_cache() deve zerar _IPG_CACHE; próxima chamada repopula."""
-        r = self.client.get("/publications/?limit=2&include_ipg=true")
-        self.assertIsNotNone(r.json()["data"][0]["ipg"])
-        from backend.main import _IPG_CACHE as cache_before
-        self.assertGreater(len(cache_before), 0)
-        invalidate_ipg_cache()
-        from backend.main import _IPG_CACHE as cache_after
-        self.assertEqual(len(cache_after), 0)
-        r2 = self.client.get("/publications/?limit=2&include_ipg=true")
-        self.assertIsNotNone(r2.json()["data"][0]["ipg"])
-
-    def test_get_ipg_map_force_refresh(self):
-        """get_ipg_map sem force deve usar _IPG_CACHE; com force deve recomputar (mesmo valor, novo timestamp)."""
+    def test_lookup_uses_persisted_run(self):
+        """Com run persistido, get_ipg_map deve servir os mesmos valores via lookup."""
         db = self.Session()
         try:
-            m1 = get_ipg_map(db)
-            self.assertGreater(len(m1), 0)
-            m2 = get_ipg_map(db)
-            self.assertEqual(m1, m2)
-            m3 = get_ipg_map(db, force_refresh=True)
-            self.assertEqual(m1, m3)
+            before = get_ipg_map(db)
+            self.assertGreater(len(before), 0)
+            res = build_single_run(db, engine="ai", dataset="completo")
+            self.assertEqual(res["status"], "built")
+            ids = [p.id for p in self.pubs]
+            after = get_ipg_map(db, ids)
+            self.assertEqual(set(after.keys()), set(ids))
+            for pid, ipg in after.items():
+                self.assertAlmostEqual(ipg, before[pid], places=5)
         finally:
             db.close()
 
-    def test_topology_cache_used_by_ipg(self):
-        """get_ipg_map deve usar get_topology_data que é @topology_cached — segunda chamada sem force não cresce cache."""
-        from backend.topology.service import get_topology_data
+    def test_get_ipg_map_publication_ids_filter(self):
+        """get_ipg_map com ids deve retornar só os ids pedidos."""
         db = self.Session()
         try:
-            topology_cache.clear()
-            get_ipg_map(db, force_refresh=True)
-            size_after = len(topology_cache)
-            self.assertGreater(size_after, 0)
-            get_ipg_map(db)
-            self.assertEqual(len(topology_cache), size_after)
+            wanted = [self.pubs[0].id, self.pubs[2].id]
+            m = get_ipg_map(db, wanted)
+            self.assertEqual(set(m.keys()), set(wanted))
         finally:
             db.close()
 

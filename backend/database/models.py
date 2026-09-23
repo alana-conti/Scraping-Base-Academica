@@ -379,9 +379,16 @@ class TopologyAnalysisRun(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     engine = Column(String, nullable=False)  # "ai" | "tfidf"
     dataset = Column(String, nullable=False)  # "completo" | "reduzido" | "pares"
-    k_neighbors = Column(Integer, nullable=False, default=15)
+    k_neighbors = Column(Integer, nullable=False, default=10)
     balance_by = Column(String, nullable=True)  # "none" | "ppg" | "regiao" | "nota"
+    threshold_method = Column(String, nullable=True)  # "mean" | "median" (proveniência do run)
     created_at = Column(DateTime, default=datetime.utcnow)
+    # Centroide global do run (JSON array de floats) — permite fallback de IPG
+    # para pubs novas sem recomputar o pipeline full-dataset.
+    global_centroid = Column(Text, nullable=True)
+    embedding_count = Column(Integer, nullable=True)  # N de vetores do run
+    p20_ipg = Column(Float, nullable=True)  # thresholds de zona sobre o IPG bruto
+    p80_ipg = Column(Float, nullable=True)
 
     cache_entries = relationship(
         "PublicationTopologyCache",
@@ -392,6 +399,10 @@ class TopologyAnalysisRun(Base):
 
 class PublicationTopologyCache(Base):
     __tablename__ = "publication_topology_cache"
+    __table_args__ = (
+        UniqueConstraint("run_id", "publication_id", name="uq_cache_run_publication"),
+        Index("ix_cache_publication_id", "publication_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     run_id = Column(Integer, ForeignKey("topology_analysis_runs.id"), nullable=False)

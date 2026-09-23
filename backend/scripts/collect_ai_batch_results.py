@@ -8,7 +8,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
 from backend.database import connection, models
 from backend.utils.ai_handler import AIHandler
 
-def collect_results(batch_id=None):
+def collect_results(batch_id=None, rebuild_topology=True):
     if not batch_id:
         if os.path.exists("last_batch_id.txt"):
             with open("last_batch_id.txt", "r") as f:
@@ -59,6 +59,17 @@ def collect_results(batch_id=None):
             
             db.commit()
             print(f"\n✅ Sucesso! {success_count} registros atualizados no banco de dados.")
+
+            # Rebuild automático do cache topológico persistido — embeddings mudaram,
+            # então os runs/IPG precisam refletir o novo estado. Nunca quebra a coleta.
+            if success_count and rebuild_topology:
+                try:
+                    from backend.topology.cache_builder import build_runs
+                    print("=== Rebuild do cache topológico (ai/completo + tfidf/completo) ===")
+                    for result in build_runs(db, force=True):
+                        print(result)
+                except Exception as e:
+                    print(f"[topology] rebuild skip (coleta preservada): {e}")
             
             # Limpar arquivo de ID se desejar
             # os.remove("last_batch_id.txt")
@@ -82,6 +93,8 @@ if __name__ == "__main__":
     if not os.getenv("OPENAI_API_KEY"):
         print("ERRO: OPENAI_API_KEY não configurada no .env")
         sys.exit(1)
-        
-    target_id = sys.argv[1] if len(sys.argv) > 1 else None
-    collect_results(target_id)
+
+    positional = [a for a in sys.argv[1:] if not a.startswith("--")]
+    target_id = positional[0] if positional else None
+    rebuild = "--no-topology-rebuild" not in sys.argv
+    collect_results(target_id, rebuild_topology=rebuild)

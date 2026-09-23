@@ -4,7 +4,9 @@ Cache util para quick win item 1 do BOTTLENECKS.md
 - Dois caches por domínio para controle de memória:
   - topology_cache: 64 entradas, TTL 1800s (30 min) — pipelines pesados (k-NN, PCA, KMeans, motion)
   - analytics_cache: 256 entradas, TTL 3600s (60 min) — agregações GROUP BY / keywords
-- Decorators: @topology_cached / @analytics_cached
+  - stats_cache: 32 entradas, TTL 300s (5 min) — GET /stats (3× COUNT(*)); TTL curto
+    porque scrapes/scripts (outros processos) mudam totais sem invalidar este processo
+- Decorators: @topology_cached / @analytics_cached / @stats_cached
 - Exclui `db`, `response`, `current_user` da chave
 - Canonicaliza chaves (strip/lower para strings, sorted para listas)
 - Flag ENABLE_CACHE via .env
@@ -34,6 +36,7 @@ ENABLE_CACHE = os.getenv("ENABLE_CACHE", "true").lower() not in ("false", "0", "
 # topology: 2*3*7*2≈84 combos sem filtro + filtros por uni/ppg; 64 segura pico ~320 MB
 topology_cache = TTLCache(maxsize=64, ttl=1800)   # ~320 MB pico, TTL 30 min
 analytics_cache = TTLCache(maxsize=256, ttl=3600)  # agregações pequenas, pode ser maior
+stats_cache = TTLCache(maxsize=32, ttl=300)  # /stats: dict minúsculo, TTL 5 min
 
 _cache_lock = RLock()
 
@@ -148,6 +151,7 @@ def _cached(cache: TTLCache):
 # Decorators prontos
 topology_cached = _cached(topology_cache)
 analytics_cached = _cached(analytics_cache)
+stats_cached = _cached(stats_cache)
 
 # Alias genérico: usa analytics_cache por default
 cached = analytics_cached
@@ -160,9 +164,14 @@ def invalidate_analytics():
     with _cache_lock:
         analytics_cache.clear()
 
+def invalidate_stats():
+    with _cache_lock:
+        stats_cache.clear()
+
 def invalidate_all():
     invalidate_topology()
     invalidate_analytics()
+    invalidate_stats()
 
 def cache_stats():
     with _cache_lock:
@@ -170,4 +179,5 @@ def cache_stats():
             "enable_cache": ENABLE_CACHE,
             "topology": {"maxsize": topology_cache.maxsize, "ttl": topology_cache.ttl, "currsize": len(topology_cache), "keys": list(topology_cache.keys())[:20]},
             "analytics": {"maxsize": analytics_cache.maxsize, "ttl": analytics_cache.ttl, "currsize": len(analytics_cache), "keys": list(analytics_cache.keys())[:20]},
+            "stats": {"maxsize": stats_cache.maxsize, "ttl": stats_cache.ttl, "currsize": len(stats_cache), "keys": list(stats_cache.keys())[:20]},
         }

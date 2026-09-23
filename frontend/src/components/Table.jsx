@@ -157,6 +157,11 @@ const Table = ({
     const columnIds = columns.map(col => col.accessor || col.header);
 
     return (
+        <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+        >
         <div className="flex flex-col">
             <div className="-my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
                 <div className="py-2 align-middle inline-block min-w-full sm:px-6 lg:px-8">
@@ -178,11 +183,6 @@ const Table = ({
                                             />
                                         </th>
                                     )}
-                                    <DndContext
-                                        sensors={sensors}
-                                        collisionDetection={closestCenter}
-                                        onDragEnd={handleDragEnd}
-                                    >
                                         <SortableContext
                                             items={columnIds}
                                             strategy={horizontalListSortingStrategy}
@@ -208,7 +208,6 @@ const Table = ({
                                                 );
                                             })}
                                         </SortableContext>
-                                    </DndContext>
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
@@ -240,6 +239,7 @@ const Table = ({
                 </div>
             </div>
         </div>
+        </DndContext>
     );
 };
 

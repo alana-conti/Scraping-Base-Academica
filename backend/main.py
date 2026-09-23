@@ -57,18 +57,16 @@ from .utils import admin_tasks
 from .utils import citation_parser
 from .utils import citation_network_service
 from .topology import service as topology_service
+from .topology import cache_lookup
 from .utils.cache import (
     topology_cached,
     analytics_cached,
     invalidate_topology,
     invalidate_analytics,
     invalidate_all,
+    invalidate_stats,
     cache_stats as get_cache_stats,
 )
-import time
-import threading
-from contextlib import asynccontextmanager
-from threading import RLock
 
 load_dotenv()
 
@@ -83,27 +81,7 @@ def sanitize_for_excel(text):
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]", "", text)
 
 
-# --- IPG cache warmup lifespan (QW4) ---
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Pre-aquece _IPG_CACHE em background sem bloquear startup (usa topology_cache se houver)
-    def _warm():
-        try:
-            db = connection.SessionLocal()
-            try:
-                get_ipg_map(db, force_refresh=True)
-                print("[ipg] pre-warm ok")
-            finally:
-                db.close()
-        except Exception as e:
-            print(f"[ipg] pre-warm skip: {e}")
-    try:
-        threading.Thread(target=_warm, daemon=True).start()
-    except Exception:
-        pass
-    yield
-
-app = FastAPI(title="Academic Scraper API", lifespan=lifespan)
+app = FastAPI(title="Academic Scraper API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -690,6 +668,13 @@ def run_scraper_task(scraper: BaseScraper):
             count += 1
 
         print(f"Finished {university_name} scraping. Saved {count} records.")
+        if count:
+            # Totais mudaram — invalida /stats (demais escritas vêm de scripts,
+            # cobertas pelo TTL 5 min do stats_cache)
+            try:
+                invalidate_stats()
+            except Exception:
+                pass
     except Exception as e:
         print(f"Error during scraping: {e}")
     finally:
@@ -758,38 +743,34 @@ def trigger_scrape(university: str, current_user: models.User = Depends(require_
         return {"message": f"Scraping failed: {str(e)}"}
 
 
-_IPG_CACHE: Dict[int, float] = {}
-_IPG_CACHE_TS: float = 0.0
-_IPG_TTL: float = 1800.0  # 30 min alinhado com topology_cache TTL
-_IPG_LOCK = RLock()
-
-def get_ipg_map(db: Session, *, force_refresh: bool = False) -> Dict[int, float]:
+def get_ipg_map(
+    db: Session,
+    publication_ids: list[int] | None = None,
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 10,
+    threshold_method: str = "mean",
+    balance_by: str | None = None,
+) -> Dict[int, float]:
     """
-    Retorna dict {publication_id: ipg} com TTL e thread-safety.
-    Usa topology_service.get_topology_data que já é @topology_cached (HIT <0.4s).
+    Retorna dict {publication_id: ipg} via lookup no cache topológico persistido
+    (ms por página). Sem run para a tupla (engine, dataset, k, método, balance),
+    cai no pipeline full-dataset legado.
     """
-    global _IPG_CACHE, _IPG_CACHE_TS
-    now = time.monotonic()
-    with _IPG_LOCK:
-        if not force_refresh and _IPG_CACHE and (now - _IPG_CACHE_TS) < _IPG_TTL:
-            return _IPG_CACHE
     try:
-        topo_data = topology_service.get_topology_data(db, engine="ai", dataset="completo")
-        new_map = {item["id"]: item["ipg"] for item in topo_data.get("metadata", [])}
-        with _IPG_LOCK:
-            _IPG_CACHE = new_map
-            _IPG_CACHE_TS = time.monotonic()
-            return _IPG_CACHE
+        ids = list(publication_ids) if publication_ids is not None else None
+        return cache_lookup.get_cached_ipg_map(
+            db,
+            ids,
+            engine=engine,
+            dataset=dataset,
+            k=k,
+            threshold_method=threshold_method,
+            balance_by=balance_by,
+        )
     except Exception as e:
         print(f"Erro ao gerar IPG map: {e}")
-        with _IPG_LOCK:
-            return _IPG_CACHE
-
-def invalidate_ipg_cache() -> None:
-    global _IPG_CACHE, _IPG_CACHE_TS
-    with _IPG_LOCK:
-        _IPG_CACHE = {}
-        _IPG_CACHE_TS = 0.0
+        return {}
 
 
 @app.get("/publications/")
@@ -832,8 +813,8 @@ def read_publications(
         search=search,
     )
 
-    # Mapeamento do IPG topológico — opt-in (QW4) para evitar pagar topologia em todo GET /publications
-    ipg_map = get_ipg_map(db) if include_ipg else {}
+    # IPG topológico persistido (lookup por PK, ms) — opt-in (QW4)
+    ipg_map = get_ipg_map(db, [pub.id for pub in result["data"]]) if include_ipg else {}
 
     # Map to DTO
     publications_dto = []
@@ -956,7 +937,8 @@ def semantic_search(
         # Aplicar paginação (skip/limit)
         paginated_indices = sorted_rel_indices[skip : skip + limit]
 
-        ipg_map = get_ipg_map(db) if include_ipg else {}
+        page_ids = [pub_records[int(idx)].id for idx in paginated_indices]
+        ipg_map = get_ipg_map(db, page_ids) if include_ipg else {}
 
         final_pubs = []
         for idx in paginated_indices:
@@ -2221,7 +2203,6 @@ def collect_embeddings_batch(
     # Invalida caches vetoriais — embeddings/coord mudaram
     try:
         invalidate_all()
-        invalidate_ipg_cache()
     except Exception:
         pass
     return result
@@ -2241,7 +2222,6 @@ def process_ai_analytics(
     result = admin_tasks.calculate_ai_analytics(db, mode=mode)
     try:
         invalidate_all()
-        invalidate_ipg_cache()
     except Exception:
         pass
     return result
@@ -2256,18 +2236,10 @@ def admin_cache_stats():
 def admin_cache_invalidate(domain: str = Query("all", pattern="^(all|topology|analytics)$")):
     if domain == "topology":
         invalidate_topology()
-        try:
-            invalidate_ipg_cache()
-        except Exception:
-            pass
     elif domain == "analytics":
         invalidate_analytics()
     else:
         invalidate_all()
-        try:
-            invalidate_ipg_cache()
-        except Exception:
-            pass
     return {"status": "invalidated", "domain": domain}
 
 

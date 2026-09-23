@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useRef } from 'react';
 import { Search, Bookmark, BookmarkCheck, Sparkles, Database, HelpCircle } from 'lucide-react';
 import axios from 'axios';
 import NavBar from '../components/NavBar';
@@ -49,19 +49,31 @@ const Dashboard = () => {
     });
     const [universities, setUniversities] = useState([]);
 
-    const fetchData = async () => {
+    // Guarda anti-corrida: paginações rápidas não podem aplicar resposta fora de ordem
+    const requestIdRef = useRef(0);
+
+    // Stats são totais globais (GET /stats sem params) — busca 1× no mount.
+    // Trocar página/ordenar/filtrar não muda os totais, então não refetcha.
+    const fetchStats = async () => {
+        try {
+            const statsData = await getStats();
+            setStats(statsData);
+        } catch (error) {
+            console.error("Failed to fetch stats", error);
+        }
+    };
+
+    const fetchPublications = async () => {
+        const requestId = ++requestIdRef.current;
         setLoading(true);
         try {
             const skip = (currentPage - 1) * PAGE_SIZE;
-
-            // Stats
-            const statsData = await getStats();
-            setStats(statsData);
 
             const activeFilters = Object.fromEntries(
                 Object.entries(filters).filter(([_, value]) => value !== '')
             );
 
+            let data, total;
             if (searchMode === 'semantic' && searchTerm.trim().length > 2) {
                 // Busca Semântica — include_ipg true pois coluna IPG visível
                 const response = await getSemanticSearch(
@@ -73,8 +85,8 @@ const Dashboard = () => {
                     skip,       // skip
                     { includeIpg: true }
                 );
-                setPublications(response.data);
-                setTotalCount(response.total);
+                data = response.data;
+                total = response.total;
             } else {
                 // Busca Tradicional (Keyword) — include_ipg true pois coluna IPG visível no Dashboard
                 const response = await api.get('/publications/', {
@@ -90,25 +102,38 @@ const Dashboard = () => {
                     }
                 });
 
-                setPublications(response.data.data);
-                setTotalCount(response.data.total);
+                data = response.data.data;
+                total = response.data.total;
             }
+
+            // Resposta de navegação antiga — descarta
+            if (requestIdRef.current !== requestId) return;
+            setPublications(data);
+            setTotalCount(total);
 
         } catch (error) {
             console.error("Failed to fetch data", error);
         } finally {
-            setLoading(false);
+            if (requestIdRef.current === requestId) setLoading(false);
         }
     };
 
+    // Mount: stats + publicações em paralelo (antes era sequencial)
     useEffect(() => {
-        fetchData();
+        fetchStats();
+        fetchPublications();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    useEffect(() => {
+        fetchPublications();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentPage, activeTab, sortConfig, filters, searchMode]);
 
     const handleSearchKeyDown = (e) => {
         if (e.key === 'Enter') {
             setCurrentPage(1);
-            fetchData();
+            fetchPublications();
             if (searchTerm.trim().length >= 3) {
                 logSearch(searchTerm);
             }
@@ -481,7 +506,7 @@ const Dashboard = () => {
                                             Limpar Busca e Filtros
                                         </button>
                                     )}
-                                    <Button variant="secondary" onClick={fetchData} className="text-xs py-1.5 px-3">
+                                    <Button variant="secondary" onClick={() => { fetchStats(); fetchPublications(); }} className="text-xs py-1.5 px-3">
                                         Atualizar Lista
                                     </Button>
                                 </div>
