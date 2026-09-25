@@ -128,6 +128,15 @@ Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull 
 - Project skills live in `.agents/skills/` (project-scoped, committed to repo). Verify with `npx skills list`.
 - Currently installed: `playwright-cli` (`.agents/skills/playwright-cli/SKILL.md`) — browser automation via the `playwright-cli` command (`open`, `goto`, `snapshot`, `click`, `fill`, `eval`, `screenshot`, `close`, etc.).
 - Use `playwright-cli` for E2E / UI verification against `http://localhost:5173` (frontend) and `http://localhost:8001` (backend). Always `close` / `close-all` after use.
+- `start-task` + `close-task` (`.agents/skills/start-task/SKILL.md`, `.agents/skills/close-task/SKILL.md`) — optional parallel work in git worktrees (`/start-task`, `/close-task`). See `## Worktrees (opcional)`.
+
+---
+
+## Worktrees (opcional)
+
+- Parallel isolated work is possible via `/start-task <tarefa>` (creates local branch + worktree in `.worktrees/<slug>` from the active branch) and `/close-task <slug> [--base <branch>]` (merges into `main` by default, removes worktree and branch).
+- Worktrees live in `.worktrees/` (git-ignored). `.venv` and `frontend/node_modules` are shared via symlink — never recreate per worktree. `.env` is copied (not linked). DB (`academic_data.db`, 804 MB, LFS) is not copied by default (`--db=copy|scratch` when needed).
+- One Docker stack at a time (`container_name` is fixed); extra worktrees run in manual mode (uvicorn + vite) with shifted ports (+10 per task).
 
 ---
 
@@ -307,6 +316,16 @@ python backend/tests/utils/test_citation_parser.py
 - **Functions/variables**: camelCase — `fetchData`, `accessToken`
 - **Constants**: camelCase or UPPER_SNAKE_CASE for true constants
 - **CSS classes**: Tailwind utility classes (no custom CSS files)
+
+---
+
+## Commits
+
+- Keep subjects short and objective: max ~72 chars, Portuguese, one subject per commit, no fluff.
+- Good: `Adiciona filtro server-side em thematic-data`, `Corrige lockfile do frontend`
+- Bad: `Persistido IPG/topologia em banco com lookup por pagina, testes divididos e fixes de frontend` (long, 3 subjects in one)
+- Merges from `close-task` use `git merge --no-ff <branch> -m "<short subject>"`.
+- Inspect `git status` / `git diff` before committing; never commit secrets (`.env` is untracked).
 
 ---
 
