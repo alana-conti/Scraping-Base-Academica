@@ -62,21 +62,39 @@ def _fallback_ipg(
         if dataset in ("reduzido", "pares")
         else models.PublicationEmbedding
     )
-    field = _embedding_field(engine, dataset)
-    column = getattr(model_cls, field)
-    records = (
-        db.query(model_cls.publication_id, column)
-        .filter(model_cls.publication_id.in_(publication_ids))
-        .filter(column.isnot(None), column != "")
-        .all()
-    )
+    # Dual-read: Chroma primeiro, SQLite legado p/ faltantes.
+    from ..vectorstore import store as _vs
+
+    try:
+        vec_map = _vs.resolve_vectors(
+            db, dataset=dataset, engine=engine, publication_ids=publication_ids
+        )
+    except Exception:
+        vec_map = {}
+    if not vec_map:
+        # Fallback legado direto (Chroma desligado ou coleção vazia).
+        field = _embedding_field(engine, dataset)
+        column = getattr(model_cls, field, None)
+        if column is None:
+            return {}
+        records = (
+            db.query(model_cls.publication_id, column)
+            .filter(model_cls.publication_id.in_(publication_ids))
+            .filter(column.isnot(None), column != "")
+            .all()
+        )
+        for pub_id, raw in records:
+            try:
+                vec_map[int(pub_id)] = json.loads(raw)
+            except (ValueError, TypeError):
+                continue
     out: Dict[int, float] = {}
-    for pub_id, raw in records:
+    for pub_id, vec in vec_map.items():
         try:
-            vec = np.asarray(json.loads(raw), dtype=float).reshape(1, -1)
+            arr = np.asarray(vec, dtype=float).reshape(1, -1)
         except (ValueError, TypeError):
             continue
-        sim = compute_cosine_similarity_to_centroid(vec, centroid)
+        sim = compute_cosine_similarity_to_centroid(arr, centroid)
         if sim.size:
             out[int(pub_id)] = float(round(float(sim[0]), 6))
     return out

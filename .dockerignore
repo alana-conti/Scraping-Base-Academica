@@ -9,11 +9,14 @@ __pycache__
 *.log
 .pytest_cache
 
-# DB grande (803MB) — fornecido via bind mount, não copiar para imagem
+# DB (~120MB, vetores no ChromaDB) — fornecido via bind mount, não copiar para imagem
 academic_data.db
 academic_data.db-shm
 academic_data.db-wal
 *.sqlite3
+
+# ChromaDB (578MB, LFS) — fornecido via bind mount ./chroma_db:/app/chroma_db
+chroma_db/
 
 # Node / Frontend (não necessário no backend)
 node_modules

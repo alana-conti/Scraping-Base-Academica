@@ -89,7 +89,7 @@ Atualmente, o sistema conta com **28 scrapers** especializados configurados em `
 │   └── tailwind.config.js    # Configuração de estilos Tailwind
 ├── docker-compose.yml        # Orquestra backend (8001) + frontend (5173:80) — parametrizado (VITE_API_URL, VITE_FRONTEND_URL, BACKEND_PORT, FRONTEND_PORT)
 ├── Makefile                  # Atalhos dev / build (prod bake) / prod (pull deploy) — ver seção Makefile
-├── .dockerignore             # Otimiza contexto do backend (ignora DB 803MB)
+├── .dockerignore             # Otimiza contexto do backend (ignora DB + chroma_db)
 ├── run_backend_local.bat     # Execução rápida do Backend no Windows (manual)
 ├── run_frontend.bat          # Execução rápida do Frontend no Windows (manual)
 └── academic_data.db          # Banco de dados SQLite relacional (LFS, bind mount)
@@ -141,7 +141,7 @@ O sistema utiliza variáveis de ambiente via `.env` (carregado tanto no modo man
 
 ### Opção A — Via Docker (recomendado)
 
-Sobe API + SPA com um comando. O banco `academic_data.db` (803 MB, Git LFS) é montado via **bind mount** `./academic_data.db:/app/academic_data.db` — host e container compartilham o mesmo arquivo.
+Sobe API + SPA com um comando. O banco `academic_data.db` (~120 MB, Git LFS) e os vetores `./chroma_db` (~580 MB, Git LFS) são montados via **bind mount** — host e container compartilham os mesmos arquivos.
 
 ```bash
 # 1. Configure o .env

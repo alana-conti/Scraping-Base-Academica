@@ -17,6 +17,7 @@ from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 
 from backend.database.models import Base, University, PPG, Publication, PublicationEmbedding
+from backend.tests.vectorstore.seed import seed_chroma
 from backend.main import app, get_db, get_ipg_map
 from backend.topology.cache_builder import build_single_run
 from backend.utils.cache import invalidate_all, topology_cache
@@ -31,6 +32,7 @@ def seed_ipg_db(db):
     db.commit()
     pubs = []
     vecs = [[1.0, 0.0, 0.0], [0.9, 0.1, 0.0], [0.8, 0.2, 0.0], [0.0, 1.0, 0.0]]
+    chroma_vecs = {}
     for i, vec in enumerate(vecs):
         pub = Publication(
             titulo=f"Pub IPG {i}",
@@ -45,16 +47,18 @@ def seed_ipg_db(db):
         emb = PublicationEmbedding(
             publication_id=pub.id,
             texto_concatenado="texto teste",
-            embeddings_ia=json.dumps(vec),
-            vetorizacao_tf_idf=json.dumps(vec),
             coordenadas_tf_idf=json.dumps([0.1, 0.2, 0.3]),
             coordenadas_embeddings_ia=json.dumps([0.1, 0.2, 0.3]),
             similaridade_cos_tf_idf="0.9",
             similaridade_cos_embeddings_ia="0.95",
         )
         db.add(emb)
+        chroma_vecs[pub.id] = vec
         pubs.append(pub)
     db.commit()
+    # Vetores densos vivem no Chroma (fora do SQLite).
+    seed_chroma("ai", "completo", chroma_vecs)
+    seed_chroma("tfidf", "completo", chroma_vecs)
     return pubs
 
 

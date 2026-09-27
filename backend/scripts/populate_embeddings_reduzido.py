@@ -145,14 +145,41 @@ def populate_reduced_embeddings():
         lsa_matrix_2gram = svd_2gram.fit_transform(tfidf_matrix_2gram)
         print(f"Redução LSA 2-gram concluída: {lsa_matrix_2gram.shape}")
         
-        # Save LSA vectors
+        # Save LSA vectors (legado, se as colunas existirem) + ChromaDB
         print("Salvando vetores LSA (1-gram e 2-gram) no banco...")
+        from backend.vectorstore import store as _vs
+
         for i, rec_id in enumerate(ids):
             vector = lsa_matrix[i].tolist()
             vector_2gram = lsa_matrix_2gram[i].tolist()
             rec = db.query(models.PublicationEmbeddingReduzido).get(rec_id)
-            rec.vetorizacao_tf_idf = json.dumps(vector)
-            rec.vetorizacao_tf_idf_2gram = json.dumps(vector_2gram)
+            pub = rec.publication if hasattr(rec, "publication") else None
+            meta = (
+                _vs.build_metadata(pub, model_name="tfidf-lsa-300")
+                if pub is not None
+                else None
+            )
+            _vs.save_embedding(
+                "tfidf", "reduzido", int(rec.publication_id), vector,
+                document=getattr(rec, "texto_concatenado", None),
+                metadata=meta, db_record=rec, model_name="tfidf-lsa-300",
+            )
+            meta_2 = (
+                _vs.build_metadata(pub, model_name="tfidf-2gram-300")
+                if pub is not None
+                else None
+            )
+            _vs.save_embedding(
+                "tfidf", "pares", int(rec.publication_id), vector_2gram,
+                document=getattr(rec, "texto_concatenado", None),
+                metadata=meta_2, db_record=None, model_name="tfidf-2gram-300",
+            )
+            # Escrita legada do 2-gram (coluna some após a migração; getattr blinda).
+            if hasattr(rec, "vetorizacao_tf_idf_2gram"):
+                try:
+                    rec.vetorizacao_tf_idf_2gram = json.dumps(vector_2gram)
+                except (ValueError, TypeError):
+                    pass
             
             if (i + 1) % 500 == 0:
                 db.commit()
@@ -164,15 +191,18 @@ def populate_reduced_embeddings():
         # ==========================================
         print("\n=== ETAPA 3: Projeção 3D (PCA) e Relevância (Similaridade de Cosseno) ===")
         
-        # Load all updated vectors
-        records = db.query(models.PublicationEmbeddingReduzido).filter(
-            models.PublicationEmbeddingReduzido.vetorizacao_tf_idf.isnot(None),
-            models.PublicationEmbeddingReduzido.vetorizacao_tf_idf_2gram.isnot(None)
-        ).all()
-        
+        # Load all updated vectors (Chroma primeiro, SQLite legado)
+        from backend.vectorstore import store as _vs
+
+        _rows = db.query(models.PublicationEmbeddingReduzido).all()
+        _ids = [r.publication_id for r in _rows]
+        _map_1g = _vs.resolve_vectors(db, dataset="reduzido", engine="tfidf", publication_ids=_ids)
+        _map_2g = _vs.resolve_vectors(db, dataset="pares", engine="tfidf", publication_ids=_ids)
+        records = [r for r in _rows if r.publication_id in _map_1g and r.publication_id in _map_2g]
+
         print(f"Carregando {len(records)} vetores LSA...")
-        vectors = [json.loads(r.vetorizacao_tf_idf) for r in records]
-        vectors_2gram = [json.loads(r.vetorizacao_tf_idf_2gram) for r in records]
+        vectors = [_map_1g[r.publication_id] for r in records]
+        vectors_2gram = [_map_2g[r.publication_id] for r in records]
         X = np.array(vectors)
         X_2gram = np.array(vectors_2gram)
         print(f"Matriz de vetores 1-gram para PCA/Similaridade: {X.shape}")

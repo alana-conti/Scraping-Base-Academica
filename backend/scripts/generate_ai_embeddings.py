@@ -16,15 +16,40 @@ def generate_ai_embeddings():
     ai = AIHandler()
     
     try:
-        # 1. Buscar todas as universidades que possuem publicações pendentes
-        universities = db.query(models.Publication.universidade).join(
-            models.PublicationEmbedding, models.Publication.id == models.PublicationEmbedding.publication_id
-        ).filter(
-            (models.PublicationEmbedding.embeddings_ia == None) | 
-            (models.PublicationEmbedding.embeddings_ia == '')
-        ).distinct().all()
-        
-        universities = [u[0] for u in universities]
+        # 1. Publicações pendentes = com linha de embedding mas sem vetor no Chroma
+        # (fallback p/ coluna legada quando o Chroma ainda está vazio).
+        from backend.vectorstore import store as _vs
+
+        try:
+            have = _vs.existing_ids("ai", "completo")
+        except Exception:
+            have = set()
+        legacy_col = hasattr(models.PublicationEmbedding, "embeddings_ia")
+
+        uni_rows = (
+            db.query(models.University.name, models.Publication.id)
+            .join(models.PPG, models.PPG.university_id == models.University.id)
+            .join(models.Publication, models.Publication.ppg_id == models.PPG.id)
+            .join(
+                models.PublicationEmbedding,
+                models.PublicationEmbedding.publication_id == models.Publication.id,
+            )
+            .all()
+        )
+        if have or not legacy_col:
+            pending_pairs = [(u, p) for u, p in uni_rows if int(p) not in have]
+        else:
+            emb_ids = {
+                r.publication_id
+                for r in db.query(models.PublicationEmbedding)
+                .filter(
+                    (models.PublicationEmbedding.embeddings_ia == None)
+                    | (models.PublicationEmbedding.embeddings_ia == "")
+                )
+                .all()
+            }
+            pending_pairs = [(u, p) for u, p in uni_rows if p in emb_ids]
+        universities = sorted({u for u, _ in pending_pairs})
         
         if not universities:
             print("Nenhum registro pendente de embeddings de IA.")
@@ -37,13 +62,14 @@ def generate_ai_embeddings():
         for univ in universities:
             print(f"\n--- Processando Universidade: {univ} ---")
             
-            pending = db.query(models.PublicationEmbedding).join(
-                models.Publication, models.Publication.id == models.PublicationEmbedding.publication_id
-            ).filter(
-                models.Publication.universidade == univ,
-                (models.PublicationEmbedding.embeddings_ia == None) | 
-                (models.PublicationEmbedding.embeddings_ia == '')
-            ).all()
+            pending_ids = {p for u, p in pending_pairs if u == univ}
+            pending = (
+                db.query(models.PublicationEmbedding)
+                .filter(models.PublicationEmbedding.publication_id.in_(pending_ids))
+                .all()
+                if pending_ids
+                else []
+            )
             
             total_univ = len(pending)
             print(f"Registros pendentes para {univ}: {total_univ}")
@@ -59,7 +85,15 @@ def generate_ai_embeddings():
                     vectors = ai.get_embeddings_batch(texts)
                     
                     for idx, r in enumerate(batch):
-                        r.embeddings_ia = json.dumps(vectors[idx])
+                        from backend.vectorstore import store as _vs
+
+                        pub = r.publication if hasattr(r, "publication") else None
+                        _vs.save_embedding(
+                            "ai", "completo", int(r.publication_id), vectors[idx],
+                            document=getattr(r, "texto_concatenado", None),
+                            metadata=_vs.build_metadata(pub) if pub is not None else None,
+                            db_record=r,
+                        )
                     
                     db.commit()
                     

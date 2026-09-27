@@ -66,56 +66,79 @@ def get_topology_data(
 
     results = query.all()
 
+    # Vetores via Chroma (dual-read em batch) — evita json.loads por linha no SQLite.
+    from ..vectorstore import store as _vs
+
+    try:
+        vec_map = _vs.resolve_vectors(
+            db,
+            dataset=dataset,
+            engine=engine,
+            publication_ids=[r.publication_id for r in results],
+        )
+    except Exception as e:
+        print(f"[chroma] resolve falhou, usando legado: {e}")
+        vec_map = None
+
     vectors = []
     metadata = []
 
     for r in results:
-        if engine == "tfidf":
-            target_field = (
-                r.vetorizacao_tf_idf_2gram
-                if dataset == "pares"
-                else r.vetorizacao_tf_idf
-            )
+        if vec_map is not None:
+            v = vec_map.get(r.publication_id)
+            if v is None or r.publication is None:
+                continue
         else:
-            target_field = r.embeddings_ia
+            if engine == "tfidf":
+                target_field = (
+                    getattr(r, "vetorizacao_tf_idf_2gram", None)
+                    if dataset == "pares"
+                    else getattr(r, "vetorizacao_tf_idf", None)
+                )
+            else:
+                target_field = getattr(r, "embeddings_ia", None)
 
-        if target_field and r.publication:
+            if not target_field or not r.publication:
+                continue
             try:
                 v = json.loads(target_field)
-                pub = r.publication
-                ppg_obj = pub.ppg
-                uni_obj = ppg_obj.university if ppg_obj else None
-
-                uni_name = (
-                    uni_obj.acronym or uni_obj.name if uni_obj else "N/A"
-                )
-                ppg_sigla = ppg_obj.sigla if ppg_obj and ppg_obj.sigla else "N/A"
-                ppg_nome = ppg_obj.nome_programa if ppg_obj else "N/A"
-                regiao = uni_obj.region if uni_obj and uni_obj.region else "N/A"
-                nota = (
-                    str(ppg_obj.nota_capes)
-                    if ppg_obj and ppg_obj.nota_capes
-                    else "N/A"
-                )
-
-                vectors.append(v)
-                metadata.append(
-                    {
-                        "id": pub.id,
-                        "titulo": pub.titulo,
-                        "autor": pub.autor or "N/A",
-                        "ano": pub.ano,
-                        "universidade": uni_obj.name if uni_obj else "N/A",
-                        "sigla_uni": uni_name,
-                        "ppg": ppg_nome,
-                        "sigla_ppg": ppg_sigla,
-                        "regiao": regiao,
-                        "nota_capes": nota,
-                        "ppg_key": f"{ppg_sigla}/{uni_name}",
-                    }
-                )
             except:
                 continue
+        try:
+            pub = r.publication
+            ppg_obj = pub.ppg
+            uni_obj = ppg_obj.university if ppg_obj else None
+
+            uni_name = (
+                uni_obj.acronym or uni_obj.name if uni_obj else "N/A"
+            )
+            ppg_sigla = ppg_obj.sigla if ppg_obj and ppg_obj.sigla else "N/A"
+            ppg_nome = ppg_obj.nome_programa if ppg_obj else "N/A"
+            regiao = uni_obj.region if uni_obj and uni_obj.region else "N/A"
+            nota = (
+                str(ppg_obj.nota_capes)
+                if ppg_obj and ppg_obj.nota_capes
+                else "N/A"
+            )
+
+            vectors.append(v)
+            metadata.append(
+                {
+                    "id": pub.id,
+                    "titulo": pub.titulo,
+                    "autor": pub.autor or "N/A",
+                    "ano": pub.ano,
+                    "universidade": uni_obj.name if uni_obj else "N/A",
+                    "sigla_uni": uni_name,
+                    "ppg": ppg_nome,
+                    "sigla_ppg": ppg_sigla,
+                    "regiao": regiao,
+                    "nota_capes": nota,
+                    "ppg_key": f"{ppg_sigla}/{uni_name}",
+                }
+            )
+        except:
+            continue
 
     if not vectors:
         return {

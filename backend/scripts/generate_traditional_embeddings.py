@@ -40,15 +40,24 @@ def generate_embeddings():
         lsa_matrix = svd.fit_transform(tfidf_matrix)
         print(f"Redução LSA concluída: {lsa_matrix.shape}")
         
-        # 4. Salvar no banco de dados
+        # 4. Salvar no banco de dados (legado, se a coluna existir) + ChromaDB
         print("Salvando embeddings no banco de dados...")
+        from backend.vectorstore import store as _vs
+
         for i, record_id in enumerate(ids):
             # Converter o vetor para lista JSON
             vector = lsa_matrix[i].tolist()
-            
+
             # Buscar o registro e atualizar
             rec = db.query(models.PublicationEmbedding).get(record_id)
-            rec.vetorizacao_tf_idf = json.dumps(vector)
+            pub = rec.publication if hasattr(rec, "publication") else None
+            _vs.save_embedding(
+                "tfidf", "completo", int(rec.publication_id), vector,
+                document=getattr(rec, "texto_concatenado", None),
+                metadata=_vs.build_metadata(pub, model_name="tfidf-lsa-300")
+                if pub is not None else None,
+                db_record=rec, model_name="tfidf-lsa-300",
+            )
             
             if (i + 1) % 500 == 0:
                 db.commit()

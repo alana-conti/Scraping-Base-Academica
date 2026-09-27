@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 
 from backend.database.models import Base, University, PPG, Publication, PublicationEmbedding, PublicationEmbeddingReduzido
 from backend.main import app, get_db
+from backend.tests.vectorstore.seed import seed_chroma
 from backend.utils.cache import invalidate_all
 
 
@@ -47,6 +48,7 @@ def seed_thematic_db(db):
         (ppg_d, "UFRJ"),
     ]
     vec = [0.1, 0.2, 0.3]
+    chroma_vecs = {}
     for idx, (ppg, uni) in enumerate(pubs_ppgs):
         pub = Publication(
             titulo=f"Tese {idx} {uni} {ppg.sigla}",
@@ -62,8 +64,6 @@ def seed_thematic_db(db):
         emb = PublicationEmbedding(
             publication_id=pub.id,
             texto_concatenado="texto completo teste",
-            embeddings_ia=json.dumps(vec),
-            vetorizacao_tf_idf=json.dumps(vec),
             coordenadas_tf_idf=json.dumps([0.1, 0.2, 0.3]),
             coordenadas_embeddings_ia=json.dumps([0.4, 0.5, 0.6]),
             similaridade_cos_tf_idf="0.9",
@@ -73,9 +73,6 @@ def seed_thematic_db(db):
         emb_r = PublicationEmbeddingReduzido(
             publication_id=pub.id,
             texto_concatenado="texto teste",
-            embeddings_ia=json.dumps(vec),
-            vetorizacao_tf_idf=json.dumps(vec),
-            vetorizacao_tf_idf_2gram=json.dumps(vec),
             coordenadas_tf_idf=json.dumps([0.1, 0.2, 0.3]),
             coordenadas_tf_idf_2gram=json.dumps([0.1, 0.2, 0.31]),
             coordenadas_embeddings_ia=json.dumps([0.4, 0.5, 0.6]),
@@ -84,7 +81,14 @@ def seed_thematic_db(db):
             similaridade_cos_embeddings_ia="0.95",
         )
         db.add(emb_r)
+        chroma_vecs[pub.id] = vec
     db.commit()
+    # Vetores densos vivem no Chroma (fora do SQLite).
+    seed_chroma("ai", "completo", chroma_vecs)
+    seed_chroma("tfidf", "completo", chroma_vecs)
+    seed_chroma("ai", "reduzido", chroma_vecs)
+    seed_chroma("tfidf", "reduzido", chroma_vecs)
+    seed_chroma("tfidf", "pares", chroma_vecs)
     return {"ppg_a": ppg_a, "ppg_b": ppg_b, "ppg_c": ppg_c, "ppg_d": ppg_d, "uni1": uni1}
 
 

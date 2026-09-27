@@ -11,14 +11,17 @@ services:
       - .env
     environment:
       - EXCEL_PATH=/app/Informações PPGs.xlsx
+      - CHROMA_DB_PATH=/app/chroma_db
       - VITE_FRONTEND_URL=${VITE_FRONTEND_URL:-http://localhost:5173}
-    # DB é arquivo único na raiz (803MB, Git LFS). Bind mount mantém host e container no mesmo arquivo.
+    # DB é arquivo único na raiz (~120MB, Git LFS; vetores densos no ./chroma_db, também LFS).
+    # Bind mount mantém host e container nos mesmos arquivos.
     # Obs: SQLite WAL cria academic_data.db-wal/-shm ao lado do .db. Montar só o arquivo deixa WAL
     # efêmero no writable layer; para dataset acadêmico (leitura >> escrita) o risco é baixo
     # porque o checkpoint ocorre no close. Se precisar persistir WAL, troque para montar o diretório:
     #   - ./:/app/host_data  + DATABASE_URL=sqlite:////app/host_data/academic_data.db
     volumes:
       - ./academic_data.db:/app/academic_data.db
+      - ./chroma_db:/app/chroma_db
       - ./Informações PPGs.xlsx:/app/Informações PPGs.xlsx:ro
     restart: unless-stopped
     command: uvicorn backend.main:app --host 0.0.0.0 --port 8001

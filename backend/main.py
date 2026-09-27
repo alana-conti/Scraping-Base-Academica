@@ -849,6 +849,121 @@ def read_publications(
     return {"data": publications_dto, "total": result["total"]}
 
 
+def _chroma_semantic_hits(query_vector, university=None, ppg=None, doc_type="all"):
+    """Busca no Chroma (ai/completo). Retorna None se indisponível/vazio (caller usa legado)."""
+    from .vectorstore import store as _vs
+    from .vectorstore.client import count as _chroma_count
+
+    if not _vs.is_available():
+        return None
+    try:
+        if _chroma_count("ai", "completo") == 0:
+            return None
+    except Exception:
+        return None
+    where = {}
+    if university:
+        where["universidade"] = university
+    if ppg:
+        where["ppg"] = ppg
+    if doc_type and doc_type != "all":
+        where["tipo_documento"] = doc_type
+    try:
+        hits = _vs.query_similar(
+            "ai", "completo", query_vector,
+            n_results=10000, where=where or None, min_similarity=0.3,
+        )
+    except Exception as e:
+        print(f"[chroma] query falhou, usando legado: {e}")
+        return None
+    return [(h["publication_id"], h["similarity"]) for h in hits]
+
+
+def _semantic_response_from_ranking(db, ranked, skip, limit, include_ipg):
+    """Monta o payload de /search/semantic a partir de [(pub_id, similaridade)]."""
+    total_relevant = len(ranked)
+    page = ranked[skip : skip + limit]
+    if not page:
+        return {"data": [], "total": total_relevant}
+    page_ids = [pid for pid, _ in page]
+    ipg_map = get_ipg_map(db, page_ids) if include_ipg else {}
+    pubs = (
+        db.query(models.Publication)
+        .options(
+            joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+        )
+        .filter(models.Publication.id.in_(page_ids))
+        .all()
+    )
+    by_id = {p.id: p for p in pubs}
+    sim_by_id = dict(page)
+    final_pubs = []
+    for pid in page_ids:
+        pub = by_id.get(pid)
+        if pub is None:
+            continue
+        sim = float(sim_by_id[pid])
+        final_pubs.append(
+            {
+                "id": pub.id,
+                "titulo": pub.titulo,
+                "autor": pub.autor,
+                "orientador": pub.orientador,
+                "coorientador": pub.coorientador,
+                "ano": pub.ano,
+                "tipo_documento": pub.tipo_documento,
+                "resumo": pub.resumo,
+                "palavras_chave": pub.palavras_chave,
+                "ppg": pub.ppg.nome_programa if pub.ppg else "N/A",
+                "sigla": pub.ppg.sigla if pub.ppg else "N/A",
+                "universidade": pub.ppg.university.name
+                if pub.ppg and pub.ppg.university
+                else "N/A",
+                "link_pdf": pub.link_pdf,
+                "caminho_local": pub.caminho_local,
+                "fonte_url": pub.fonte_url,
+                "ipg": ipg_map.get(pub.id) if include_ipg else None,
+                "status": pub.status,
+                "similarity": sim,
+            }
+        )
+    return {"data": final_pubs, "total": total_relevant}
+
+
+def _resolve_result_vectors(db, results, engine, dataset):
+    """Vetores p/ linhas de embedding já carregadas: 1 fetch Chroma + fallback SQLite."""
+    from .vectorstore import store as _vs
+
+    ids = [
+        r.publication_id for r in results
+        if getattr(r, "publication_id", None) is not None
+    ]
+    if not ids:
+        return {}
+    try:
+        return _vs.resolve_vectors(db, dataset=dataset, engine=engine, publication_ids=ids)
+    except Exception as e:
+        print(f"[chroma] resolve falhou, usando legado: {e}")
+        import json as _json
+
+        out = {}
+        for r in results:
+            if engine == "tfidf":
+                raw = (
+                    getattr(r, "vetorizacao_tf_idf_2gram", None)
+                    if dataset == "pares"
+                    else getattr(r, "vetorizacao_tf_idf", None)
+                )
+            else:
+                raw = getattr(r, "embeddings_ia", None)
+            if raw:
+                try:
+                    out[r.publication_id] = _json.loads(raw)
+                except Exception:
+                    continue
+        return out
+
+
 @app.get("/search/semantic")
 def semantic_search(
     query: str,
@@ -874,6 +989,15 @@ def semantic_search(
     try:
         ai = AIHandler()
         query_vector = ai.get_embedding(query)
+
+        # Caminho ChromaDB (ai/completo) — dispensa carregar 5k vetores do SQLite.
+        chroma_hits = _chroma_semantic_hits(query_vector, university, ppg, type)
+        if chroma_hits is not None:
+            return _semantic_response_from_ranking(
+                db, chroma_hits, skip, limit, include_ipg
+            )
+
+        # Legado: SQLite (usado quando o Chroma está desligado ou ainda vazio).
 
         # Filtrar publicações que possuem embeddings
         stmt = (
@@ -1573,26 +1697,15 @@ def get_clusters(
 
     results = query.all()
 
-    # Extrair vetores (Engine-dependent)
+    # Extrair vetores (Engine-dependent) — Chroma primeiro, SQLite como fallback
+    vec_map = _resolve_result_vectors(db, results, engine, dataset)
     vectors = []
     pub_ids = []
     for r in results:
-        if engine == "tfidf":
-            target_field = (
-                r.vetorizacao_tf_idf_2gram
-                if dataset == "pares"
-                else r.vetorizacao_tf_idf
-            )
-        else:
-            target_field = r.embeddings_ia
-
-        if target_field:
-            try:
-                v = json.loads(target_field)
-                vectors.append(v)
-                pub_ids.append(r.publication_id)
-            except:
-                continue
+        v = vec_map.get(r.publication_id)
+        if v is not None:
+            vectors.append(v)
+            pub_ids.append(r.publication_id)
 
     if not vectors:
         return {}
@@ -1653,19 +1766,12 @@ def get_intra_cluster_metrics(
 
     group_vectors = {}
     group_info = {}
+    vec_map = _resolve_result_vectors(db, results, engine, dataset)
     for r in results:
-        if engine == "tfidf":
-            target_field = (
-                r.vetorizacao_tf_idf_2gram
-                if dataset == "pares"
-                else r.vetorizacao_tf_idf
-            )
-        else:
-            target_field = r.embeddings_ia
+        v = vec_map.get(r.publication_id)
 
-        if target_field and r.publication and r.publication.ppg:
+        if v is not None and r.publication and r.publication.ppg:
             try:
-                v = json.loads(target_field)
                 uni_name = (
                     r.publication.ppg.university.acronym
                     if r.publication.ppg.university
@@ -1784,19 +1890,12 @@ def get_inter_cluster_metrics(
 
     group_vectors = {}
     group_info = {}
+    vec_map = _resolve_result_vectors(db, results, engine, dataset)
     for r in results:
-        if engine == "tfidf":
-            target_field = (
-                r.vetorizacao_tf_idf_2gram
-                if dataset == "pares"
-                else r.vetorizacao_tf_idf
-            )
-        else:
-            target_field = r.embeddings_ia
+        v = vec_map.get(r.publication_id)
 
-        if target_field and r.publication and r.publication.ppg:
+        if v is not None and r.publication and r.publication.ppg:
             try:
-                v = json.loads(target_field)
                 uni_name = (
                     r.publication.ppg.university.acronym
                     if r.publication.ppg.university

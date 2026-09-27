@@ -51,10 +51,18 @@ def collect_results(batch_id=None, rebuild_topology=True):
                 if "data" in response_body and len(response_body["data"]) > 0:
                     embedding = response_body["data"][0]["embedding"]
                     
-                    # Atualizar banco de dados
+                    # Atualizar banco de dados (legado, se a coluna existir) + ChromaDB
                     record = db.query(models.PublicationEmbedding).filter(models.PublicationEmbedding.id == db_id).first()
                     if record:
-                        record.embeddings_ia = json.dumps(embedding)
+                        from backend.vectorstore import store as _vs
+
+                        pub = record.publication
+                        _vs.save_embedding(
+                            "ai", "completo", int(record.publication_id), embedding,
+                            document=getattr(record, "texto_concatenado", None),
+                            metadata=_vs.build_metadata(pub) if pub is not None else None,
+                            db_record=record,
+                        )
                         success_count += 1
             
             db.commit()

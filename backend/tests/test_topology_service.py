@@ -16,6 +16,7 @@ from backend.topology.service import (
     get_topology_groups,
     get_topology_robustness,
 )
+from backend.tests.vectorstore.seed import seed_chroma
 
 
 class TestTopologyService(unittest.TestCase):
@@ -44,29 +45,35 @@ class TestTopologyService(unittest.TestCase):
         self.db.add_all([pub1, pub2, pub3, pub4])
         self.db.commit()
 
-        # Adicionar embeddings sintéticos (3 dimensões)
+        # Adicionar embeddings sintéticos (3 dimensões) — vetores no Chroma.
         emb1 = PublicationEmbedding(
             publication_id=pub1.id,
             texto_concatenado="t1",
-            embeddings_ia=json.dumps([1.0, 0.0, 0.0]),
         )
         emb2 = PublicationEmbedding(
             publication_id=pub2.id,
             texto_concatenado="t2",
-            embeddings_ia=json.dumps([0.9, 0.1, 0.0]),
         )
         emb3 = PublicationEmbedding(
             publication_id=pub3.id,
             texto_concatenado="t3",
-            embeddings_ia=json.dumps([0.0, 1.0, 0.0]),
         )
         emb4 = PublicationEmbedding(
             publication_id=pub4.id,
             texto_concatenado="t4",
-            embeddings_ia=json.dumps([0.1, 0.9, 0.0]),
         )
         self.db.add_all([emb1, emb2, emb3, emb4])
         self.db.commit()
+        seed_chroma(
+            "ai",
+            "completo",
+            {
+                pub1.id: [1.0, 0.0, 0.0],
+                pub2.id: [0.9, 0.1, 0.0],
+                pub3.id: [0.0, 1.0, 0.0],
+                pub4.id: [0.1, 0.9, 0.0],
+            },
+        )
 
     def tearDown(self):
         self.db.close()

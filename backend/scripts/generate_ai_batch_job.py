@@ -20,11 +20,21 @@ def start_batch_processing():
             print("Cliente OpenAI não configurado. Verifique o .env.")
             return
 
-        # 1. Buscar registros pendentes
-        pending = db.query(models.PublicationEmbedding).filter(
-            (models.PublicationEmbedding.embeddings_ia == None) | 
-            (models.PublicationEmbedding.embeddings_ia == '')
-        ).all()
+        # 1. Buscar registros pendentes (Chroma como fonte; coluna legada como fallback)
+        from backend.vectorstore import store as _vs
+
+        rows = db.query(models.PublicationEmbedding).all()
+        try:
+            have = _vs.existing_ids("ai", "completo")
+        except Exception:
+            have = set()
+        if have or not hasattr(models.PublicationEmbedding, "embeddings_ia"):
+            pending = [r for r in rows if int(r.publication_id) not in have]
+        else:
+            pending = db.query(models.PublicationEmbedding).filter(
+                (models.PublicationEmbedding.embeddings_ia == None) |
+                (models.PublicationEmbedding.embeddings_ia == '')
+            ).all()
         
         if not pending:
             print("Nenhum registro pendente de embeddings de IA.")

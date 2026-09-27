@@ -230,6 +230,20 @@ db-scratch: ## Banco de teste p/ rodar revisions (vazio até a 1ª revision real
 	@echo ">> scratch pronto: academic_data.scratch.db (não commitar)"
 
 # ---------------------------------------------------------------------------
+# ChromaDB — embeddings fora do SQLite (persistido em ./chroma_db, via LFS)
+# ---------------------------------------------------------------------------
+.PHONY: chroma-migrate chroma-validate chroma-count
+
+chroma-migrate: ## Migra vetores do SQLite p/ ChromaDB (com validação)
+	.venv/bin/python backend/scripts/migrate_embeddings_to_chroma.py
+
+chroma-validate: ## Só valida ChromaDB vs SQLite (contagem + spot-check)
+	.venv/bin/python backend/scripts/migrate_embeddings_to_chroma.py --validate-only
+
+chroma-count: ## Contagem de vetores por coleção
+	.venv/bin/python -c "from backend.vectorstore.client import count; [print(f'{e}/{d}: {count(e,d)}') for e,d in [('ai','completo'),('tfidf','completo'),('ai','reduzido'),('tfidf','reduzido'),('tfidf','pares')]]"
+
+# ---------------------------------------------------------------------------
 # Limpeza / utilitários
 # ---------------------------------------------------------------------------
 .PHONY: clean clean-all prune shell-backend shell-frontend

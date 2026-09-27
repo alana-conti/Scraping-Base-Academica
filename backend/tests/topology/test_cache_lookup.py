@@ -23,6 +23,7 @@ from backend.topology.cache_lookup import get_cached_ipg_map, zona_for_ipg
 from backend.utils.cache import invalidate_all, topology_cache
 
 from backend.tests.topology.helpers import seed_db
+from backend.tests.vectorstore.seed import seed_chroma
 
 
 class TestCacheLookup(unittest.TestCase):
@@ -73,10 +74,10 @@ class TestCacheLookup(unittest.TestCase):
             PublicationEmbedding(
                 publication_id=new_pub.id,
                 texto_concatenado="nova",
-                embeddings_ia=json.dumps(vec),
             )
         )
         self.db.commit()
+        seed_chroma("ai", "completo", {new_pub.id: vec})
 
         m = get_ipg_map(self.db, [new_pub.id])
         self.assertIn(new_pub.id, m)

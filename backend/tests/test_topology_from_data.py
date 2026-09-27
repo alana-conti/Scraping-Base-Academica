@@ -4,6 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from backend.database.models import Base, University, PPG, Publication, PublicationEmbedding, PublicationEmbeddingReduzido
+from backend.tests.vectorstore.seed import seed_chroma
 from backend.topology.service import (
     get_topology_data,
     get_topology_summary,
@@ -34,6 +35,7 @@ def seed_db(db):
     db.add_all([pub1, pub2, pub3, pub4])
     db.commit()
     # embeddings 3 dims + tfidf para engine variação + coordenadas para thematic-data
+    chroma_vecs = {}
     for pub, vec in [
         (pub1, [1.0, 0.0, 0.0]),
         (pub2, [0.9, 0.1, 0.0]),
@@ -43,8 +45,6 @@ def seed_db(db):
         emb = PublicationEmbedding(
             publication_id=pub.id,
             texto_concatenado="t",
-            embeddings_ia=json.dumps(vec),
-            vetorizacao_tf_idf=json.dumps(vec),
             coordenadas_tf_idf=json.dumps([0.1, 0.2, 0.3]),
             coordenadas_embeddings_ia=json.dumps([0.1, 0.2, 0.3]),
         )
@@ -53,16 +53,20 @@ def seed_db(db):
         emb_r = PublicationEmbeddingReduzido(
             publication_id=pub.id,
             texto_concatenado="t",
-            embeddings_ia=json.dumps(vec),
-            vetorizacao_tf_idf=json.dumps(vec),
-            vetorizacao_tf_idf_2gram=json.dumps(vec),
             coordenadas_tf_idf=json.dumps([0.1, 0.2, 0.3]),
             coordenadas_tf_idf_2gram=json.dumps([0.1, 0.2, 0.3]),
             coordenadas_embeddings_ia=json.dumps([0.1, 0.2, 0.3]),
         )
         # evitar duplicar se já existe (id único) — usa publication_id como chave, mas Reduzido tem tabela separada
         db.add(emb_r)
+        chroma_vecs[pub.id] = vec
     db.commit()
+    # Vetores densos vivem no Chroma (fora do SQLite).
+    seed_chroma("ai", "completo", chroma_vecs)
+    seed_chroma("tfidf", "completo", chroma_vecs)
+    seed_chroma("ai", "reduzido", chroma_vecs)
+    seed_chroma("tfidf", "reduzido", chroma_vecs)
+    seed_chroma("tfidf", "pares", chroma_vecs)
     return {"uni1": uni1, "ppg1": ppg1, "uni2": uni2, "ppg2": ppg2}
 
 

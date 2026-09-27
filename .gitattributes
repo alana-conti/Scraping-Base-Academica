@@ -1,2 +1,4 @@
 *.db filter=lfs diff=lfs merge=lfs -text
 academic_data.db filter=lfs diff=lfs merge=lfs -text
+# ChromaDB persistido (SQLite + Parquet/bin) — versionado em LFS por decisão do projeto
+chroma_db/** filter=lfs diff=lfs merge=lfs -text

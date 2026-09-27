@@ -135,13 +135,11 @@ class PublicationEmbedding(Base):
     stopwords_simbolos = Column(Text, nullable=True)  # Limpeza de stopwords e símbolos
     lematizacao = Column(Text, nullable=True)  # Redução à forma de dicionário
 
-    # Embeddings e Similaridade
-    vetorizacao_tf_idf = Column(Text, nullable=True)  # JSON ou string serializada
+    # Embeddings e Similaridade (vetores densos vivem no ChromaDB — ver backend/vectorstore)
     similaridade_cos_tf_idf = Column(
         Text, nullable=True
     )  # Similaridade de cosseno (Relevância)
     coordenadas_tf_idf = Column(Text, nullable=True)  # Coordenadas 3D (X, Y, Z) via PCA
-    embeddings_ia = Column(Text, nullable=True)  # Reservado para OpenAI futuramente
     similaridade_cos_embeddings_ia = Column(
         Text, nullable=True
     )  # Similaridade de cosseno via IA
@@ -170,19 +168,17 @@ class PublicationEmbeddingReduzido(Base):
     stopwords_simbolos = Column(Text, nullable=True)  # Limpeza de stopwords e símbolos
     lematizacao = Column(Text, nullable=True)  # Redução à forma de dicionário
 
-    # Embeddings e Similaridade
-    vetorizacao_tf_idf = Column(Text, nullable=True)  # JSON ou string serializada
+    # Embeddings e Similaridade (vetores densos vivem no ChromaDB — ver backend/vectorstore)
+    # Mantidos no SQLite: similaridades e coordenadas 3D (leves, usadas em listagens).
     similaridade_cos_tf_idf = Column(
         Text, nullable=True
     )  # Similaridade de cosseno (Relevância)
     coordenadas_tf_idf = Column(Text, nullable=True)  # Coordenadas 3D (X, Y, Z) via PCA
 
-    # Suporte a 2-grams (bi-gramas)
-    vetorizacao_tf_idf_2gram = Column(Text, nullable=True)
+    # Suporte a 2-grams (bi-gramas) — leves, mantidos no SQLite
     similaridade_cos_tf_idf_2gram = Column(Text, nullable=True)
     coordenadas_tf_idf_2gram = Column(Text, nullable=True)
 
-    embeddings_ia = Column(Text, nullable=True)  # Reservado para OpenAI futuramente
     similaridade_cos_embeddings_ia = Column(
         Text, nullable=True
     )  # Similaridade de cosseno via IA

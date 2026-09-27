@@ -34,19 +34,45 @@ def calculate_metrics(db: Session, group_by="ppg", engine="tfidf", dataset="comp
 
     group_vectors = {}
     group_info = {}
-    for r in results:
-        if engine == "tfidf":
-            target_field = (
-                r.vetorizacao_tf_idf_2gram
-                if dataset == "pares"
-                else r.vetorizacao_tf_idf
-            )
-        else:
-            target_field = r.embeddings_ia
+    from backend.vectorstore import store as _vs
 
-        if target_field and r.publication and r.publication.ppg:
+    try:
+        vec_map = _vs.resolve_vectors(
+            db, dataset=dataset, engine=engine,
+            publication_ids=[r.publication_id for r in results],
+        )
+    except Exception:
+        vec_map = None
+    for r in results:
+        if vec_map is not None:
+            v = vec_map.get(r.publication_id)
+        elif engine == "tfidf":
+            raw = (
+                getattr(r, "vetorizacao_tf_idf_2gram", None)
+                if dataset == "pares"
+                else getattr(r, "vetorizacao_tf_idf", None)
+            )
+            v = None
+            if raw:
+                try:
+                    import json as _json
+
+                    v = _json.loads(raw)
+                except Exception:
+                    v = None
+        else:
+            raw = getattr(r, "embeddings_ia", None)
+            v = None
+            if raw:
+                try:
+                    import json as _json
+
+                    v = _json.loads(raw)
+                except Exception:
+                    v = None
+
+        if v is not None and r.publication and r.publication.ppg:
             try:
-                v = json.loads(target_field)
                 uni_name = (
                     r.publication.ppg.university.acronym
                     if r.publication.ppg.university

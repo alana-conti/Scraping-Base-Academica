@@ -71,7 +71,7 @@ Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull 
 
 - Every database schema change **must** be a new Alembic revision in `backend/alembic/versions/`. No ad-hoc `ALTER TABLE`, no new `migrate_*.py` scripts, no logic in import-time helpers.
 - Every revision **must** have a working `downgrade()`. Validate the round-trip during development and again before deploy:
-  `make db-scratch` (or `DATABASE_URL="sqlite:///./academic_data.scratch.db"`, never the real 803 MB file) → `upgrade head` → `downgrade base` → `upgrade head` → `current` shows head.
+  `make db-scratch` (or `DATABASE_URL="sqlite:///./academic_data.scratch.db"`, never the real ~120 MB file) → `upgrade head` → `downgrade base` → `upgrade head` → `current` shows head.
 - Before deploy: `make migrate-check` must pass (single head, DB stamped) and `make migrate-diff` must report no *new* drift beyond the known ones documented in the baseline revision. Commit `models.py`, the revision file, and the resulting `academic_data.db` together — prod receives schema via the committed `.db` (LFS).
 - **Never run `upgrade` in production.** `_ensure_openalex_schema` in `main.py` is FROZEN (do not extend).
 - Prefer the Makefile wrappers: `make migrate` (upgrade local), `make migrate-new MSG="..."` (new autogenerate revision), `make migrate-check`, `make migrate-diff`, `make db-scratch`. If `make` is unavailable, use the Alembic CLI directly from the project root: `.venv/bin/alembic -c backend/alembic.ini <upgrade|downgrade|current|heads|check|revision>`. Config: `backend/alembic.ini`, `backend/alembic/env.py` (`render_batch=True` for SQLite).
@@ -117,7 +117,7 @@ Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull 
 ├── docker-compose.yml    Parametrized (VITE_API_URL, VITE_FRONTEND_URL, BACKEND_PORT, FRONTEND_PORT)
 ├── Makefile              dev / build (prod bake+push) / prod (pull deploy) — see Makefile section
 ├── .agents/skills/       Project agent skills (e.g. playwright-cli)
-├── .dockerignore         Optimizes backend build context (ignores 803 MB DB)
+├── .dockerignore         Optimizes backend build context (ignores DB + chroma_db)
 └── academic_data.db      SQLite database (LFS tracked, bind mount in compose)
 ```
 

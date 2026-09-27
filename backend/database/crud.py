@@ -1708,6 +1708,20 @@ def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
         .all()
     )
 
+    # Vetores IA via Chroma (dual-read em batch) — coordenadas continuam no SQLite.
+    try:
+        from ..vectorstore import store as _vs
+
+        _vec_map = _vs.resolve_vectors(
+            db,
+            dataset="completo",
+            engine="ai",
+            publication_ids=[e.publication_id for e in embeddings],
+        )
+    except Exception as e:
+        print(f"[chroma] resolve falhou, usando legado: {e}")
+        _vec_map = None
+
     for e in embeddings:
         coords = [0, 0, 0]
         if e.coordenadas_embeddings_ia:
@@ -1717,7 +1731,9 @@ def get_custom_topic_analytics(db: Session, publication_ids: list[int]):
                 pass
 
         v = None
-        if e.embeddings_ia:
+        if _vec_map is not None:
+            v = _vec_map.get(e.publication_id)
+        elif getattr(e, "embeddings_ia", None):
             try:
                 v = json.loads(e.embeddings_ia)
             except:

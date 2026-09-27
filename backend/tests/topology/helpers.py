@@ -1,9 +1,8 @@
 """Helpers compartilhados dos testes da topologia persistida (seed em memória)."""
-import json
-
 import numpy as np
 
 from backend.database.models import PPG, Publication, PublicationEmbedding, University
+from backend.tests.vectorstore.seed import seed_chroma
 
 
 def seed_db(db, n=6):
@@ -15,6 +14,7 @@ def seed_db(db, n=6):
     db.commit()
     pubs = []
     rng = np.random.default_rng(42)
+    ai_vecs, tfidf_vecs = {}, {}
     for i in range(n):
         pub = Publication(
             titulo=f"Pub Cache {i}",
@@ -31,10 +31,13 @@ def seed_db(db, n=6):
             PublicationEmbedding(
                 publication_id=pub.id,
                 texto_concatenado="texto",
-                embeddings_ia=json.dumps(vec),
-                vetorizacao_tf_idf=json.dumps(vec),
             )
         )
+        ai_vecs[pub.id] = vec
+        tfidf_vecs[pub.id] = vec
         pubs.append(pub)
     db.commit()
+    # Vetores densos vivem no Chroma (fora do SQLite).
+    seed_chroma("ai", "completo", ai_vecs)
+    seed_chroma("tfidf", "completo", tfidf_vecs)
     return pubs

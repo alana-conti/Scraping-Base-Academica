@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 
 from backend.database.models import Base, University, PPG, Publication, PublicationEmbedding, PublicationEmbeddingReduzido
 from backend.main import app, get_db, get_ipg_map
+from backend.tests.vectorstore.seed import seed_chroma
 from backend.utils.cache import invalidate_all, topology_cache, analytics_cache
 
 
@@ -36,21 +37,28 @@ def seed_db(db):
     vec = [0.1, 0.2, 0.3]
     pubs = []
     mapping = [(ppg_dr, "FURB"), (ppg_dr, "FURB"), (ppg_dr, "FURB"), (ppg_dir, "FURB"), (ppg_comp, "UNISC"), (ppg_comp, "UNISC")]
+    chroma_vecs = {}
     for i, (ppg, _) in enumerate(mapping):
         pub = Publication(titulo=f"Gap Pub {i}", autor=f"Autor {i}", fonte_url=f"http://gap.test/{i}", ppg_id=ppg.id, ano=2020)
         db.add(pub); db.flush()
-        emb = PublicationEmbedding(publication_id=pub.id, texto_concatenado="texto", embeddings_ia=json.dumps(vec), vetorizacao_tf_idf=json.dumps(vec),
+        emb = PublicationEmbedding(publication_id=pub.id, texto_concatenado="texto",
                                    coordenadas_tf_idf=json.dumps([0.1,0.2,0.3]), coordenadas_embeddings_ia=json.dumps([0.4,0.5,0.6]),
                                    similaridade_cos_tf_idf="0.9", similaridade_cos_embeddings_ia="0.95")
         db.add(emb)
-        emb_r = PublicationEmbeddingReduzido(publication_id=pub.id, texto_concatenado="texto", embeddings_ia=json.dumps(vec),
-                                             vetorizacao_tf_idf=json.dumps(vec), vetorizacao_tf_idf_2gram=json.dumps(vec),
+        emb_r = PublicationEmbeddingReduzido(publication_id=pub.id, texto_concatenado="texto",
                                              coordenadas_tf_idf=json.dumps([0.1,0.2,0.3]), coordenadas_tf_idf_2gram=json.dumps([0.1,0.2,0.31]),
                                              coordenadas_embeddings_ia=json.dumps([0.4,0.5,0.6]), similaridade_cos_tf_idf="0.9",
                                              similaridade_cos_tf_idf_2gram="0.8", similaridade_cos_embeddings_ia="0.95")
         db.add(emb_r)
+        chroma_vecs[pub.id] = vec
         pubs.append(pub)
     db.commit()
+    # Vetores densos vivem no Chroma (fora do SQLite).
+    seed_chroma("ai", "completo", chroma_vecs)
+    seed_chroma("tfidf", "completo", chroma_vecs)
+    seed_chroma("ai", "reduzido", chroma_vecs)
+    seed_chroma("tfidf", "reduzido", chroma_vecs)
+    seed_chroma("tfidf", "pares", chroma_vecs)
     return {"uni_furb": uni_furb, "ppg_dr": ppg_dr}
 
 

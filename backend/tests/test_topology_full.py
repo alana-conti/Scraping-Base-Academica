@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from backend.database.models import Base, University, PPG, Publication, PublicationEmbedding, PublicationEmbeddingReduzido
 from backend.main import app, get_db
+from backend.tests.vectorstore.seed import seed_chroma
 from backend.utils.cache import invalidate_all
 
 
@@ -33,12 +34,11 @@ def seed_topology_db(db, n_ppg_docs=4):
         db.add(pub)
         pubs.append((pub, vectors[i]))
     db.commit()
+    chroma_vecs = {}
     for pub, vec in pubs:
         emb = PublicationEmbedding(
             publication_id=pub.id,
             texto_concatenado="t",
-            embeddings_ia=json.dumps(vec),
-            vetorizacao_tf_idf=json.dumps(vec),
             coordenadas_tf_idf=json.dumps([0.1, 0.2, 0.3]),
             coordenadas_embeddings_ia=json.dumps([0.1, 0.2, 0.3]),
         )
@@ -46,15 +46,19 @@ def seed_topology_db(db, n_ppg_docs=4):
         emb_r = PublicationEmbeddingReduzido(
             publication_id=pub.id,
             texto_concatenado="t",
-            embeddings_ia=json.dumps(vec),
-            vetorizacao_tf_idf=json.dumps(vec),
-            vetorizacao_tf_idf_2gram=json.dumps(vec),
             coordenadas_tf_idf=json.dumps([0.1, 0.2, 0.3]),
             coordenadas_tf_idf_2gram=json.dumps([0.1, 0.2, 0.3]),
             coordenadas_embeddings_ia=json.dumps([0.1, 0.2, 0.3]),
         )
         db.add(emb_r)
+        chroma_vecs[pub.id] = vec
     db.commit()
+    # Vetores densos vivem no Chroma (fora do SQLite).
+    seed_chroma("ai", "completo", chroma_vecs)
+    seed_chroma("tfidf", "completo", chroma_vecs)
+    seed_chroma("ai", "reduzido", chroma_vecs)
+    seed_chroma("tfidf", "reduzido", chroma_vecs)
+    seed_chroma("tfidf", "pares", chroma_vecs)
     return {"uni1": uni1, "ppg1": ppg1, "uni2": uni2, "ppg2": ppg2}
 
 

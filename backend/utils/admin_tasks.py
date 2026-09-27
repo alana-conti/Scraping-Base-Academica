@@ -3,7 +3,63 @@ import json
 from datetime import datetime
 from sqlalchemy.orm import Session
 from ..database import models, connection, crud
+from ..vectorstore import store as _vs
 from .ai_handler import AIHandler
+
+
+def _mode_engine_dataset(mode: str):
+    """mode 'reduzido'|'completo' -> (model_cls, engine, dataset) p/ embeddings IA."""
+    if mode == "reduzido":
+        return models.PublicationEmbeddingReduzido, "ai", "reduzido"
+    return models.PublicationEmbedding, "ai", "completo"
+
+
+def _pending_embedding_rows(db: Session, model_cls, engine: str, dataset: str,
+                            university_name: str = None, limit: int = None):
+    """Linhas de embedding sem vetor: Chroma como fonte (fallback p/ coluna legada)."""
+    from sqlalchemy.orm import joinedload
+
+    query = (
+        db.query(model_cls)
+        .options(joinedload(model_cls.publication))
+        .join(models.Publication, models.Publication.id == model_cls.publication_id)
+        .join(models.PPG, models.PPG.id == models.Publication.ppg_id)
+        .join(models.University, models.University.id == models.PPG.university_id)
+    )
+    if university_name:
+        query = query.filter(models.University.name == university_name)
+
+    legacy_col = _vs.sqlite_column_for(engine, dataset)
+    use_legacy = hasattr(model_cls, legacy_col)
+    if use_legacy:
+        try:
+            from ..vectorstore.client import count as _chroma_count
+
+            if _chroma_count(engine, dataset) == 0:
+                query = query.filter(
+                    (getattr(model_cls, legacy_col) == None)
+                    | (getattr(model_cls, legacy_col) == "")
+                )
+                if limit:
+                    query = query.limit(limit)
+                return query.all()
+        except Exception:
+            pass
+        # Chroma tem dados: pendente = linha sem id no Chroma (cobre pré e pós-drop).
+    if limit:
+        # Limite aplicado após o diff (diff é barato: só ids do Chroma).
+        rows = query.all()
+    else:
+        rows = query.all()
+    try:
+        have = _vs.existing_ids(engine, dataset)
+    except Exception:
+        have = set()
+    pending = [r for r in rows if int(r.publication_id) not in have]
+    if use_legacy and not have:
+        # Chroma vazio e contagem falhou: filtra pela coluna legada em memória.
+        pending = [r for r in pending if not getattr(r, legacy_col, None)]
+    return pending[:limit] if limit else pending
 
 
 def run_scraping_task(db: Session):
@@ -26,27 +82,12 @@ def start_openai_batch(
         }
 
     # 1. Escolher o modelo correto de acordo com o modo
-    if mode == "reduzido":
-        model_cls = models.PublicationEmbeddingReduzido
-    else:
-        model_cls = models.PublicationEmbedding
+    model_cls, _engine, _dataset = _mode_engine_dataset(mode)
 
-    # 2. Buscar registros pendentes de embeddings de IA
-    query = (
-        db.query(model_cls)
-        .join(models.Publication, models.Publication.id == model_cls.publication_id)
-        .join(models.PPG, models.PPG.id == models.Publication.ppg_id)
-        .join(models.University, models.University.id == models.PPG.university_id)
-        .filter((model_cls.embeddings_ia == None) | (model_cls.embeddings_ia == ""))
+    # 2. Buscar registros pendentes de embeddings de IA (Chroma como fonte)
+    pending = _pending_embedding_rows(
+        db, model_cls, _engine, _dataset, university_name, limit
     )
-
-    if university_name:
-        query = query.filter(models.University.name == university_name)
-
-    if limit:
-        query = query.limit(limit)
-
-    pending = query.all()
 
     if not pending:
         return {
@@ -124,10 +165,7 @@ def collect_openai_batch(
         results_jsonl = ai.get_batch_results(output_file_id)
 
         # Escolher a tabela correta para salvar
-        if mode == "reduzido":
-            model_cls = models.PublicationEmbeddingReduzido
-        else:
-            model_cls = models.PublicationEmbedding
+        model_cls, _engine, _dataset = _mode_engine_dataset(mode)
 
         success_count = 0
         for line in results_jsonl:
@@ -144,7 +182,13 @@ def collect_openai_batch(
                 embedding = response_body["data"][0]["embedding"]
                 record = db.query(model_cls).filter(model_cls.id == db_id).first()
                 if record:
-                    record.embeddings_ia = json.dumps(embedding)
+                    pub = record.publication
+                    meta = _vs.build_metadata(pub) if pub is not None else None
+                    doc = getattr(record, "texto_concatenado", None)
+                    _vs.save_embedding(
+                        _engine, _dataset, int(record.publication_id), embedding,
+                        document=doc, metadata=meta, db_record=record,
+                    )
                     success_count += 1
 
         db.commit()
@@ -214,18 +258,16 @@ def calculate_ai_analytics(db: Session, mode: str = None):
         mode = "completo"
 
     # Escolher a tabela correta para análise
-    if mode == "reduzido":
-        model_cls = models.PublicationEmbeddingReduzido
-    else:
-        model_cls = models.PublicationEmbedding
+    model_cls, _engine, _dataset = _mode_engine_dataset(mode)
 
     try:
-        # 1. Buscar registros com embeddings de IA
-        records = (
-            db.query(model_cls)
-            .filter(model_cls.embeddings_ia.isnot(None), model_cls.embeddings_ia != "")
-            .all()
+        # 1. Buscar registros com embeddings de IA (Chroma primeiro, SQLite legado)
+        rows = db.query(model_cls).all()
+        vec_map = _vs.resolve_vectors(
+            db, dataset=_dataset, engine=_engine,
+            publication_ids=[r.publication_id for r in rows],
         )
+        records = [r for r in rows if r.publication_id in vec_map]
 
         if not records:
             return {
@@ -233,10 +275,8 @@ def calculate_ai_analytics(db: Session, mode: str = None):
                 "message": f"Nenhum embedding de IA encontrado no modo '{mode}' para processar.",
             }
 
-        # 2. Converter JSON para matriz numpy
-        vectors = []
-        for r in records:
-            vectors.append(json.loads(r.embeddings_ia))
+        # 2. Matriz numpy (ordem = records)
+        vectors = [vec_map[r.publication_id] for r in records]
 
         X = np.array(vectors)
 

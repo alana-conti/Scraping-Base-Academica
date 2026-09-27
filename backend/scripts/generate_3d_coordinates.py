@@ -16,17 +16,22 @@ def generate_3d_and_relevance():
     db = connection.SessionLocal()
     
     try:
-        # 1. Carregar registros com vetores TF-IDF
-        records = db.query(models.PublicationEmbedding).filter(models.PublicationEmbedding.vetorizacao_tf_idf.isnot(None)).all()
+        # 1. Carregar registros com vetores TF-IDF (Chroma primeiro, SQLite legado)
+        from backend.vectorstore import store as _vs
+
+        rows = db.query(models.PublicationEmbedding).all()
+        vec_map = _vs.resolve_vectors(
+            db, dataset="completo", engine="tfidf",
+            publication_ids=[r.publication_id for r in rows],
+        )
+        records = [r for r in rows if r.publication_id in vec_map]
         if not records:
             print("Nenhum vetor TF-IDF encontrado. Execute a geração de embeddings primeiro.")
             return
-        
-        # 2. Converter strings JSON para matriz numpy
+
+        # 2. Matriz numpy (ordem = records)
         print(f"Carregando vetores de {len(records)} publicações...")
-        vectors = []
-        for r in records:
-            vectors.append(json.loads(r.vetorizacao_tf_idf))
+        vectors = [vec_map[r.publication_id] for r in records]
         
         X = np.array(vectors)
         print(f"Matriz de vetores pronta: {X.shape}")
