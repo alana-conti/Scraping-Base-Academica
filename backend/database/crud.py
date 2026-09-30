@@ -298,40 +298,24 @@ def get_analytics_ppg_types(db: Session):
     from sqlalchemy import func
 
     # Group by PPG name and document type
-    results = (
-        db.query(
-            models.University.name,
-            models.PPG.nome_programa,
-            models.PPG.sigla,
-            models.Publication.tipo_documento,
-            func.count(models.Publication.id).label("count"),
-        )
-        .join(models.Publication, models.PPG.id == models.Publication.ppg_id)
-        .join(models.University, models.PPG.university_id == models.University.id)
-        .group_by(
-            models.University.name,
-            models.PPG.nome_programa,
-            models.PPG.sigla,
-            models.Publication.tipo_documento,
-        )
-        .all()
-    )
+    results = db.query(
+        models.University.name,
+        models.PPG.nome_programa,
+        models.PPG.sigla,
+        models.PPG.oferta,
+        models.Publication.tipo_documento,
+        func.count(models.Publication.id).label('count')
+    ).join(models.Publication, models.PPG.id == models.Publication.ppg_id)\
+     .join(models.University, models.PPG.university_id == models.University.id)\
+     .group_by(models.University.name, models.PPG.nome_programa, models.PPG.sigla, models.PPG.oferta, models.Publication.tipo_documento).all()
 
-    # Format into dict: {(uni_name, ppg_name): {"Mestrado": X, "Doutorado": Y, "Universidade": Z, "PPG": ppg_name, "Sigla": sigla}}
+    # Format into dict: {(uni_name, ppg_name): {"Mestrado": X, "Doutorado": Y, "Universidade": Z, "PPG": ppg_name, "Sigla": sigla, "oferta": oferta}}
     data = {}
-    for uni_name, ppg_name, sigla, tipo, count in results:
+    for uni_name, ppg_name, sigla, oferta, tipo, count in results:
         key = (uni_name, ppg_name)
         if key not in data:
             label = f"{uni_name}/{sigla}" if sigla else uni_name
-            data[key] = {
-                "Mestrado": 0,
-                "Doutorado": 0,
-                "Universidade": uni_name,
-                "PPG": ppg_name,
-                "Sigla": sigla,
-                "label": label,
-            }
-
+            data[key] = {"Mestrado": 0, "Doutorado": 0, "Universidade": uni_name, "PPG": ppg_name, "Sigla": sigla, "label": label, "oferta": oferta}
         # Normalize types
         t = (tipo or "").lower()
         if "disserta" in t or "mestrado" in t:
@@ -349,8 +333,8 @@ def get_analytics_ppg_types(db: Session):
             "mestrado": v["Mestrado"],
             "doutorado": v["Doutorado"],
             "total": v["Mestrado"] + v["Doutorado"],
-        }
-        for v in data.values()
+            "oferta": v["oferta"]
+        } for v in data.values()
     ]
 
 

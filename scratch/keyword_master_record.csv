@@ -146,8 +146,8 @@ cuca (kuchen),cuca (kuchen),1,Inalterado,Manutenção do termo original,(kuchen)
 saúde da mulher,saúde da mulher,2,Inalterado,Manutenção do termo original,mulher saúde
 Saúde da mulher,saúde da mulher,3,Inalterado,Manutenção do termo original,mulher saúde
 Saúde da Mulher,saúde da mulher,1,Inalterado,Manutenção do termo original,mulher saúde
-políticas públicas de saúde,políticas pública de saúde,2,Singularização,Flexão de número (s final),políticas pública saúde
-Políticas Públicas de Saúde,políticas pública de saúde,2,Singularização,Flexão de número (s final),políticas pública saúde
+políticas públicas de saúde,políticas públicas de saúde,2,Padronização,Mapeamento manual superior,políticas pública saúde
+Políticas Públicas de Saúde,políticas públicas de saúde,2,Padronização,Mapeamento manual superior,políticas pública saúde
 desigualdades regionais,desigualdades regionais,1,Inalterado,Manutenção do termo original,desigualdades regionais
 Desigualdades Regionais,desigualdades regionais,1,Inalterado,Manutenção do termo original,desigualdades regionais
 Desigualdades regionais,desigualdades regionais,5,Inalterado,Manutenção do termo original,desigualdades regionais
@@ -212,12 +212,12 @@ desigualdades,desigualdade,1,Singularização,Flexão de número (s final),desig
 economia solidária,economia solidária,3,Inalterado,Manutenção do termo original,economia solidária
 Economia solidária,economia solidária,9,Inalterado,Manutenção do termo original,economia solidária
 Economia Solidária,economia solidária,13,Inalterado,Manutenção do termo original,economia solidária
-políticas públicas,políticas pública,51,Singularização,Flexão de número (s final),políticas pública
+políticas públicas,políticas públicas,51,Padronização,Mapeamento manual superior,políticas pública
 "políticas
-públicas",políticas pública,3,"Limpeza, Singularização",Ajuste sintático (separadores/chars); Flexão de número (s final),políticas pública
-Políticas públicas,políticas pública,132,Singularização,Flexão de número (s final),políticas pública
-Políticas Públicas,políticas pública,156,Singularização,Flexão de número (s final),políticas pública
-Políticas  Públicas,políticas pública,3,"Limpeza, Singularização",Ajuste sintático (separadores/chars); Flexão de número (s final),políticas pública
+públicas",políticas públicas,3,"Limpeza, Padronização",Ajuste sintático (separadores/chars); Mapeamento manual superior,políticas pública
+Políticas públicas,políticas públicas,132,Padronização,Mapeamento manual superior,políticas pública
+Políticas Públicas,políticas públicas,156,Padronização,Mapeamento manual superior,políticas pública
+Políticas  Públicas,políticas públicas,3,"Limpeza, Padronização",Ajuste sintático (separadores/chars); Mapeamento manual superior,políticas pública
 inclusão socioeconômica,inclusão socioeconômica,1,Inalterado,Manutenção do termo original,inclusão socioeconômica
 Inclusão socioeconômica,inclusão socioeconômica,1,Inalterado,Manutenção do termo original,inclusão socioeconômica
 Região sul,região sul,1,Inalterado,Manutenção do termo original,região sul
@@ -645,11 +645,11 @@ Saúde,saúde,28,Inalterado,Manutenção do termo original,saúde
 saúde,saúde,4,Inalterado,Manutenção do termo original,saúde
 Relações de Gênero,relações de gênero,3,Inalterado,Manutenção do termo original,gênero relações
 Relações de gênero,relações de gênero,4,Inalterado,Manutenção do termo original,gênero relações
-Política Pública de Saúde,política pública de saúde,2,Inalterado,Manutenção do termo original,política pública saúde
-Política de Saúde Pública,política pública de saúde,2,Inalterado,Manutenção do termo original,política pública saúde
-Política pública de saúde,política pública de saúde,1,Inalterado,Manutenção do termo original,política pública saúde
-política pública de saúde,política pública de saúde,1,Inalterado,Manutenção do termo original,política pública saúde
-Política Pública em Saúde,política pública de saúde,1,Inalterado,Manutenção do termo original,política pública saúde
+Política Pública de Saúde,políticas públicas de saúde,2,"Inalterado, Padronização",Mapeamento manual superior,política pública saúde
+Política de Saúde Pública,políticas públicas de saúde,2,"Inalterado, Padronização",Mapeamento manual superior,política pública saúde
+Política pública de saúde,políticas públicas de saúde,1,"Inalterado, Padronização",Mapeamento manual superior,política pública saúde
+política pública de saúde,políticas públicas de saúde,1,"Inalterado, Padronização",Mapeamento manual superior,política pública saúde
+Política Pública em Saúde,políticas públicas de saúde,1,"Inalterado, Padronização",Mapeamento manual superior,política pública saúde
 Organização do Sistema Único de Saúde,organização do sistema único de saúde,1,Inalterado,Manutenção do termo original,organização saúde sistema único
 Financiamento,financiamento,2,Inalterado,Manutenção do termo original,financiamento
 Financiamentos,financiamento,1,Singularização,Flexão de número (s final),financiamento
@@ -671,11 +671,11 @@ Desenvolvimento endógeno,desenvolvimento endógeno,6,Inalterado,Manutenção do
 desenvolvimento endógeno,desenvolvimento endógeno,1,Inalterado,Manutenção do termo original,desenvolvimento endógeno
 Avaliação de Impacto,avaliação de impacto,1,Inalterado,Manutenção do termo original,avaliação impacto
 Avaliação de impacto,avaliação de impacto,1,Inalterado,Manutenção do termo original,avaliação impacto
-Política Pública,política pública,34,Inalterado,Manutenção do termo original,política pública
-política pública,política pública,8,Inalterado,Manutenção do termo original,política pública
-Política pública,política pública,24,Inalterado,Manutenção do termo original,política pública
-Política públicas,política pública,2,Singularização,Flexão de número (s final),política pública
-Política pública.,política pública,1,Limpeza,Ajuste sintático (separadores/chars),política pública
+Política Pública,políticas públicas,34,"Inalterado, Padronização",Mapeamento manual superior,política pública
+política pública,políticas públicas,8,"Inalterado, Padronização",Mapeamento manual superior,política pública
+Política pública,políticas públicas,24,"Inalterado, Padronização",Mapeamento manual superior,política pública
+Política públicas,políticas públicas,2,Padronização,Mapeamento manual superior,política pública
+Política pública.,políticas públicas,1,"Limpeza, Padronização",Ajuste sintático (separadores/chars); Mapeamento manual superior,política pública
 Objetivos de Desenvolvimento do Milênio,objetivos de desenvolvimento do milênio,2,Inalterado,Manutenção do termo original,desenvolvimento milênio objetivos
 Sociedade Civil,sociedade civil,4,Inalterado,Manutenção do termo original,civil sociedade
 Sociedade civil,sociedade civil,2,Inalterado,Manutenção do termo original,civil sociedade
@@ -2728,8 +2728,8 @@ Produção de Sentidos,produção de sentidos,1,Inalterado,Manutenção do termo
 Grupos de interesses,grupos de interesse,1,Padronização,Mapeamento manual superior,grupo interesse
 grupos de interesse,grupos de interesse,1,Padronização,Mapeamento manual superior,grupo interesse
 Grupos de pressão,grupos de pressão,1,Inalterado,Manutenção do termo original,grupo pressão
-Políticas públicas ambientais,políticas pública ambiental,2,Singularização,Flexão de número (s final); Flexão de número (ais -> al),ambiental políticas pública
-políticas públicas ambientais,políticas pública ambiental,1,Singularização,Flexão de número (s final); Flexão de número (ais -> al),ambiental políticas pública
+Políticas públicas ambientais,políticas públicas ambientais,2,Padronização,Mapeamento manual superior,ambiental políticas pública
+políticas públicas ambientais,políticas públicas ambientais,1,Padronização,Mapeamento manual superior,ambiental políticas pública
 Resíduos sólidos domésticos,resíduos sólidos domésticos,1,Inalterado,Manutenção do termo original,doméstico resíduo sólido
 "Agência Pública, circuito da cultura","agência pública, circuito da cultura",1,Inalterado,Manutenção do termo original,"agência circuito cultura pública,"
 Regiões metropolitanas,região metropolitana,5,Singularização,Flexão de número (ões/ães -> ão); Flexão de número (s final),metropolitana região
@@ -2952,8 +2952,8 @@ PIBID,pibid,1,Inalterado,Manutenção do termo original,pibid
 Formação Docente,formação docente,3,Inalterado,Manutenção do termo original,docente formação
 Formação docente,formação docente,1,Inalterado,Manutenção do termo original,docente formação
 formação docente,formação docente,1,Inalterado,Manutenção do termo original,docente formação
-Políticas Públicas de Educação,políticas pública de educação,3,Singularização,Flexão de número (s final),educação políticas pública
-Políticas públicas em educação,políticas pública de educação,1,Inalterado,Manutenção do termo original,educação políticas pública
+Políticas Públicas de Educação,políticas públicas de educação,3,Padronização,Mapeamento manual superior,educação políticas pública
+Políticas públicas em educação,políticas públicas de educação,1,"Inalterado, Padronização",Mapeamento manual superior,educação políticas pública
 Universidade-Escola,universidade - escola,1,Limpeza,Ajuste sintático (separadores/chars),escola - universidade
 Sustentabilidade Urbana,sustentabilidade urbana,2,Inalterado,Manutenção do termo original,sustentabilidade urbana
 Sustentabilidade urbana,sustentabilidade urbana,3,Inalterado,Manutenção do termo original,sustentabilidade urbana
@@ -3139,7 +3139,7 @@ Mototaxista,mototaxista,1,Inalterado,Manutenção do termo original,mototaxista
 Políticas públicas de inovação,políticas públicas de inovação,1,Inalterado,Manutenção do termo original,inovação políticas pública
 Incubação de empresas,incubação de empresas,1,Inalterado,Manutenção do termo original,empresa incubação
 Egresso Administração,egresso administração,1,Inalterado,Manutenção do termo original,administração egresso
-Análise de Política Pública,análise de política pública,1,Inalterado,Manutenção do termo original,análise política pública
+Análise de Política Pública,análise de políticas públicas,1,"Inalterado, Padronização",Mapeamento manual superior,análise política pública
 PECPG,pecpg,1,Inalterado,Manutenção do termo original,pecpg
 Cooperação Sul-Sul,cooperação sul - sul,1,Limpeza,Ajuste sintático (separadores/chars),cooperação sul - sul
 Abelhas sem ferrão,abelhas sem ferrão,1,Inalterado,Manutenção do termo original,abelha ferrão sem
@@ -6313,8 +6313,8 @@ políticas redistributivas,políticas redistributivas,1,Inalterado,Manutenção 
 Região Metropolitana de Porto Alegre – RMPA,região metropolitana de porto alegre – rmpa,1,Inalterado,Manutenção do termo original,alegre metropolitana porto região rmpa –
 densidade urbana,densidade urbana,1,Inalterado,Manutenção do termo original,densidade urbana
 macroacessibilidade,macroacessibilidade,1,Inalterado,Manutenção do termo original,macroacessibilidade
-políticas públicas urbanas,políticas pública urbana,1,Singularização,Flexão de número (s final); Flexão de número (s final),políticas pública urbana
-Políticas públicas urbanas,políticas pública urbana,1,Singularização,Flexão de número (s final); Flexão de número (s final),políticas pública urbana
+políticas públicas urbanas,políticas públicas urbanas,1,Padronização,Mapeamento manual superior,políticas pública urbana
+Políticas públicas urbanas,políticas públicas urbanas,1,Padronização,Mapeamento manual superior,políticas pública urbana
 consenso e entendimento intersubjetivo,consenso e entendimento intersubjetivo,1,Inalterado,Manutenção do termo original,consenso entendimento intersubjetivo
 território ancestral,território ancestral,1,Inalterado,Manutenção do termo original,ancestral território
 resistência indígena,resistência indígena,1,Inalterado,Manutenção do termo original,indígena resistência
@@ -6882,9 +6882,9 @@ Cidade contemporânea,cidade contemporânea,2,Inalterado,Manutenção do termo o
 Satisfação residencial,satisfação residencial,1,Inalterado,Manutenção do termo original,residencial satisfação
 flexibilização de padrões,flexibilização de padrões,1,Inalterado,Manutenção do termo original,flexibilização padrão
 relação habitaçãosaúde,relação habitaçãosaúde,1,Inalterado,Manutenção do termo original,habitaçãosaúde relação
-políticas públicas de habitação,políticas pública de habitação,2,Singularização,Flexão de número (s final),habitação políticas pública
-Políticas Públicas de Habitação,políticas pública de habitação,1,Singularização,Flexão de número (s final),habitação políticas pública
-Políticas públicas de habitação,políticas pública de habitação,1,Singularização,Flexão de número (s final),habitação políticas pública
+políticas públicas de habitação,políticas públicas de habitação,2,Padronização,Mapeamento manual superior,habitação políticas pública
+Políticas Públicas de Habitação,políticas públicas de habitação,1,Padronização,Mapeamento manual superior,habitação políticas pública
+Políticas públicas de habitação,políticas públicas de habitação,1,Padronização,Mapeamento manual superior,habitação políticas pública
 Antigas áreas portuárias,antigas áreas portuárias,1,Inalterado,Manutenção do termo original,antiga portuária área
 Reabilitação urbana,reabilitação urbana,1,Inalterado,Manutenção do termo original,reabilitação urbana
 reabilitação urbana,reabilitação urbana,1,Inalterado,Manutenção do termo original,reabilitação urbana
@@ -7971,7 +7971,7 @@ Missões Jesuíticas,missões jesuíticas,1,Inalterado,Manutenção do termo ori
 Atributos,atributos,1,Inalterado,Manutenção do termo original,atributo
 Desempenho Escolar,desempenho escolar,1,Inalterado,Manutenção do termo original,desempenho escolar
 Desempenho escolar,desempenho escolar,1,Inalterado,Manutenção do termo original,desempenho escolar
-Política Pública de Educação,política pública de educação,1,Inalterado,Manutenção do termo original,educação política pública
+Política Pública de Educação,políticas públicas de educação,1,"Inalterado, Padronização",Mapeamento manual superior,educação política pública
 Pertencimento,pertencimento,1,Inalterado,Manutenção do termo original,pertencimento
 Salvaguarda,salvaguarda,1,Inalterado,Manutenção do termo original,salvaguarda
 Ensino à distância,ensino à distância,2,Inalterado,Manutenção do termo original,distância ensino à
@@ -8198,8 +8198,8 @@ Polícia Federal,polícia federal,1,Inalterado,Manutenção do termo original,fe
 Encarcerado,encarcerado,1,Inalterado,Manutenção do termo original,encarcerado
 Educação Prisional,educação prisional,2,Inalterado,Manutenção do termo original,educação prisional
 Educação prisional,educação prisional,1,Inalterado,Manutenção do termo original,educação prisional
-Políticas Públicas Educacionais,políticas pública educacional,2,Singularização,Flexão de número (s final); Flexão de número (ais -> al),educacional políticas pública
-Políticas públicas educacionais,políticas pública educacional,1,Singularização,Flexão de número (s final); Flexão de número (ais -> al),educacional políticas pública
+Políticas Públicas Educacionais,políticas públicas educacionais,2,Padronização,Mapeamento manual superior,educacional políticas pública
+Políticas públicas educacionais,políticas públicas educacionais,1,Padronização,Mapeamento manual superior,educacional políticas pública
 Cultura do Escrito,cultura do escrito,1,Inalterado,Manutenção do termo original,cultura escrito
 polímeros,polímeros,1,Inalterado,Manutenção do termo original,polímero
 projetos educacionais,projetos educacionais,1,Inalterado,Manutenção do termo original,educacional projeto
@@ -8261,9 +8261,9 @@ Novo Ensino Médio,novo ensino médio,1,Inalterado,Manutenção do termo origina
 Sistema Penitenciário,sistema penitenciário,1,Inalterado,Manutenção do termo original,penitenciário sistema
 Sistema penitenciário,sistema penitenciário,1,Inalterado,Manutenção do termo original,penitenciário sistema
 Defensoria Pública Estadual,defensoria pública estadual,1,Inalterado,Manutenção do termo original,defensoria estadual pública
-Políticas Públicas Sociais,políticas pública social,1,Singularização,Flexão de número (s final); Flexão de número (ais -> al),políticas pública social
-políticas públicas sociais,políticas pública social,1,Singularização,Flexão de número (s final); Flexão de número (ais -> al),políticas pública social
-Políticas públicas sociais,políticas pública social,1,Singularização,Flexão de número (s final); Flexão de número (ais -> al),políticas pública social
+Políticas Públicas Sociais,políticas públicas sociais,1,Padronização,Mapeamento manual superior,políticas pública social
+políticas públicas sociais,políticas públicas sociais,1,Padronização,Mapeamento manual superior,políticas pública social
+Políticas públicas sociais,políticas públicas sociais,1,Padronização,Mapeamento manual superior,políticas pública social
 Goiás Social,goiás social,1,Inalterado,Manutenção do termo original,goiás social
 Sistema Penitenciário Brasileiro,sistema penitenciário brasileiro,1,Inalterado,Manutenção do termo original,brasileiro penitenciário sistema
 Execução Penal,execução penal,1,Inalterado,Manutenção do termo original,execução penal
@@ -8340,7 +8340,7 @@ Direito à moradia digna,direito à moradia digna,1,Inalterado,Manutenção do t
 Bairro Nova Era em São Simão (GO),bairro nova era em são simão (go),1,Inalterado,Manutenção do termo original,(go) bairro era nova simão são
 Iporá-GO,iporá - go,1,Limpeza,Ajuste sintático (separadores/chars),go - iporá
 esgoto sanitário,esgoto sanitário,1,Inalterado,Manutenção do termo original,esgoto sanitário
-Avaliação de Política Pública,avaliação de política pública,1,Inalterado,Manutenção do termo original,avaliação política pública
+Avaliação de Política Pública,avaliação de políticas públicas,1,"Inalterado, Padronização",Mapeamento manual superior,avaliação política pública
 Análise ex post,análise ex post,1,Inalterado,Manutenção do termo original,análise ex post
 Município baiano de Érico Cardoso,município baiano de érico cardoso,1,Inalterado,Manutenção do termo original,baiano cardoso município érico
 Regularização Fundiária Urbana (REURB),regularização fundiária urbana (reurb),1,Inalterado,Manutenção do termo original,(reurb) fundiária regularização urbana
@@ -8407,8 +8407,8 @@ Coesão Comunitária,coesão comunitária,1,Inalterado,Manutenção do termo ori
 Planejamento de Goiás,planejamento de goiás,1,Inalterado,Manutenção do termo original,goiás planejamento
 Plano Estadual de Educação,plano estadual de educação,1,Inalterado,Manutenção do termo original,educação estadual plano
 Tribunal de Contas do Estado de Goiás (TCE/GO),tribunal de contas do estado de goiás (tce/go),1,Inalterado,Manutenção do termo original,(tce/go) conta estado goiás tribunal
-análise de políticas públicas,análise de políticas pública,1,Singularização,Flexão de número (s final),análise políticas pública
-Análise de políticas públicas,análise de políticas pública,1,Singularização,Flexão de número (s final),análise políticas pública
+análise de políticas públicas,análise de políticas públicas,1,Padronização,Mapeamento manual superior,análise políticas pública
+Análise de políticas públicas,análise de políticas públicas,1,Padronização,Mapeamento manual superior,análise políticas pública
 Tribunal de Justiça do Estado de Goiás,tribunal de justiça do estado de goiás,1,Inalterado,Manutenção do termo original,estado goiás justiça tribunal
 Política pública de tratamento adequado de conflitos,política pública de tratamento adequado de conflitos,1,Inalterado,Manutenção do termo original,adequado conflito política pública tratamento
 Juizados Especiais Cíveis,juizados especiais cíveis,1,Inalterado,Manutenção do termo original,cível especial juizado
@@ -8764,8 +8764,8 @@ Políticas Públicas Judiciárias,políticas públicas judiciárias,1,Inalterado
 Microrregião do Sudoeste de Goiás,microrregião do sudoeste de goiás,2,Inalterado,Manutenção do termo original,goiás microrregião sudoeste
 Goiânia/Campinas,goiânia/campinas,1,Inalterado,Manutenção do termo original,goiânia/campina
 Construção e transformação,construção e transformação,1,Inalterado,Manutenção do termo original,construção transformação
-políticas públicas culturais,políticas pública cultural,1,Singularização,Flexão de número (s final); Flexão de número (ais -> al),cultural políticas pública
-Políticas Públicas Culturais,políticas pública cultural,1,Singularização,Flexão de número (s final); Flexão de número (ais -> al),cultural políticas pública
+políticas públicas culturais,políticas públicas culturais,1,Padronização,Mapeamento manual superior,cultural políticas pública
+Políticas Públicas Culturais,políticas públicas culturais,1,Padronização,Mapeamento manual superior,cultural políticas pública
 Pavimentação,pavimentação,1,Inalterado,Manutenção do termo original,pavimentação
 pneus inservíveis,pneus inservíveis,1,Inalterado,Manutenção do termo original,inservível pneu
 asfalto de borracha,asfalto de borracha,1,Inalterado,Manutenção do termo original,asfalto borracha
@@ -9004,8 +9004,8 @@ Ciclomobilidade,ciclomobilidade,1,Inalterado,Manutenção do termo original,cicl
 Política Nacional de Mobilidade Urbana,política nacional de mobilidade urbana,1,Inalterado,Manutenção do termo original,mobilidade nacional política urbana
 Política nacional de mobilidade urbana,política nacional de mobilidade urbana,1,Inalterado,Manutenção do termo original,mobilidade nacional política urbana
 PMCMV,pmcmv,3,Inalterado,Manutenção do termo original,pmcmv
-Avaliação de políticas públicas,avaliação de políticas pública,3,Singularização,Flexão de número (s final),avaliação políticas pública
-Avaliação de Políticas Públicas,avaliação de políticas pública,1,Singularização,Flexão de número (s final),avaliação políticas pública
+Avaliação de políticas públicas,avaliação de políticas públicas,3,Padronização,Mapeamento manual superior,avaliação políticas pública
+Avaliação de Políticas Públicas,avaliação de políticas públicas,1,Padronização,Mapeamento manual superior,avaliação políticas pública
 Sistema de Atendimento Socioeducativo (SINASE),sistema de atendimento socioeducativo (sinase),1,Inalterado,Manutenção do termo original,(sinase) atendimento sistema socioeducativo
 Sujeição criminal,sujeição criminal,1,Inalterado,Manutenção do termo original,criminal sujeição
 Eólica offshore,eólica offshore,1,Inalterado,Manutenção do termo original,eólica offshore
@@ -9286,7 +9286,7 @@ Violência e criminalidade,violência e criminalidade,1,Inalterado,Manutenção 
 Homicídios dolosos,homicídios dolosos,1,Inalterado,Manutenção do termo original,doloso homicídio
 Manaus,manaus,1,Inalterado,Manutenção do termo original,manaus
 Gestão municipal de resíduos sólidos,gestão municipal de resíduos sólidos,1,Inalterado,Manutenção do termo original,gestão municipal resíduo sólido
-Política pública ambiental,política pública ambiental,1,Inalterado,Manutenção do termo original,ambiental política pública
+Política pública ambiental,políticas públicas ambientais,1,"Inalterado, Padronização",Mapeamento manual superior,ambiental política pública
 Semiárido Nordestino,semiárido nordestino,1,Inalterado,Manutenção do termo original,nordestino semiárido
 Camadas inteligentes e humanas,camadas inteligentes e humanas,1,Inalterado,Manutenção do termo original,camada humana inteligente
 Natal cidade inteligente e humana,natal cidade inteligente e humana,1,Inalterado,Manutenção do termo original,cidade humana inteligente natal
@@ -9710,7 +9710,7 @@ Política pública de cultura,política pública de cultura,1,Inalterado,Manuten
 Porto do Açu,porto do açu,4,Inalterado,Manutenção do termo original,açu porto
 Transnacionais,transnacionais,1,Inalterado,Manutenção do termo original,transnacional
 Empresariado do Norte – Fluminense,empresariado do norte – fluminense,1,Inalterado,Manutenção do termo original,empresariado fluminense norte –
-Política pública educacional,política pública educacional,1,Inalterado,Manutenção do termo original,educacional política pública
+Política pública educacional,políticas públicas educacionais,1,"Inalterado, Padronização",Mapeamento manual superior,educacional política pública
 Fatores socioeconômicos e políticos,fatores socioeconômicos e políticos,1,Inalterado,Manutenção do termo original,fator político socioeconômico
 “Efeito-escola”,efeito - escola,1,Limpeza,Ajuste sintático (separadores/chars),efeito - escola
 Projeto político-pedagógico participativo,projeto político - pedagógico participativo,1,Limpeza,Ajuste sintático (separadores/chars),participativo pedagógico - político projeto

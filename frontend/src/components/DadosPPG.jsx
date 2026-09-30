@@ -310,18 +310,21 @@ const DadosPPG = ({ filters, refreshKey }) => {
         const stats = {};
         typesData.forEach(item => {
             if (!stats[item.universidade]) {
-                stats[item.universidade] = { mestrado: 0, doutorado: 0 };
+                stats[item.universidade] = { mestrado: 0, doutorado: 0, oferta_doutorado: false };
             }
             stats[item.universidade].mestrado += item.mestrado;
             stats[item.universidade].doutorado += item.doutorado;
+            if (item.oferta && item.oferta.toLowerCase().includes('doutorado')) {
+                stats[item.universidade].oferta_doutorado = true;
+            }
         });
         return stats;
     };
 
     const UniversityHistogram = ({ type }) => {
         const uniStats = getUniversityStats();
-        // Filter: only universities that have at least one doctorate thesis
-        const filteredStats = Object.values(uniStats).filter(v => v.doutorado > 0);
+        // Filter: only universities offering the given program type (or with active publications)
+        const filteredStats = Object.values(uniStats).filter(v => type === 'mestrado' ? v.mestrado > 0 : (v.oferta_doutorado || v.doutorado > 0));
         const values = filteredStats.map(v => v[type]);
 
         if (values.length === 0) return null;
@@ -353,9 +356,9 @@ const DadosPPG = ({ filters, refreshKey }) => {
             const start = i;
             const end = i + binSize;
 
-            // Filter universities that fall into this bin AND have doctorate
+            // Filter universities that fall into this bin AND offer this type of program
             const matchingUnis = Object.entries(uniStats)
-                .filter(([_, stats]) => stats.doutorado > 0 && stats[type] >= start && stats[type] < end)
+                .filter(([_, stats]) => (type === 'mestrado' ? stats.mestrado > 0 : (stats.oferta_doutorado || stats.doutorado > 0)) && stats[type] >= start && stats[type] < end)
                 .map(([name, _]) => name)
                 .sort();
 
@@ -444,8 +447,8 @@ const DadosPPG = ({ filters, refreshKey }) => {
     };
 
     const PpgHistogram = ({ type }) => {
-        // Filter: only PPGs that have at least one doctorate thesis
-        const filteredPpgs = typesData.filter(item => item.doutorado > 0);
+        // Filter: only PPGs offering the given program type (or with active publications)
+        const filteredPpgs = typesData.filter(item => type === 'mestrado' ? item.mestrado > 0 : (item.oferta?.toLowerCase().includes('doutorado') || item.doutorado > 0));
         const values = filteredPpgs.map(item => item[type]);
 
         if (values.length === 0) return null;
@@ -647,8 +650,8 @@ const DadosPPG = ({ filters, refreshKey }) => {
         if (type === 'ambos') {
             title = 'Produção de Teses e Dissertações';
             yLabel = 'Trabalhos';
-            const dataMestrado = baseData.map(d => ({ ...d, value: d.mestrado })).filter(d => d.value > 0);
-            const dataDoutorado = baseData.map(d => ({ ...d, value: d.doutorado })).filter(d => d.value > 0);
+            const dataMestrado = baseData.map(d => ({ ...d, value: d.mestrado, tipo_trabalho: 'mestrado' })).filter(d => d.value > 0);
+            const dataDoutorado = baseData.map(d => ({ ...d, value: d.doutorado, tipo_trabalho: 'doutorado' })).filter(d => d.value > 0);
 
             const statsMestrado = calculateTrendAndSD(dataMestrado);
             const statsDoutorado = calculateTrendAndSD(dataDoutorado);
@@ -661,7 +664,7 @@ const DadosPPG = ({ filters, refreshKey }) => {
                             if (active && payload && payload.length) {
                                 if (payload[0].name.includes('Tendência') || payload[0].name.includes('Desvio')) return null;
                                 const data = payload[0].payload;
-                                const isMestrado = payload[0].name === 'Dissertações';
+                                const isMestrado = data.tipo_trabalho === 'mestrado';
                                 return (
                                     <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl max-w-xs transition-all animate-in fade-in zoom-in duration-200">
                                         <p className="font-bold text-blue-900 border-b border-gray-100 pb-2 mb-2 line-clamp-2">{data.name}</p>
@@ -673,8 +676,8 @@ const DadosPPG = ({ filters, refreshKey }) => {
                                                     <p className="text-sm font-bold text-gray-700">{data.age} anos</p>
                                                 </div>
                                                 <div>
-                                                    <p className="text-[10px] text-gray-400 uppercase font-bold text-right">{isMestrado ? 'Dissertações' : 'Dissertações'}</p>
-                                                    <p className="text-sm font-bold text-blue-600 text-right">{data.value}</p>
+                                                    <p className="text-[10px] text-gray-400 uppercase font-bold text-right">{isMestrado ? 'Dissertações' : 'Teses'}</p>
+                                                    <p className={`text-sm font-bold text-right ${isMestrado ? 'text-blue-600' : 'text-red-600'}`}>{data.value}</p>
                                                 </div>
                                             </div>
                                         </div>
@@ -785,6 +788,35 @@ const DadosPPG = ({ filters, refreshKey }) => {
         const [currentSlide, setCurrentSlide] = useState(0);
         const [hiddenPpgs, setHiddenPpgs] = useState(new Set());
 
+        const calculateGrowthRates = (data) => {
+            const activeData = data.filter(d => (d.mestrado + d.doutorado) > 0);
+            if (activeData.length < 2) return { general: 'N/A', last10: 'N/A', last5: 'N/A' };
+
+            const getCagr = (startItem, endItem) => {
+                const startVal = startItem.mestrado + startItem.doutorado;
+                const endVal = endItem.mestrado + endItem.doutorado;
+                const n = endItem.name - startItem.name;
+                if (startVal <= 0 || endVal <= 0 || n <= 0) return 'N/A';
+                const cagr = (Math.pow(endVal / startVal, 1 / n) - 1) * 100;
+                return (cagr >= 0 ? '+' : '') + cagr.toFixed(1) + '%';
+            };
+
+            const totalYears = activeData.length;
+            const endItem = activeData[totalYears - 1];
+
+            const general = getCagr(activeData[0], endItem);
+
+            const target10Year = endItem.name - 10;
+            const item10 = activeData.find(d => d.name === target10Year) || activeData.find(d => d.name > target10Year);
+            const last10 = (item10 && item10.name < endItem.name) ? getCagr(item10, endItem) : 'N/A';
+
+            const target5Year = endItem.name - 5;
+            const item5 = activeData.find(d => d.name === target5Year) || activeData.find(d => d.name > target5Year);
+            const last5 = (item5 && item5.name < endItem.name) ? getCagr(item5, endItem) : 'N/A';
+
+            return { general, last10, last5 };
+        };
+
         const handleLegendClick = (o) => {
             const { dataKey } = o;
             setHiddenPpgs(prev => {
@@ -842,12 +874,37 @@ const DadosPPG = ({ filters, refreshKey }) => {
             if (active && payload && payload.length) {
                 const mestrado = payload.find(p => p.dataKey === 'mestrado')?.value || 0;
                 const doutorado = payload.find(p => p.dataKey === 'doutorado')?.value || 0;
+                const total = mestrado + doutorado;
+                
+                const percentTeses = total > 0 ? ((doutorado / total) * 100).toFixed(1) : '0.0';
+                const percentMestrado = total > 0 ? ((mestrado / total) * 100).toFixed(1) : '0.0';
+                
+                // Calculate YoY Growth for the total
+                const currentYear = parseInt(label);
+                const prevYearData = chartDataTotal.find(d => d.name === currentYear - 1);
+                const prevTotal = prevYearData ? (prevYearData.mestrado + prevYearData.doutorado) : 0;
+                
+                let growthText = 'N/A';
+                if (prevTotal > 0) {
+                    const growth = ((total - prevTotal) / prevTotal) * 100;
+                    growthText = (growth >= 0 ? '+' : '') + growth.toFixed(1) + '%';
+                }
+                
                 return (
-                    <div className="bg-white p-3 border border-gray-200 rounded shadow-sm z-50">
-                        <p className="font-bold text-gray-800 mb-2">Ano: {label}</p>
-                        <p className="text-sm text-blue-500">Mestrado (Dissertações): {mestrado}</p>
-                        <p className="text-sm text-blue-900">Doutorado (Teses): {doutorado}</p>
-                        <p className="text-sm font-bold text-gray-700 mt-1 pb-1 border-t border-gray-100">Total: {mestrado + doutorado}</p>
+                    <div className="bg-white p-3.5 border border-gray-200 rounded-lg shadow-lg z-50 min-w-[200px]">
+                        <p className="font-bold text-gray-800 border-b border-gray-100 pb-1.5 mb-2 text-sm">Ano: {label}</p>
+                        <p className="text-xs text-blue-600 font-medium mb-1">
+                            Mestrado (Dissertações): <span className="font-bold text-blue-900">{mestrado}</span> <span className="text-[10px] text-gray-400">({percentMestrado}%)</span>
+                        </p>
+                        <p className="text-xs text-indigo-600 font-medium mb-2">
+                            Doutorado (Teses): <span className="font-bold text-indigo-900">{doutorado}</span> <span className="text-[10px] text-gray-400">({percentTeses}%)</span>
+                        </p>
+                        <div className="text-xs font-bold text-gray-700 pt-1.5 border-t border-gray-100 flex justify-between items-center">
+                            <span>Total: {total}</span>
+                            <span className="text-[10px] font-normal text-gray-400">
+                                Crescimento: <span className={`font-semibold ${growthText.startsWith('+') ? 'text-emerald-600' : (growthText.startsWith('-') ? 'text-red-600' : 'text-gray-400')}`}>{growthText}</span>
+                            </span>
+                        </div>
                     </div>
                 );
             }
@@ -887,11 +944,32 @@ const DadosPPG = ({ filters, refreshKey }) => {
 
         const renderChart = () => {
             if (currentSlide === 0) {
+                const growthRates = calculateGrowthRates(chartDataTotal);
                 return (
                     <div className="h-full w-full flex flex-col items-center pb-6">
-                        <h4 className="font-semibold text-gray-700 mb-4 text-center">Evolução da Produção de Teses e Dissertações de Todos os PPGs</h4>
-                        <ResponsiveContainer width="100%" height="85%">
-                            <LineChart data={chartDataTotal} margin={{ top: 50, right: 30, left: 40, bottom: 50 }}>
+                        <h4 className="font-semibold text-gray-700 mb-2 text-center">Evolução da Produção de Teses e Dissertações de Todos os PPGs</h4>
+                        
+                        {/* Indicadores de Crescimento Médio por Período */}
+                        <div className="flex justify-center gap-6 mb-4 mt-2">
+                            <div className="bg-slate-50/80 backdrop-blur-sm px-4 py-2 rounded-xl border border-slate-100 flex flex-col items-center min-w-[130px] shadow-sm hover:shadow hover:bg-slate-50 transition-all duration-300">
+                                <span className="text-gray-400 font-semibold uppercase tracking-wider text-[8px] mb-0.5">Crescimento Histórico</span>
+                                <span className="font-bold text-slate-800 text-sm">{growthRates.general}</span>
+                                <span className="text-[9px] text-gray-400">ao ano (CAGR)</span>
+                            </div>
+                            <div className="bg-slate-50/80 backdrop-blur-sm px-4 py-2 rounded-xl border border-slate-100 flex flex-col items-center min-w-[130px] shadow-sm hover:shadow hover:bg-slate-50 transition-all duration-300">
+                                <span className="text-gray-400 font-semibold uppercase tracking-wider text-[8px] mb-0.5">Últimos 10 Anos</span>
+                                <span className="font-bold text-slate-800 text-sm">{growthRates.last10}</span>
+                                <span className="text-[9px] text-gray-400">ao ano (CAGR)</span>
+                            </div>
+                            <div className="bg-slate-50/80 backdrop-blur-sm px-4 py-2 rounded-xl border border-slate-100 flex flex-col items-center min-w-[130px] shadow-sm hover:shadow hover:bg-slate-50 transition-all duration-300">
+                                <span className="text-gray-400 font-semibold uppercase tracking-wider text-[8px] mb-0.5">Últimos 5 Anos</span>
+                                <span className="font-bold text-slate-800 text-sm">{growthRates.last5}</span>
+                                <span className="text-[9px] text-gray-400">ao ano (CAGR)</span>
+                            </div>
+                        </div>
+
+                        <ResponsiveContainer width="100%" height="75%">
+                            <LineChart data={chartDataTotal} margin={{ top: 15, right: 30, left: 40, bottom: 50 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                 <XAxis
                                     dataKey="name"
