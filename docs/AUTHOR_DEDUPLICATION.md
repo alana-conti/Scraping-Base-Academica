@@ -398,9 +398,10 @@ com a lista de publicações que compartilham cada referência (via N:M).
    para todas as grafias idênticas futuras (inclusive abreviadas) e vence o
    match exato de um provisório órfão com o mesmo nome.
 
-5. **Alias são únicos por autor.** A constraint `UNIQUE(canonical_author_id, alias_name)`
-   permite que o mesmo nome aponte para autores canônicos diferentes, mas
-   impede duplicata para o mesmo autor.
+5. **Alias são globalmente únicos.** A constraint `UNIQUE(alias_name)`
+   (`uq_author_alias_alias_name`) impede que o mesmo nome aponte para autores
+   canônicos diferentes. A migração aborta (fail-fast) se encontrar esse
+   estado legado — a curadoria funde os canônicos via merge antes.
 
 6. **`validation_need` é por autor na referência.** Cada linha em
    `cited_reference_authors` tem seu próprio `validation_need`. Quando o

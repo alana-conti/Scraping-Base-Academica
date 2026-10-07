@@ -92,9 +92,10 @@ evidência externa, mas não é pré-requisito e não autoriza resolução em lo
 | 1. Política determinística e aliases seguros | Concluída* | Abreviações pendentes por padrão; aliases explícitos, inclusive abreviados, resolvem os vínculos pendentes e as ocorrências futuras do mesmo autor temporário, sem escolher um alvo ambíguo. *A auditoria e a migração da unicidade global do `alias_name` ficam como pendência registrada (ver abaixo). |
 | 2. Piloto OpenAlex orientado à obra (2.0) | Concluída | Para uma referência com título/ano confiáveis, localizar primeiro a obra e usar seus autores como evidência, sem alteração automática em baixa confiança. |
 | 2.1 Expansão por autor via OpenAlex (título+ano) | Concluída | Partindo de uma obra HIGH (título+ano), extrair o `openalex_author_id`, buscar as obras do autor e resolver/sugerir outros vínculos pendentes cujo título+ano casem HIGH com essa lista. Cache TTL 30d por autor reaproveitado. |
-| 3. Resolvedor híbrido com confiança auditável | Planejada | Combinar regra local, título/ano, coautores e OpenAlex; classificar em automático, sugestão para curadoria ou pendente. |
-| 4. Fontes complementares | Planejada | Usar DOI/Crossref e ORCID como evidências adicionais; avaliar Lattes separadamente pela disponibilidade e manutenção. |
-| 5. Assistência à curadoria | Planejada | Manter a tela por referência, exibindo candidato sugerido, evidências e prioridade. LLM, se usado, será somente um rankeador/sugeridor. |
+| 3a. Auto-resolve seguro — MVP (foco atual) | Planejada | Resolver automaticamente só o vínculo com evidência HIGH por referência (título+ano + 1:1), sem criar alias global, com log auditável e `dry-run`. |
+| 3b. Resolvedor híbrido — recall | Adiada | Coautores, fuzzy, thresholds MEDIUM/LOW e re-rank avançado; só após 3a em produção com precisão medida. |
+| 4. Fontes complementares | Adiada | DOI/Crossref e ORCID como evidências adicionais; Lattes separado. Só se 3a mostrar teto de recall. |
+| 5. Assistência à curadoria — mínima | Planejada (reduzida) | Só observabilidade do auto: log, relatório de precisão e reversão. Sem UI rica nem LLM rankeador no MVP. |
 
 ## Plano de execução — Etapa 1
 
@@ -146,12 +147,13 @@ Em `resolve_author_entity()`:
 6. se não houver alias nem match exato, preservar a regra atual: abreviações
    permanecem pendentes, inclusive com um único candidato.
 
-**Implementado** (itens 1–6): `resolve_author_entity()` consulta aliases para
+**Implementado** (itens 1–6 + Etapa 1): `resolve_author_entity()` consulta aliases para
 todos os formatos antes do match exato, aceita somente um único alvo, trata
 aliases inconsistentes como pendência segura e preserva abreviações pendentes
-sem alias. Faltam a auditoria dos aliases existentes, a migração do índice
-único global do `alias_name` e a atualização de `AUTHOR_DEDUPLICATION.md` se a
-política mudar.
+sem alias. Auditoria executada (1 duplicata `FLORIT, LUCIANO` → 884+4075,
+resolvida via merge para 4075); unicidade global aplicada (`57737e246d1e`);
+normalização na escrita via `@validates` + `CHECK` sem bordas (`e2abd27fbd1d`);
+`AUTHOR_DEDUPLICATION.md` regra 5 atualizada.
 
 ### 4. Documentar e preservar o lote explícito da curadoria
 
@@ -257,6 +259,66 @@ múltiplos `NULL` em SQLite). Preenchido apenas após confirmação humana ou ap
 `HIGH` duplo validado em curadoria; nunca pelo pipeline sozinho na Etapa 2.0.
 Permite `JOIN` futuro com `openalex_author_cache` e dedup de autores.
 
+## Etapa 3a — Auto-resolve seguro (MVP, foco atual)
+
+Objetivo final: resolver automaticamente só os casos seguros, sem lote
+silencioso por string abreviada. O pivô continua sendo `título+ano` por
+referência, nunca `autor -> resolve todos os "CONTI, A."`.
+
+### O que é seguro (únicos casos com escrita automática)
+
+1. `alias único` ou `match exato` — já automático em `resolve_author_entity()`.
+2. `HIGH OpenAlex por referência`: `normalize_title` exato + `year` exato +
+   `map_abbrev_to_authorship()` `1:1` (`surname+initial+ordem` + `first_prenome`
+   exato). Vale para a âncora 2.0 e para cada `Pk` da expansão 2.1, cada um com
+   seu próprio `HIGH` contra `works(A123)`.
+3. Alvo do auto-resolve deve ser um `CanonicalAuthor` que **já possui**
+   `openalex_author_id=A123` (identidade previamente curada). Se não existir,
+   mantém sugestão para curadoria — o MVP não cria canônico novo a partir do
+   OpenAlex.
+
+### O que o auto-resolve nunca faz
+
+* Nunca cria `AuthorAlias` global a partir do OpenAlex. Alias continua
+  decisão humana explícita (`auto_resolve_alias=true`): um `HIGH` em uma obra
+  não prova que todo `"CONTI, A."` futuro é a mesma pessoa.
+* Nunca resolve por `LOW/MEDIUM/NO_MATCH`, ambiguidade (`0` ou `>1` authorships),
+  sem `parsed_title>=10` + `parsed_year`, `rate_limited` ou `transient_error`.
+* Nunca propaga por string: cada vínculo é resolvido pela sua própria evidência
+  `título+ano`.
+
+### Execução
+
+* Job batch assíncrono fora da ingestão (latência/quota), ex:
+  `POST /api/citations/auto-resolve` com `dry_run=true|false` e `limit`.
+* Reaproveita `openalex_work_cache` / `openalex_author_cache` (TTL 30d),
+  `OPENALEX_API_KEY` Bearer obrigatório e o tratamento de quota já existente
+  (`429` aborta lote com `Retry-After`, `5xx`/timeout sem cache).
+* Escrita por vínculo: troca `canonical_author_id` para o canônico com
+  `openalex_author_id=A123`, zera `validation_need`, remove provisório se ficar
+  órfão (mesma regra do Mesclar/Criar Novo; Aprovar nunca remove). Toda decisão
+  registra `cited_reference_id + openalex_id + confidence + mapped_author` para
+  auditoria e reversão.
+* Idempotente: re-execução sem nova chamada quando há cache válido e sem
+  pendência.
+
+## Etapa 3b — Resolvedor híbrido, recall (adiada)
+
+Só após 3a em produção com precisão medida: coautores, fuzzy de título,
+uso de `MEDIUM`, re-rank avançado. Não é pré-requisito do auto-safe.
+
+## Etapa 4 — Fontes complementares (adiada)
+
+DOI/Crossref e ORCID como evidências adicionais; Lattes separado por
+disponibilidade/manutenção. Só se 3a mostrar teto de recall no relatório de
+precisão.
+
+## Etapa 5 — Assistência à curadoria, mínima (reduzida)
+
+No MVP, só observabilidade do auto: log auditável, relatório de precisão e
+reversão do vínculo. Sem agrupamento novo por autor, sem UI rica e sem LLM
+rankeador. O restante volta ao backlog após 3a.
+
 ## Critério de conclusão da etapa 1
 
 A etapa estará concluída quando a documentação e os testes refletirem a
@@ -286,3 +348,12 @@ auto-lote silencioso, e relatório de precisão em amostra ≥30 refs pendentes.
 **Correção de quota (pós-piloto):** `OpenAlexRateLimited` com `Retry-After`/`X-RateLimit-Reset` não é cacheado como `NO_MATCH`; `5xx`/timeout vira `transient_error` sem cache; `POST /batch` aborta restante do lote após primeiro `429` e retorna `429` com `Retry-After` e `results` parciais; `GET` único retorna `429` com header; front exibe banner `Quota 429 — Retry-After Ns` e suspende novas buscas até expirar, preservando cache. `OPENALEX_API_KEY` (Bearer) tornado obrigatório (`OpenAlexConfigError` → `500`); `mailto` removido.
 
 **Pendência herdada:** auditoria/migração do índice único global de `alias_name` (Etapa 1) permanece fora de escopo desta etapa.
+
+## Critério de conclusão da etapa 3a (auto-safe MVP)
+
+Concluída quando: endpoint batch `dry-run` + escrita idempotente existirem,
+só resolverem os casos seguros acima (HIGH por referência com alvo
+`openalex_author_id` já curado), nunca criarem alias via OpenAlex, respeitarem
+quota/TTL, registrarem auditoria reversível, e o relatório de precisão em
+amostra ≥30 refs mostrar zero falso-positivo em `HIGH` auto-resolvido. Suite
+`test_openalex_service` + testes do auto-resolve passando.

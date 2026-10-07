@@ -94,16 +94,82 @@ class TestResolveAuthorEntity(unittest.TestCase):
         self.assertEqual(author_id, self.conti_alana.id)
         self.assertFalse(validation_need)
 
-    def test_inconsistent_alias_multiple_targets_pending(self):
-        # Mesmo alias_name ligado a mais de um autor canônico (legado):
-        # nunca escolhe o primeiro silenciosamente → pendência segura
+    def test_duplicate_alias_across_authors_rejected(self):
+        # Unicidade global de alias_name (Etapa 1): o mesmo alias não pode
+        # apontar para dois autores canônicos. O banco rejeita; a migração
+        # aborta (fail-fast) se encontrar esse estado legado — ver auditoria
+        # 'FLORIT, LUCIANO' → 884 + 4075.
+        # O ramo defensivo `len(alias_targets) > 1 → pendência` permanece em
+        # resolve_author_entity para bancos pré-migração.
+        from sqlalchemy.exc import IntegrityError
+
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_alana.id, alias_name="CONTI, A."))
+        self.db.commit()
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_amanda.id, alias_name="CONTI, A."))
+        with self.assertRaises(IntegrityError):
+            self.db.commit()
+        self.db.rollback()
+        # O primeiro alias continua resolvendo automaticamente
+        author_id, validation_need = resolve_author_entity(self.db, "CONTI, A.")
+        self.assertEqual(author_id, self.conti_alana.id)
+        self.assertFalse(validation_need)
+
+    def test_alias_normalized_on_write(self):
+        # @validates normaliza na escrita (Unicode-aware): mixed case, acento
+        # minusculo e espacos nas bordas viram UPPER sem bordas — o UNIQUE
+        # global passa a valer tambem para essas grafias.
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_alana.id, alias_name="  conti, a. "))
+        self.db.commit()
+        stored = self.db.query(AuthorAlias).filter(
+            AuthorAlias.canonical_author_id == self.conti_alana.id,
+            AuthorAlias.alias_name == "CONTI, A.",
+        ).one()
+        self.assertEqual(stored.alias_name, "CONTI, A.")
+        author_id, validation_need = resolve_author_entity(self.db, "CONTI, A.")
+        self.assertEqual(author_id, self.conti_alana.id)
+        self.assertFalse(validation_need)
+
+    def test_alias_case_variant_rejected_as_duplicate(self):
+        # 'Conti, A.' apos normalizacao colide com 'CONTI, A.' existente —
+        # rejeitado pela UNIQUE, nao pendente.
+        from sqlalchemy.exc import IntegrityError
+
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_alana.id, alias_name="CONTI, A."))
+        self.db.commit()
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_amanda.id, alias_name="Conti, A."))
+        with self.assertRaises(IntegrityError):
+            self.db.commit()
+        self.db.rollback()
+
+    def test_alias_accent_variant_rejected_as_duplicate(self):
+        # Caso FLORIT: 'FELIX' vs 'FÉLIX' — o .upper() do Python dobra o
+        # acento (o UPPER() do SQLite nao), entao a variante minuscula
+        # colide com a ja existente.
+        from sqlalchemy.exc import IntegrityError
+
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_alana.id, alias_name="FLORIT, LUCIANO FÉLIX"))
+        self.db.commit()
+        self.db.add(AuthorAlias(
+            canonical_author_id=self.conti_amanda.id, alias_name="florit, luciano félix"))
+        with self.assertRaises(IntegrityError):
+            self.db.commit()
+        self.db.rollback()
+
+    def test_distinct_aliases_across_authors_allowed(self):
         self.db.add_all([
             AuthorAlias(canonical_author_id=self.conti_alana.id, alias_name="CONTI, A."),
-            AuthorAlias(canonical_author_id=self.conti_amanda.id, alias_name="CONTI, A."),
+            AuthorAlias(canonical_author_id=self.conti_amanda.id, alias_name="CONTI, AM."),
         ])
         self.db.commit()
         author_id, validation_need = resolve_author_entity(self.db, "CONTI, A.")
-        self.assertTrue(validation_need)
+        self.assertEqual(author_id, self.conti_alana.id)
+        self.assertFalse(validation_need)
 
     def test_alias_wins_over_orphaned_provisional_canonical(self):
         # Estado legado: um canônico provisório órfão com o mesmo nome ainda

@@ -1,5 +1,5 @@
-from sqlalchemy import Column, Integer, Float, String, Text, DateTime, ForeignKey, Table, UniqueConstraint, Index
-from sqlalchemy.orm import relationship, declarative_base
+from sqlalchemy import Column, Integer, Float, String, Text, DateTime, ForeignKey, Table, UniqueConstraint, CheckConstraint, Index
+from sqlalchemy.orm import relationship, declarative_base, validates
 from datetime import datetime
 
 Base = declarative_base()
@@ -320,16 +320,27 @@ class CanonicalAuthor(Base):
 class AuthorAlias(Base):
     __tablename__ = "author_aliases"
     __table_args__ = (
-        UniqueConstraint("canonical_author_id", "alias_name", name="uq_author_alias_per_author"),
+        UniqueConstraint("alias_name", name="uq_author_alias_alias_name"),
+        # Backstop no banco: sem espacos nas bordas. Case e acentos sao
+        # normalizados em Python (@validates: str.upper e Unicode-aware, o
+        # UPPER() do SQLite so dobra ASCII).
+        CheckConstraint("alias_name = TRIM(alias_name)", name="ck_author_alias_no_edge_space"),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     canonical_author_id = Column(
         Integer, ForeignKey("canonical_authors.id"), nullable=False
     )
-    alias_name = Column(String, nullable=False)  # ex: CONTI, A. C.
+    alias_name = Column(String, nullable=False)  # ex: CONTI, A. C. (sempre UPPER sem espacos nas bordas)
 
     canonical_author = relationship("CanonicalAuthor", back_populates="aliases")
+
+    @validates("alias_name")
+    def _normalize_alias_name(self, key, value):
+        # Normaliza em Python (Unicode-aware: .upper() dobra acentos, ao
+        # contrario do UPPER() do SQLite que so cobre ASCII). Garante que a
+        # UNIQUE global em alias_name valha para grafias variadas na escrita.
+        return value.strip().upper()
 
 
 class ReferenceExtractionLog(Base):
