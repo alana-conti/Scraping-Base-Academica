@@ -116,7 +116,7 @@ const Table = ({
     );
 
     if (!data || data.length === 0) {
-        return <div className="p-4 text-center text-gray-500">No data available</div>;
+        return <div data-testid="pub-table-empty" className="p-4 text-center text-gray-500">No data available</div>;
     }
 
     const handleDragEnd = (event) => {
@@ -162,7 +162,7 @@ const Table = ({
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
         >
-        <div className="flex flex-col">
+        <div data-testid="pub-table" className="flex flex-col">
             <div className="-my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
                 <div className="py-2 align-middle inline-block min-w-full sm:px-6 lg:px-8">
                     <div className="shadow border-b border-gray-200 sm:rounded-lg">
@@ -212,7 +212,7 @@ const Table = ({
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
                                 {data.map((row, rowIdx) => (
-                                    <tr key={row.id || rowIdx} className={selectedIds.includes(row.id) ? 'bg-indigo-50' : ''}>
+                                    <tr key={row.id || rowIdx} data-testid="pub-row" className={selectedIds.includes(row.id) ? 'bg-indigo-50' : ''}>
                                         {onSelectionChange && (
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <Checkbox

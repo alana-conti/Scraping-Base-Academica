@@ -1,0 +1,23 @@
+{
+  "total": 2,
+  "sample": [
+    {
+      "publication_id": 1,
+      "titulo": "Mobilidade urbana sustentável em Santa Catarina",
+      "lematizacao": "mobilidade urbano sustentável",
+      "similaridade": 0.75,
+      "similaridade_ia": 0.88,
+      "coordenadas": "[1.2, 3.4, 5.6]",
+      "coordenadas_ia": "[2.1, 4.3, 6.5]"
+    },
+    {
+      "publication_id": 2,
+      "titulo": "Trânsito nas cidades e políticas públicas",
+      "lematizacao": "trânsito cidade política pública",
+      "similaridade": 0.62,
+      "similaridade_ia": null,
+      "coordenadas": "[0.5, 1.5, 2.5]",
+      "coordenadas_ia": null
+    }
+  ]
+}

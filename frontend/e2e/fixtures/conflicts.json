@@ -1,0 +1,13 @@
+{
+  "items": [
+    {
+      "id": 200,
+      "parsed_title": "Pedagogia do oprimido",
+      "authors": [
+        { "author_id": 300, "name": "FREIRE, P." }
+      ]
+    }
+  ],
+  "total": 1,
+  "total_authors": 1
+}

@@ -1,0 +1,6 @@
+{
+  "status": "completed",
+  "id": "batch_e2e_001",
+  "mode": "completo",
+  "request_counts": { "completed": 10, "total": 10 }
+}

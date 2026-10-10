@@ -429,10 +429,10 @@ const Dashboard = () => {
                         </Card>
 
                         <Card title="Estatísticas">
-                            <div className="flex flex-col space-y-2">
+                            <div data-testid="stats-card" className="flex flex-col space-y-2">
                                 <div className="flex justify-between items-center">
                                     <span className="text-gray-500">Total:</span>
-                                    <span className="text-2xl font-bold">{stats.total}</span>
+                                    <span data-testid="stats-total" className="text-2xl font-bold">{stats.total}</span>
                                 </div>
                                 <div className="flex justify-between items-center border-t pt-2">
                                     <span className="text-gray-500">Teses:</span>
@@ -451,6 +451,7 @@ const Dashboard = () => {
                             {/* Search Mode Selector */}
                             <div className="flex items-center gap-2 border-b border-gray-50 pb-2">
                                 <button
+                                    data-testid="search-mode-simple"
                                     onClick={() => setSearchMode('simple')}
                                     className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${searchMode === 'simple'
                                         ? 'bg-indigo-50 text-indigo-700 shadow-sm'
@@ -461,6 +462,7 @@ const Dashboard = () => {
                                     Busca Simples
                                 </button>
                                 <button
+                                    data-testid="search-mode-semantic"
                                     onClick={() => setSearchMode('semantic')}
                                     className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${searchMode === 'semantic'
                                         ? 'bg-indigo-50 text-indigo-700 shadow-sm'
@@ -481,6 +483,7 @@ const Dashboard = () => {
                                     }
                                 </div>
                                 <input
+                                    data-testid="search-input"
                                     type="text"
                                     placeholder={searchMode === 'semantic'
                                         ? "Busque por conceitos ou combinação de palavras-chave (Ex: 'sustentabilidade urbana em SC')"
@@ -506,7 +509,7 @@ const Dashboard = () => {
                                             Limpar Busca e Filtros
                                         </button>
                                     )}
-                                    <Button variant="secondary" onClick={() => { fetchStats(); fetchPublications(); }} className="text-xs py-1.5 px-3">
+                                    <Button variant="secondary" data-testid="refresh-list-button" onClick={() => { fetchStats(); fetchPublications(); }} className="text-xs py-1.5 px-3">
                                         Atualizar Lista
                                     </Button>
                                 </div>

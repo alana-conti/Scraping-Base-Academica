@@ -74,9 +74,9 @@ const Vetorizacao = () => {
                             </p>
                         </div>
 
-                        <div className="bg-indigo-700 px-8 py-4 rounded-xl shadow-lg text-white flex flex-col items-center justify-center min-w-[200px]">
-                            <span className="text-indigo-200 text-[10px] uppercase font-bold tracking-widest mb-1">Total Processado</span>
-                            <div className="text-4xl font-black">{data?.total || '...'}</div>
+                            <div data-testid="vet-total-card" className="bg-indigo-700 px-8 py-4 rounded-xl shadow-lg text-white flex flex-col items-center justify-center min-w-[200px]">
+                                <span className="text-indigo-200 text-[10px] uppercase font-bold tracking-widest mb-1">Total Processado</span>
+                                <div data-testid="vet-total" className="text-4xl font-black">{data?.total || '...'}</div>
                             <span className="text-indigo-200 text-[10px] mt-1 italic text-center">Publicações</span>
                         </div>
                     </div>
@@ -85,6 +85,7 @@ const Vetorizacao = () => {
                         <div className="flex justify-between items-center mb-8">
                             <h2 className="text-sm font-bold text-gray-400 uppercase tracking-widest">Pipeline de Dados</h2>
                             <button
+                                data-testid="vet-importance-toggle"
                                 onClick={() => setShowImportance(!showImportance)}
                                 className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold transition-all ${showImportance ? 'bg-indigo-600 text-white shadow-md' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'}`}
                             >
@@ -131,6 +132,7 @@ const Vetorizacao = () => {
                             {/* Dataset selector pills */}
                             <div className="flex bg-gray-200/60 p-0.5 rounded-lg gap-0.5 w-fit border border-gray-200">
                                 <button
+                                    data-testid="vet-dataset-completo"
                                     onClick={() => { setDataset('completo'); setPage(1); }}
                                     className={`flex items-center gap-1.5 px-3.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'completo' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-400 hover:text-gray-900'}`}
                                 >
@@ -138,6 +140,7 @@ const Vetorizacao = () => {
                                     <span>Completo</span>
                                 </button>
                                 <button
+                                    data-testid="vet-dataset-reduzido"
                                     onClick={() => { setDataset('reduzido'); setPage(1); }}
                                     className={`flex items-center gap-1.5 px-3.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'reduzido' ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-400 hover:text-gray-900'}`}
                                 >
@@ -145,6 +148,7 @@ const Vetorizacao = () => {
                                     <span>Reduzido</span>
                                 </button>
                                 <button
+                                    data-testid="vet-dataset-pares"
                                     onClick={() => { setDataset('pares'); setPage(1); }}
                                     className={`flex items-center gap-1.5 px-3.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'pares' ? 'bg-teal-600 text-white shadow-sm' : 'text-gray-400 hover:text-gray-900'}`}
                                 >
@@ -157,7 +161,7 @@ const Vetorizacao = () => {
                             {data?.total || 0} registros encontrados
                         </div>
                     </div>
-                    <div className="overflow-x-auto">
+                    <div data-testid="vet-table" className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
@@ -180,7 +184,7 @@ const Vetorizacao = () => {
                                     ))
                                 ) : (
                                     data?.sample?.map((s, index) => (
-                                        <tr key={index} className="group hover:bg-gray-50/80 transition-colors">
+                                        <tr key={index} data-testid="vet-row" className="group hover:bg-gray-50/80 transition-colors">
                                             <td className="px-6 py-4 border-l-4 border-l-transparent group-hover:border-l-indigo-500 transition-all">
                                                 <div className="text-sm font-bold text-gray-900 leading-tight max-w-2xl break-words">{s.titulo}</div>
                                                 <div className="flex items-center gap-2 mt-1">

@@ -639,7 +639,7 @@ const AdminControl = () => {
 
     if (!user || user.role !== 'admin') {
         return (
-            <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+            <div data-testid="access-denied" className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
                 <h1 className="text-2xl font-bold text-gray-800 mb-2">Acesso Negado</h1>
                 <p className="text-gray-600">Você não tem permissão para visualizar esta página.</p>
                 <button
@@ -653,7 +653,7 @@ const AdminControl = () => {
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 flex flex-col">
+        <div data-testid="admin-page" className="min-h-screen bg-gray-50 flex flex-col">
             <NavBar />
             <div className="flex-1 w-full max-w-7xl mx-auto py-8 sm:px-6 lg:px-8 space-y-6">
                 
@@ -711,7 +711,7 @@ const AdminControl = () => {
                     <Card title="Controles de Dados">
                         <div className="p-4 flex flex-col space-y-4">
                             <div className="flex flex-col space-y-4">
-                                <Button onClick={() => setIsScrapeModalOpen(true)} loading={scraping}>
+                                <Button data-testid="admin-start-scraping" onClick={() => setIsScrapeModalOpen(true)} loading={scraping}>
                                     Iniciar Scraping
                                 </Button>
                                 <div className="text-sm text-gray-500">
@@ -778,6 +778,7 @@ const AdminControl = () => {
 
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                 <Button 
+                                    data-testid="admin-batch-start"
                                     onClick={handleStartBatch} 
                                     loading={batchLoading}
                                     variant="primary"
@@ -786,6 +787,7 @@ const AdminControl = () => {
                                     1. Enviar Lote
                                 </Button>
                                 <Button 
+                                    data-testid="admin-batch-collect"
                                     onClick={handleCollectBatch} 
                                     loading={collectLoading}
                                     variant={batchStatus?.status === 'completed' ? 'primary' : 'secondary'}
@@ -795,6 +797,7 @@ const AdminControl = () => {
                                     2. Coletar
                                 </Button>
                                 <Button 
+                                    data-testid="admin-batch-analyze"
                                     onClick={handleProcessAnalytics} 
                                     loading={processLoading}
                                     variant="secondary"

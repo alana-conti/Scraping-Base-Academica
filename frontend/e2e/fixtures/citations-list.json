@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "id": 100,
+      "primary_author": "FREIRE, P.",
+      "parsed_title": "Pedagogia do oprimido",
+      "parsed_year": 1970,
+      "publication_type": "Livro",
+      "university": "UFSC",
+      "publication_title": "Mobilidade urbana sustentável em Santa Catarina"
+    },
+    {
+      "id": 101,
+      "primary_author": "SANTOS, B. S.",
+      "parsed_title": "Um discurso sobre as ciências",
+      "parsed_year": 1988,
+      "publication_type": "Livro",
+      "university": "FURB",
+      "publication_title": "Trânsito nas cidades e políticas públicas"
+    }
+  ],
+  "total": 2
+}

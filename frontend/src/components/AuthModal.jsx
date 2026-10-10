@@ -83,7 +83,7 @@ const AuthModal = ({ isOpen, onClose }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+        <div data-testid="auth-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
                 <div className="flex justify-between items-center p-6 border-b border-gray-100">
                     <div className="flex items-center gap-2">
@@ -103,7 +103,7 @@ const AuthModal = ({ isOpen, onClose }) => {
                 
                 <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
                     {error && (
-                        <div className="p-3 text-sm text-red-600 bg-red-50 rounded-lg flex gap-2 items-center">
+                        <div data-testid="auth-error" className="p-3 text-sm text-red-600 bg-red-50 rounded-lg flex gap-2 items-center">
                             <ShieldCheck size={16} />
                             {error}
                         </div>
@@ -121,6 +121,7 @@ const AuthModal = ({ isOpen, onClose }) => {
                             <label className="block text-sm font-medium text-gray-700 mb-1">E-mail / Usuário *</label>
                             <div className="relative">
                                 <input
+                                    data-testid="auth-username-input"
                                     type="text"
                                     name="username"
                                     required
@@ -142,6 +143,7 @@ const AuthModal = ({ isOpen, onClose }) => {
                                 <label className="block text-sm font-medium text-gray-700 mb-1">Nome de Usuário (Login) *</label>
                                 <div className="relative">
                                     <input
+                                        data-testid="auth-register-username-input"
                                         type="text"
                                         name="username"
                                         required
@@ -157,6 +159,7 @@ const AuthModal = ({ isOpen, onClose }) => {
                                 <label className="block text-sm font-medium text-gray-700 mb-1">E-mail (Recuperação) *</label>
                                 <div className="relative">
                                     <input
+                                        data-testid="auth-email-input"
                                         type="email"
                                         name="email"
                                         required
@@ -199,6 +202,7 @@ const AuthModal = ({ isOpen, onClose }) => {
                                 </label>
                                 <div className="relative">
                                     <input
+                                        data-testid="auth-password-input"
                                         type="password"
                                         name="password"
                                         required
@@ -215,6 +219,7 @@ const AuthModal = ({ isOpen, onClose }) => {
                                     <label className="block text-sm font-medium text-gray-700 mb-1">Confirmar Senha *</label>
                                     <div className="relative">
                                         <input
+                                            data-testid="auth-password-confirm-input"
                                             type="password"
                                             name="password_confirm"
                                             required
@@ -230,6 +235,7 @@ const AuthModal = ({ isOpen, onClose }) => {
                             {mode === 'login' && (
                                 <div className="text-right">
                                     <button 
+                                        data-testid="auth-forgot-button"
                                         type="button"
                                         onClick={() => setMode('forgot_password')}
                                         className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
@@ -326,7 +332,7 @@ const AuthModal = ({ isOpen, onClose }) => {
                     )}
 
                     <div className="pt-4">
-                        <Button type="submit" className="w-full justify-center" loading={loading}>
+                        <Button type="submit" data-testid="auth-submit-button" className="w-full justify-center" loading={loading}>
                             {mode === 'login' ? 'Entrar' : 
                              mode === 'register' ? 'Cadastrar' : 
                              mode === 'forgot_password' ? 'Enviar Código' : 'Redefinir Senha'}

@@ -1,0 +1,22 @@
+[
+  {
+    "id": 1,
+    "username": "admin",
+    "email": "admin@test.com",
+    "role": "admin",
+    "ocupacao": "Professor",
+    "nivel_escolaridade": "Doutorado",
+    "last_login": "2026-10-01T10:00:00",
+    "created_at": "2025-01-01T10:00:00"
+  },
+  {
+    "id": 2,
+    "username": "leitor",
+    "email": "leitor@test.com",
+    "role": "leitor",
+    "ocupacao": "Estudante",
+    "nivel_escolaridade": "Mestrado",
+    "last_login": "2026-09-01T10:00:00",
+    "created_at": "2025-06-01T10:00:00"
+  }
+]

@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "id": 1,
+      "universidade": "FURB",
+      "ppg": "Computação Aplicada",
+      "sigla": "PPGCC",
+      "titulo": "Mobilidade urbana sustentável em Santa Catarina",
+      "autor": "Silva, João",
+      "tipo_documento": "Dissertação",
+      "ano": 2023,
+      "orientador": "Souza, Maria",
+      "coorientador": null,
+      "resumo": "Resumo sobre mobilidade urbana.",
+      "palavras_chave": "mobilidade; sustentabilidade",
+      "status": "Concluído",
+      "ipg": 0.8234
+    },
+    {
+      "id": 2,
+      "universidade": "UFSC",
+      "ppg": "Engenharia de Transportes",
+      "sigla": "PPGT",
+      "titulo": "Trânsito nas cidades e políticas públicas",
+      "autor": "Santos, Ana",
+      "tipo_documento": "Tese",
+      "ano": 2022,
+      "orientador": "Lima, Carlos",
+      "coorientador": "Rocha, Paula",
+      "resumo": "Resumo sobre trânsito urbano.",
+      "palavras_chave": "trânsito; políticas públicas",
+      "status": "Concluído",
+      "ipg": 0.4512
+    }
+  ],
+  "total": 120
+}

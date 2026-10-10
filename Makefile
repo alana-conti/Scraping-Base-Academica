@@ -244,6 +244,21 @@ chroma-count: ## Contagem de vetores por coleção
 	.venv/bin/python -c "from backend.vectorstore.client import count; [print(f'{e}/{d}: {count(e,d)}') for e,d in [('ai','completo'),('tfidf','completo'),('ai','reduzido'),('tfidf','reduzido'),('tfidf','pares')]]"
 
 # ---------------------------------------------------------------------------
+# Frontend E2E — Playwright (ver docs/E2E_TESTS.md)
+# test-e2e = suite mockada; test-e2e-smoke = backend real em :8001 + DB seedado
+# ---------------------------------------------------------------------------
+.PHONY: test-e2e test-e2e-ui test-e2e-smoke
+
+test-e2e: ## Roda suite E2E mockada (frontend/e2e, projeto `e2e`)
+	cd frontend && npm run test:e2e
+
+test-e2e-ui: ## Roda E2E em modo interativo (playwright --ui)
+	cd frontend && npm run test:e2e:ui
+
+test-e2e-smoke: ## Smoke com backend real (projeto `smoke`; exige uvicorn :8001 + DB seedado)
+	cd frontend && npm run test:e2e:smoke
+
+# ---------------------------------------------------------------------------
 # Limpeza / utilitários
 # ---------------------------------------------------------------------------
 .PHONY: clean clean-all prune shell-backend shell-frontend

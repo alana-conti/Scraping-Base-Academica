@@ -161,8 +161,9 @@ const Analises = () => {
                                 <LayoutDashboard size={14} />
                                 Grupos de Análise
                             </h2>
-                            <nav className="space-y-2">
+                            <nav data-testid="analises-aspects" className="space-y-2">
                                 <button
+                                    data-testid="aspect-amostra"
                                     onClick={() => setSelectedAspect('amostra')}
                                     title="Amostra: Visão quantitativa da distribuição de teses e dissertações coletadas por universidade e programa."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'amostra'
@@ -174,6 +175,7 @@ const Analises = () => {
                                     <span>Amostra</span>
                                 </button>
                                 <button
+                                    data-testid="aspect-dados_ppgs"
                                     onClick={() => setSelectedAspect('dados_ppgs')}
                                     title="Dados por PPG: Detalhamento institucional com produções acadêmicas, docentes e métricas por programa."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'dados_ppgs'
@@ -185,6 +187,7 @@ const Analises = () => {
                                     <span>Dados por PPG</span>
                                 </button>
                                 <button
+                                    data-testid="aspect-palavras_chave"
                                     onClick={() => setSelectedAspect('palavras_chave')}
                                     title="Palavras-chave: Frequência, nuvem de palavras e termos emergentes extraídos dos resumos."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'palavras_chave'
@@ -196,6 +199,7 @@ const Analises = () => {
                                     <span>Palavras-chave</span>
                                 </button>
                                 <button
+                                    data-testid="aspect-tematica"
                                     onClick={() => setSelectedAspect('tematica')}
                                     title="Temática: Agrupamento semântico (K-Means), clusters e projeção 3D do espaço conceitual."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'tematica'
@@ -207,6 +211,7 @@ const Analises = () => {
                                     <span>Temática</span>
                                 </button>
                                 <button
+                                    data-testid="aspect-topologia"
                                     onClick={() => setSelectedAspect('topologia')}
                                     title="Topologia: Estudo das posições relativas, centralidade, densidade e integração dos trabalhos no espaço vetorial."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'topologia'
@@ -218,6 +223,7 @@ const Analises = () => {
                                     <span>Topologia</span>
                                 </button>
                                 <button
+                                    data-testid="aspect-referencias"
                                     onClick={() => setSelectedAspect('referencias')}
                                     title="Referências: Análise bibliométrica das citações e referências extraídas dos PDFs."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'referencias'
@@ -229,6 +235,7 @@ const Analises = () => {
                                     <span>Referências</span>
                                 </button>
                                 <button
+                                    data-testid="aspect-topico_especifico"
                                     onClick={() => setSelectedAspect('topico_especifico')}
                                     title="Tópico Específico: Filtro avançado e cesta de trabalhos para investigação aprofundada."
                                     className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-bold rounded-xl transition-all ${selectedAspect === 'topico_especifico'
@@ -261,6 +268,7 @@ const Analises = () => {
                                     </div>
                                     <div className="flex bg-gray-50 p-1 rounded-xl gap-1 w-full mt-auto border border-gray-100">
                                         <button
+                                            data-testid="engine-ai"
                                             onClick={() => setEngine('ai')}
                                             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${engine === 'ai' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                         >
@@ -268,6 +276,7 @@ const Analises = () => {
                                             <span>OpenAI IA</span>
                                         </button>
                                         <button
+                                            data-testid="engine-tfidf"
                                             onClick={() => setEngine('tfidf')}
                                             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${engine === 'tfidf' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                         >
@@ -295,6 +304,7 @@ const Analises = () => {
                                     </div>
                                     <div className="flex bg-gray-50 p-1 rounded-xl gap-1 w-full mt-auto border border-gray-100">
                                         <button
+                                            data-testid="dataset-completo"
                                             onClick={() => setDataset('completo')}
                                             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'completo' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                         >
@@ -302,6 +312,7 @@ const Analises = () => {
                                             <span>Completo</span>
                                         </button>
                                         <button
+                                            data-testid="dataset-reduzido"
                                             onClick={() => setDataset('reduzido')}
                                             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'reduzido' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                         >
@@ -310,6 +321,7 @@ const Analises = () => {
                                         </button>
                                         {engine === 'tfidf' && (
                                             <button
+                                                data-testid="dataset-pares"
                                                 onClick={() => setDataset('pares')}
                                                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'pares' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                             >

@@ -1,0 +1,4 @@
+[
+  { "id": 1, "job_type": "embeddings_batch", "status": "completed", "batch_id": "batch_e2e_001" },
+  { "id": 2, "job_type": "page_detection", "status": "completed", "batch_id": "batch_e2e_002" }
+]

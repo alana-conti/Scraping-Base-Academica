@@ -25,7 +25,7 @@ const NavBar = () => {
     }, [dropdownRef]);
 
     return (
-        <nav className="bg-white shadow-sm border-b border-gray-200 relative z-20">
+        <nav data-testid="navbar" className="bg-white shadow-sm border-b border-gray-200 relative z-20">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex justify-between h-16">
                     <div className="flex">
@@ -36,24 +36,28 @@ const NavBar = () => {
                         <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
                             <Link
                                 to="/"
+                                data-testid="nav-link-publicacoes"
                                 className={`${location.pathname === '/' ? 'border-indigo-500 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'} inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium`}
                             >
                                 Publicações
                             </Link>
                             <Link
                                 to="/analises"
+                                data-testid="nav-link-analises"
                                 className={`${location.pathname === '/analises' ? 'border-indigo-500 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'} inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium`}
                             >
                                 Análises
                             </Link>
                             <Link
                                 to="/vetorizacao"
+                                data-testid="nav-link-vetorizacao"
                                 className={`${location.pathname === '/vetorizacao' ? 'border-indigo-500 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'} inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium`}
                             >
                                 Vetorização
                             </Link>
                             <Link
                                 to="/referencias"
+                                data-testid="nav-link-referencias"
                                 className={`${location.pathname === '/referencias' ? 'border-indigo-500 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'} inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium`}
                             >
                                 Referências
@@ -64,6 +68,7 @@ const NavBar = () => {
                         {user ? (
                             <div className="relative" ref={dropdownRef}>
                                 <button 
+                                    data-testid="user-menu-button"
                                     onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                                     className="flex items-center space-x-2 text-gray-700 hover:text-indigo-600 transition-colors focus:outline-none"
                                 >
@@ -75,9 +80,10 @@ const NavBar = () => {
                                 </button>
 
                                 {isDropdownOpen && (
-                                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 border border-gray-100 animate-in fade-in slide-in-from-top-2">
+                                    <div data-testid="user-menu" className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 border border-gray-100 animate-in fade-in slide-in-from-top-2">
                                         <Link
                                             to="/biblioteca"
+                                            data-testid="user-menu-biblioteca"
                                             onClick={() => setIsDropdownOpen(false)}
                                             className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
                                         >
@@ -88,6 +94,7 @@ const NavBar = () => {
                                             <>
                                                 <Link
                                                     to="/acessos"
+                                                    data-testid="user-menu-acessos"
                                                     onClick={() => setIsDropdownOpen(false)}
                                                     className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
                                                 >
@@ -96,6 +103,7 @@ const NavBar = () => {
                                                 </Link>
                                                 <Link
                                                     to="/admin"
+                                                    data-testid="user-menu-admin"
                                                     onClick={() => setIsDropdownOpen(false)}
                                                     className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
                                                 >
@@ -105,6 +113,7 @@ const NavBar = () => {
                                             </>
                                         )}
                                         <button
+                                            data-testid="logout-button"
                                             onClick={() => {
                                                 setIsDropdownOpen(false);
                                                 logout();
@@ -119,7 +128,7 @@ const NavBar = () => {
                                 )}
                             </div>
                         ) : (
-                            <button onClick={() => setIsAuthModalOpen(true)} className="text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-lg transition-colors">
+                            <button data-testid="auth-open-button" onClick={() => setIsAuthModalOpen(true)} className="text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-lg transition-colors">
                                 Entrar / Cadastrar
                             </button>
                         )}

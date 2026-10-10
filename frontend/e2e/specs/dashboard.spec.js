@@ -1,0 +1,59 @@
+import { test, expect } from '@playwright/test';
+import { mockApi } from '../helpers/mocks.js';
+
+test.describe('Dashboard (/) — Publicações', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockApi(page);
+  });
+
+  test('carrega stats, tabela e paginação', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('stats-card')).toBeVisible();
+    await expect(page.getByTestId('stats-total')).toContainText('120');
+    await expect(page.getByTestId('pub-table')).toBeVisible();
+    await expect(page.getByTestId('pub-row')).toHaveCount(2);
+    await expect(page.getByTestId('pagination-info')).toContainText('Página 1 de 3');
+  });
+
+  test('busca simples filtra e dispara request com search', async ({ page }) => {
+    let lastUrl = '';
+    await page.route('**/publications/?*', async (r) => {
+      lastUrl = r.request().url();
+      const { readFileSync } = await import('node:fs');
+      const { dirname, join } = await import('node:path');
+      const { fileURLToPath } = await import('node:url');
+      const fx = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'publications.json');
+      await r.fulfill({ json: JSON.parse(readFileSync(fx, 'utf8')) });
+    });
+    await page.goto('/');
+    await expect(page.getByTestId('pub-table')).toBeVisible();
+    await page.getByTestId('search-input').fill('mobilidade');
+    await page.getByTestId('search-input').press('Enter');
+    await expect.poll(() => lastUrl.includes('search=mobilidade')).toBe(true);
+  });
+
+  test('busca semântica chama /search/semantic', async ({ page }) => {
+    const semantic = page.waitForResponse('**/search/semantic*');
+    await page.goto('/');
+    await page.getByTestId('search-mode-semantic').click();
+    await page.getByTestId('search-input').fill('sustentabilidade urbana em SC');
+    await page.getByTestId('search-input').press('Enter');
+    const res = await semantic;
+    expect(res.ok()).toBeTruthy();
+    await expect(page.getByTestId('pub-table')).toBeVisible();
+  });
+
+  test('troca de aba Teses refaz request com type=Tese', async ({ page }) => {
+    const req = page.waitForRequest((r) => r.url().includes('/publications/') && r.url().includes('Tese'));
+    await page.goto('/');
+    await page.getByTestId('tab-Tese').click();
+    await req;
+  });
+
+  test('paginação avança para página 2', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('pub-table')).toBeVisible();
+    await page.getByTestId('pagination-next').click();
+    await expect(page.getByTestId('pagination-info')).toContainText('Página 2 de 3');
+  });
+});

@@ -8,7 +8,7 @@ import PdfCell from '../components/PdfCell';
 import TopicoEspecifico from '../components/TopicoEspecifico';
 
 const Biblioteca = () => {
-    const { user } = useContext(AuthContext);
+    const { user, loading: authLoading } = useContext(AuthContext);
     const navigate = useNavigate();
     
     const [activeTab, setActiveTab] = useState('publicacoes');
@@ -36,12 +36,13 @@ const Biblioteca = () => {
     };
 
     useEffect(() => {
+        if (authLoading) return;
         if (!user) {
             navigate('/');
             return;
         }
         fetchData();
-    }, [activeTab, user]);
+    }, [activeTab, user, authLoading]);
 
     const handleRemovePublication = async (pubId) => {
         try {
@@ -66,6 +67,14 @@ const Biblioteca = () => {
         setViewingAnalysis(analysis);
     };
 
+    if (authLoading) {
+        return (
+            <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+                <div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+            </div>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
             <NavBar />
@@ -81,8 +90,9 @@ const Biblioteca = () => {
                 </div>
 
                 {/* Tabs */}
-                <div className="flex space-x-1 bg-gray-200/50 p-1 rounded-xl w-fit">
+                <div data-testid="biblioteca-tabs" className="flex space-x-1 bg-gray-200/50 p-1 rounded-xl w-fit">
                     <button
+                        data-testid="biblioteca-tab-publicacoes"
                         onClick={() => setActiveTab('publicacoes')}
                         className={`flex items-center gap-2 px-6 py-2.5 text-sm font-medium rounded-lg transition-all ${
                             activeTab === 'publicacoes' 
@@ -94,6 +104,7 @@ const Biblioteca = () => {
                         Publicações Salvas
                     </button>
                     <button
+                        data-testid="biblioteca-tab-analises"
                         onClick={() => setActiveTab('analises')}
                         className={`flex items-center gap-2 px-6 py-2.5 text-sm font-medium rounded-lg transition-all ${
                             activeTab === 'analises' 
@@ -110,9 +121,9 @@ const Biblioteca = () => {
                 {loading ? (
                     <div className="py-20 flex justify-center"><div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div></div>
                 ) : activeTab === 'publicacoes' ? (
-                    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div data-testid="biblioteca-pubs" className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                         {publications.length === 0 ? (
-                            <div className="p-12 text-center text-gray-500">
+                            <div data-testid="biblioteca-empty" className="p-12 text-center text-gray-500">
                                 <BookmarkMinus size={48} className="mx-auto mb-4 text-gray-300" />
                                 <p className="text-lg font-medium">Você ainda não salvou nenhuma publicação.</p>
                                 <p className="text-sm mt-1">Navegue pelas publicações e clique no ícone de salvar para adicioná-las aqui.</p>
@@ -134,9 +145,10 @@ const Biblioteca = () => {
                                     <tbody className="divide-y divide-gray-100 text-sm">
                                         {publications.map(pub => (
                                             <React.Fragment key={pub.id}>
-                                                <tr className="hover:bg-indigo-50/50 transition-colors cursor-pointer" onClick={() => setExpandedPubId(expandedPubId === pub.id ? null : pub.id)}>
+                                                <tr data-testid="saved-pub-row" className="hover:bg-indigo-50/50 transition-colors cursor-pointer" onClick={() => setExpandedPubId(expandedPubId === pub.id ? null : pub.id)}>
                                                 <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
                                                     <button 
+                                                        data-testid="saved-pub-remove"
                                                         onClick={(e) => { e.stopPropagation(); handleRemovePublication(pub.id); }}
                                                         className="text-red-400 hover:text-red-600 p-1.5 rounded-full hover:bg-red-50 transition-colors"
                                                         title="Remover da Biblioteca"

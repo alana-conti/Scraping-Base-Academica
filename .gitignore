@@ -50,3 +50,8 @@ tmp/
 /scratch/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+# Playwright Test output (traces, videos, html report)
+test-results/
+playwright-report/
+frontend/test-results/
+frontend/playwright-report/

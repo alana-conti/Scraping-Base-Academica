@@ -42,6 +42,9 @@ npm run dev        # Start dev server (http://localhost:5173)
 npm run build      # Production build
 npm run lint       # ESLint (js, jsx — max-warnings 0)
 npm run preview    # Preview production build
+npm run test:e2e       # Playwright E2E (API mockada, projeto `e2e`)
+npm run test:e2e:ui    # Playwright em modo interativo
+npm run test:e2e:smoke # Smoke com backend real (projeto `smoke`, exige uvicorn + DB seedado)
 ```
 
 ### Makefile — Docker dev / build / prod (preferred over raw compose)
@@ -286,6 +289,18 @@ python -m pytest backend/tests/utils/test_citation_parser.py::TestResolveAuthorE
 
 # Run directly (no pytest needed)
 python backend/tests/utils/test_citation_parser.py
+```
+
+### Frontend E2E (Playwright — obrigatório ao alterar telas)
+
+- **Stack**: `@playwright/test` (`frontend/playwright.config.js`, projetos `e2e` mockado + `smoke` real). Detalhes e padrões em `docs/E2E_TESTS.md`.
+- **Rule**: toda mudança em `frontend/src/pages/*` ou `frontend/src/components/*` que altere UI/fluxo **DEVE** criar ou atualizar o spec correspondente em `frontend/e2e/specs/` + `data-testid`. PR sem isso é incompleto (ver `.github/PULL_REQUEST_TEMPLATE.md`).
+- Admin (`/admin`) é só UI mockada — nunca executar scraping/batches OpenAI em teste.
+
+```bash
+cd frontend
+npm run test:e2e       # suite mockada
+npm run test:e2e:smoke # backend real (uvicorn :8001 + DB seedado)
 ```
 
 ---

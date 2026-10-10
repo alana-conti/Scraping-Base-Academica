@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "id": 1,
+      "universidade": "FURB",
+      "ppg": "Computação Aplicada",
+      "sigla": "PPGCC",
+      "titulo": "Mobilidade urbana sustentável em Santa Catarina",
+      "autor": "Silva, João",
+      "tipo_documento": "Dissertação",
+      "ano": 2023,
+      "orientador": "Souza, Maria",
+      "resumo": "Resumo sobre mobilidade urbana.",
+      "palavras_chave": "mobilidade; sustentabilidade",
+      "status": "Concluído",
+      "similarity": 0.91
+    }
+  ],
+  "total": 1
+}

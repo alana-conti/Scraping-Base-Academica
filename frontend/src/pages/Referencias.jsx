@@ -30,9 +30,9 @@ const Referencias = () => {
                                 Consulte as ocorrências de citação extraídas do acervo. Cada linha relaciona uma obra citada à tese ou dissertação que a utilizou, permitindo conferir a origem dos dados das redes e dos indicadores.
                             </p>
                         </div>
-                        <div className="rounded-xl bg-indigo-700 px-6 py-4 text-center text-white shadow-lg">
+                        <div data-testid="ref-total-card" className="rounded-xl bg-indigo-700 px-6 py-4 text-center text-white shadow-lg">
                             <span className="block text-[10px] font-bold uppercase tracking-widest text-indigo-200">Trabalhos analisados</span>
-                            <span className="mt-1 block text-3xl font-black">{totalCitingPublications ?? '...'}</span>
+                            <span data-testid="ref-total" className="mt-1 block text-3xl font-black">{totalCitingPublications ?? '...'}</span>
                             <span className="mt-2 block text-[10px] font-bold uppercase tracking-widest text-indigo-200">Consulta rastreável</span>
                             <span className="mt-1 block text-sm font-semibold">Obra citada ↔ publicação citante</span>
                         </div>

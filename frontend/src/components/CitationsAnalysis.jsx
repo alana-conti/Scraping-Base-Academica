@@ -973,12 +973,13 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
 
             {/* Consulta tabular exclusiva da página Referências. */}
             {listOnly && activeTab === 'list' && (
-                <div className="space-y-6">
+                <div data-testid="citations-list" className="space-y-6">
                     {/* Advanced Search Form */}
-                    <form onSubmit={handleSearchSubmit} className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 items-end">
+                    <form data-testid="citations-filters" onSubmit={handleSearchSubmit} className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 items-end">
                         <div className="space-y-1">
                             <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider">Autor Citado</label>
                             <input
+                                data-testid="citations-filter-author"
                                 type="text"
                                 placeholder="Filtrar por autor..."
                                 value={listFilters.author}
@@ -989,6 +990,7 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                         <div className="space-y-1">
                             <label className="text-[10px] font-black text-gray-400 uppercase tracking-wider">Título Citado</label>
                             <input
+                                data-testid="citations-filter-title"
                                 type="text"
                                 placeholder="Filtrar por título..."
                                 value={listFilters.title}
@@ -1033,6 +1035,7 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                             />
                         </div>
                         <button
+                            data-testid="citations-search-button"
                             type="submit"
                             className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg p-2.5 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-sm transition-all h-10 w-full"
                         >
@@ -1071,7 +1074,7 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
                                         </tr>
                                     ) : (
                                         citations.map(c => (
-                                            <tr key={c.id} className="hover:bg-slate-50/80 transition-all">
+                                            <tr key={c.id} data-testid="citation-row" className="hover:bg-slate-50/80 transition-all">
                                                 <td className="p-4 font-bold text-gray-900 whitespace-nowrap">{c.primary_author}</td>
                                                 <td className="p-4 text-gray-700 max-w-xs truncate" title={c.parsed_title}>{c.parsed_title}</td>
                                                 <td className="p-4 text-gray-500 text-center font-bold">{c.parsed_year}</td>

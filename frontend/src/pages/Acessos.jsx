@@ -62,7 +62,7 @@ const EditUserModal = ({ isOpen, onClose, userToEdit, onSave }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+        <div data-testid="edit-user-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
                 <div className="flex justify-between items-center p-6 border-b border-gray-100">
                     <h2 className="text-xl font-semibold text-gray-800">Editar Usuário</h2>
@@ -90,7 +90,7 @@ const EditUserModal = ({ isOpen, onClose, userToEdit, onSave }) => {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Perfil *</label>
-                        <select name="role" required value={formData.role} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                        <select data-testid="edit-user-role" name="role" required value={formData.role} onChange={handleChange} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
                             <option value="leitor">Leitor</option>
                             <option value="admin">Administrador</option>
                         </select>
@@ -281,7 +281,7 @@ const Acessos = () => {
 
     if (!user || user.role !== 'admin') {
         return (
-            <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+            <div data-testid="access-denied" className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
                 <h1 className="text-2xl font-bold text-gray-800 mb-2">Acesso Negado</h1>
                 <p className="text-gray-600">Você não tem permissão para visualizar esta página.</p>
                 <button
@@ -295,7 +295,7 @@ const Acessos = () => {
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 flex flex-col">
+        <div data-testid="acessos-page" className="min-h-screen bg-gray-50 flex flex-col">
             <NavBar />
             <div className="flex-1 w-full max-w-7xl mx-auto py-8 sm:px-6 lg:px-8 space-y-6">
                 
@@ -464,7 +464,7 @@ const Acessos = () => {
                                         </thead>
                                         <tbody className="bg-white divide-y divide-gray-200">
                                             {users.map((u) => (
-                                                <tr key={u.id} className="hover:bg-gray-50 transition-colors">
+                                                <tr key={u.id} data-testid="user-row" className="hover:bg-gray-50 transition-colors">
                                                     <td className="px-6 py-4 whitespace-nowrap">
                                                         <div className="flex items-center">
                                                             <div className="flex-shrink-0 h-8 w-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold uppercase text-xs">
@@ -490,7 +490,7 @@ const Acessos = () => {
                                                     </td>
                                                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                                         <div className="flex items-center gap-3">
-                                                            <button onClick={() => handleEdit(u)} className="text-blue-600 hover:text-blue-900 transition-colors" title="Editar Usuário">
+                                                            <button data-testid="user-edit-button" onClick={() => handleEdit(u)} className="text-blue-600 hover:text-blue-900 transition-colors" title="Editar Usuário">
                                                                 <Edit2 size={18} />
                                                             </button>
                                                             {u.role !== 'admin' && (
