@@ -65,8 +65,8 @@ Notas obrigatórias:
 
 ## 5. Banco de dados (default: não copiar)
 
-- Default: sem `academic_data.db` no worktree (804 MB via LFS). Para testes de schema usar scratch: `DATABASE_URL="sqlite:///./academic_data.scratch.db" <venv>/alembic -c backend/alembic.ini upgrade head` (nunca commitar o scratch).
-- `--db=copy`: `cp ../../academic_data.db ./academic_data.db` (custo ~800 MB + pull LFS; Linux/Mac; em Windows `copy ..\..\academic_data.db .\academic_data.db`).
+- Default: sem `academic_data.db` no worktree (~114 MB via LFS; vetores densos em `./chroma_db`, ~575 MB). Para testes de schema usar scratch: `DATABASE_URL="sqlite:///./academic_data.scratch.db" <venv>/alembic -c backend/alembic.ini upgrade head` (nunca commitar o scratch).
+- `--db=copy`: `cp ../../academic_data.db ./academic_data.db` (custo ~114 MB + pull LFS; Linux/Mac; em Windows `copy ..\..\academic_data.db .\academic_data.db`).
 - `--db=scratch`: como acima, via Alembic.
 
 ## 6. Portas (trabalho paralelo)

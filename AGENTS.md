@@ -63,7 +63,8 @@ Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull 
 
 ### Database
 
-- SQLite file: `academic_data.db` (project root)
+- SQLite file: `academic_data.db` (project root, ~114 MB)
+- Dense vectors live in `./chroma_db` (ChromaDB, ~575 MB) — not in SQLite
 - Tables auto-created on backend startup via `models.Base.metadata.create_all()`
 - Managed with Git LFS
 
@@ -71,7 +72,7 @@ Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull 
 
 - Every database schema change **must** be a new Alembic revision in `backend/alembic/versions/`. No ad-hoc `ALTER TABLE`, no new `migrate_*.py` scripts, no logic in import-time helpers.
 - Every revision **must** have a working `downgrade()`. Validate the round-trip during development and again before deploy:
-  `make db-scratch` (or `DATABASE_URL="sqlite:///./academic_data.scratch.db"`, never the real ~120 MB file) → `upgrade head` → `downgrade base` → `upgrade head` → `current` shows head.
+  `make db-scratch` (or `DATABASE_URL="sqlite:///./academic_data.scratch.db"`, never the real ~114 MB file) → `upgrade head` → `downgrade base` → `upgrade head` → `current` shows head.
 - Before deploy: `make migrate-check` must pass (single head, DB stamped) and `make migrate-diff` must report no *new* drift beyond the known ones documented in the baseline revision. Commit `models.py`, the revision file, and the resulting `academic_data.db` together — prod receives schema via the committed `.db` (LFS).
 - **Never run `upgrade` in production.** `_ensure_openalex_schema` in `main.py` is FROZEN (do not extend).
 - Prefer the Makefile wrappers: `make migrate` (upgrade local), `make migrate-new MSG="..."` (new autogenerate revision), `make migrate-check`, `make migrate-diff`, `make db-scratch`. If `make` is unavailable, use the Alembic CLI directly from the project root: `.venv/bin/alembic -c backend/alembic.ini <upgrade|downgrade|current|heads|check|revision>`. Config: `backend/alembic.ini`, `backend/alembic/env.py` (`render_batch=True` for SQLite).
@@ -135,7 +136,7 @@ Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull 
 ## Worktrees (opcional)
 
 - Parallel isolated work is possible via `/start-task <tarefa>` (creates local branch + worktree in `.worktrees/<slug>` from the active branch) and `/close-task <slug> [--base <branch>]` (merges into `main` by default, removes worktree and branch).
-- Worktrees live in `.worktrees/` (git-ignored). `.venv` and `frontend/node_modules` are shared via symlink — never recreate per worktree. `.env` is copied (not linked). DB (`academic_data.db`, 804 MB, LFS) is not copied by default (`--db=copy|scratch` when needed).
+- Worktrees live in `.worktrees/` (git-ignored). `.venv` and `frontend/node_modules` are shared via symlink — never recreate per worktree. `.env` is copied (not linked). DB (`academic_data.db`, ~114 MB, LFS; vetores densos em `./chroma_db`, ~575 MB) is not copied by default (`--db=copy|scratch` when needed).
 - One Docker stack at a time (`container_name` is fixed); extra worktrees run in manual mode (uvicorn + vite) with shifted ports (+10 per task).
 
 ---

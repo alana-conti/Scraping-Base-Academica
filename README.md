@@ -141,7 +141,7 @@ O sistema utiliza variáveis de ambiente via `.env` (carregado tanto no modo man
 
 ### Opção A — Via Docker (recomendado)
 
-Sobe API + SPA com um comando. O banco `academic_data.db` (~120 MB, Git LFS) e os vetores `./chroma_db` (~580 MB, Git LFS) são montados via **bind mount** — host e container compartilham os mesmos arquivos.
+Sobe API + SPA com um comando. O banco `academic_data.db` (~114 MB, Git LFS) e os vetores `./chroma_db` (~575 MB, Git LFS) são montados via **bind mount** — host e container compartilham os mesmos arquivos.
 
 ```bash
 # 1. Configure o .env

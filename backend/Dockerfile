@@ -30,7 +30,7 @@ COPY backend ./backend
 # Diretório para dados auxiliares (se usar DATABASE_URL com /app/data)
 RUN mkdir -p /app/data
 
-# Nota: academic_data.db (803MB) NÃO é copiado para manter imagem leve.
+# Nota: academic_data.db (~114 MB; vetores densos em ./chroma_db, ~575 MB) NÃO é copiado para manter imagem leve.
 # Ele é fornecido via bind mount ./academic_data.db:/app/academic_data.db
 # Se rodar sem compose, o app cria um DB vazio via Base.metadata.create_all.
 # Para incluir seed no build, descomente:

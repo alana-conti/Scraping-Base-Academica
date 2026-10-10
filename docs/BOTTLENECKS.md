@@ -3,6 +3,7 @@
 > **Data:** 2026-08-26  
 > **Escopo:** avaliação estática (sem alteração de código) da lentidão relatada ao abrir a tela de Análises em qualquer aba — `Temática`, `Topologia`, `Palavras-chave`, `Amostra`, `Dados por PPG`, `Referências`, `Tópico Específico`.  
 > **Banco em disco:** `academic_data.db` ~804 MB (SQLite single-file).  
+> **Nota (2026-10-10):** após a migração dos embeddings para `./chroma_db` (~575 MB, ChromaDB), o `academic_data.db` ocupa ~114 MB.
 > **Arquivos-chave:** `frontend/src/pages/Analises.jsx`, `frontend/src/components/Tematica.jsx`, `frontend/src/components/Topologia.jsx`, `frontend/src/components/RoslingChart.jsx`, `frontend/src/components/MetricasLSA.jsx`, `frontend/src/components/PalavrasChave.jsx`, `frontend/src/components/DadosPPG.jsx`, `frontend/src/components/Amostra.jsx`, `frontend/src/components/CitationsAnalysis.jsx`, `backend/main.py`, `backend/topology/service.py`, `backend/database/crud.py`, `backend/database/models.py`, `frontend/src/services/api.js`.
 
 ---
@@ -268,7 +269,7 @@ Chamado em **todo** `GET /publications/` (`main.py:772`) e `GET /search/semantic
 | 3.1.5 `intra/inter-cluster` pairwise `O(m²)` | **Inalterado** | `main.py:1509/1638` sem cache; `MetricasLSA.jsx:108` igual |
 | 3.1.6 `get_ipg_map` em todo `/publications/` | **Inalterado** | `main.py:718-729` ainda `topology_service.get_topology_data(..., engine="ai", dataset="completo")` síncrono por request; `_IPG_CACHE` sem TTL |
 | 3.1.7 `keywords*` loops + `sample` N+1 + `ppg-types` GROUP BY | **Inalterado** | `crud.py:578/902` sem cache/paginação |
-| 3.2 `Text JSON` + SQLite + sem `GZipMiddleware` | **Inalterado** | `models.py:139/154` ainda `Text`; `main.py:73` só `CORSMiddleware`; `academic_data.db` 804 MB |
+| 3.2 `Text JSON` + SQLite + sem `GZipMiddleware` | **Inalterado** | `models.py:139/154` ainda `Text`; `main.py:73` só `CORSMiddleware`; `academic_data.db` ~114 MB (vetores densos em `./chroma_db`, ~575 MB) |
 | 3.3 Frontend waterfall + Plotly duplo + sem `React.lazy`/`Abort`/`debounce` | **Inalterado** | `Analises.jsx:38`/`Tematica.jsx:2`/`RoslingChart.jsx:2` imports idênticos; `services/api.js` sem `AbortController` |
 
 **O que *melhorou* (fora de `/analises`):**

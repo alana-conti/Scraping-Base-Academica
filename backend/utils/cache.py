@@ -32,7 +32,7 @@ except ImportError:
 
 ENABLE_CACHE = os.getenv("ENABLE_CACHE", "true").lower() not in ("false", "0", "no", "off")
 
-# Caches por domínio — tamanhos conservadores para 804 MB DB + 5 MB por entrada típica
+# Caches por domínio — tamanhos conservadores para ~114 MB DB (+ ~575 MB vetores no ChromaDB) + 5 MB por entrada típica
 # topology: 2*3*7*2≈84 combos sem filtro + filtros por uni/ppg; 64 segura pico ~320 MB
 topology_cache = TTLCache(maxsize=64, ttl=1800)   # ~320 MB pico, TTL 30 min
 analytics_cache = TTLCache(maxsize=256, ttl=3600)  # agregações pequenas, pode ser maior
