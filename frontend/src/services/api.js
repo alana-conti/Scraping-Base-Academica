@@ -525,6 +525,30 @@ export const getBatchJobs = async (limit = 20) => {
     return response.data;
 };
 
+export const getCanonicalAuthors = async (search = null, skip = 0, limit = 25) => {
+    let url = `/api/citations/authors?skip=${skip}&limit=${limit}`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
+    const response = await api.get(url);
+    return response.data;
+};
+
+export const mergeAuthors = async (keepId, mergeId, createAlias = true) => {
+    const response = await api.post('/api/citations/authors/merge', {
+        keep_id: keepId,
+        merge_id: mergeId,
+        create_alias: createAlias
+    });
+    return response.data;
+};
+
+export const getMergePreview = async (keepId, mergeIds) => {
+    const ids = mergeIds.join(',');
+    const response = await api.get(
+        `/api/citations/authors/merge-preview?keep_id=${keepId}&merge_ids=${encodeURIComponent(ids)}`
+    );
+    return response.data;
+};
+
 export const checkBatchJobStatus = async (batchJobId) => {
     const response = await api.post(`/api/batch-jobs/check-status?batch_job_id=${batchJobId}`);
     return response.data;

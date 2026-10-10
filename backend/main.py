@@ -2368,6 +2368,12 @@ class OpenAlexBatchDTO(BaseModel):
     reference_ids: list[int]
 
 
+class AuthorMergeDTO(BaseModel):
+    keep_id: int
+    merge_id: int
+    create_alias: bool = True
+
+
 @app.post("/api/citations/extract-pagedetect", dependencies=[Depends(require_admin)])
 def extract_pagedetect(limit: Optional[int] = None, db: Session = Depends(get_db)):
     """
@@ -3047,6 +3053,332 @@ def resolve_conflict(dto: ResolveConflictDTO, db: Session = Depends(get_db)):
         "message": "Conflito resolvido com sucesso.",
         "resolved_links": resolved_links,
         **get_pending_conflict_totals(db),
+    }
+
+
+@app.get("/api/citations/authors", dependencies=[Depends(require_admin)])
+def list_canonical_authors(
+    search: Optional[str] = None,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """
+    Lista todos os autores canônicos com contagens de vínculos e aliases.
+    """
+    query = db.query(models.CanonicalAuthor)
+    if search and search.strip():
+        query = query.filter(
+            models.CanonicalAuthor.canonical_name.ilike(f"%{search.strip()}%")
+        )
+    total = query.count()
+    authors = query.order_by(models.CanonicalAuthor.id).offset(skip).limit(limit).all()
+
+    items = []
+    for a in authors:
+        link_rows = (
+            db.query(
+                models.cited_reference_authors.c.cited_reference_id,
+                models.cited_reference_authors.c.validation_need,
+            )
+            .filter(models.cited_reference_authors.c.canonical_author_id == a.id)
+            .all()
+        )
+        aliases = (
+            db.query(models.AuthorAlias)
+            .filter(models.AuthorAlias.canonical_author_id == a.id)
+            .all()
+        )
+        items.append(
+            {
+                "id": a.id,
+                "canonical_name": a.canonical_name,
+                "openalex_author_id": a.openalex_author_id,
+                "n_references": len(link_rows),
+                "n_pending": sum(1 for r in link_rows if r.validation_need == 1),
+                "aliases": [
+                    {"id": al.id, "alias_name": al.alias_name} for al in aliases
+                ],
+            }
+        )
+    return {"items": items, "total": total, "skip": skip, "limit": limit}
+
+
+@app.get("/api/citations/authors/merge-preview", dependencies=[Depends(require_admin)])
+def merge_preview_authors(
+    keep_id: int = Query(...),
+    merge_ids: str = Query(..., description="IDs dos autores a absorver, separados por vírgula"),
+    db: Session = Depends(get_db),
+):
+    """
+    Preview somente-leitura de uma unificação em lote: para cada autor a
+    absorver informa vínculos a mover, publicações distintas afetadas,
+    aliases, refs em comum (deduplicadas) e bloqueios (OpenAlex / alias).
+    """
+    try:
+        item_ids = [int(v) for v in merge_ids.split(",") if v.strip()]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="merge_ids inválido.")
+    # remove duplicados e o próprio principal
+    item_ids = [i for i in dict.fromkeys(item_ids) if i != keep_id]
+    if not item_ids:
+        raise HTTPException(status_code=400, detail="Nenhum autor para absorver.")
+    keep = (
+        db.query(models.CanonicalAuthor)
+        .filter(models.CanonicalAuthor.id == keep_id)
+        .first()
+    )
+    if not keep:
+        raise HTTPException(status_code=404, detail="Autor principal não encontrado.")
+
+    def _publication_ids(ref_ids):
+        """IDs distintos de publicações ligadas às referências dadas."""
+        pubs = set()
+        if not ref_ids:
+            return pubs
+        direct = db.execute(
+            select(models.CitedReference.publication_id).where(
+                models.CitedReference.id.in_(ref_ids),
+                models.CitedReference.publication_id.is_not(None),
+            )
+        ).scalars().all()
+        pubs.update(direct)
+        assoc = db.execute(
+            select(models.publication_cited_references.c.publication_id).where(
+                models.publication_cited_references.c.cited_reference_id.in_(ref_ids)
+            )
+        ).scalars().all()
+        pubs.update(assoc)
+        return pubs
+
+    keep_ref_ids = set(
+        db.execute(
+            select(models.cited_reference_authors.c.cited_reference_id).where(
+                models.cited_reference_authors.c.canonical_author_id == keep.id
+            )
+        ).scalars().all()
+    )
+
+    items = []
+    all_pubs = set()
+    for item_id in item_ids:
+        item = (
+            db.query(models.CanonicalAuthor)
+            .filter(models.CanonicalAuthor.id == item_id)
+            .first()
+        )
+        if not item:
+            raise HTTPException(
+                status_code=404, detail=f"Autor a absorver #{item_id} não encontrado."
+            )
+        ref_ids = set(
+            db.execute(
+                select(models.cited_reference_authors.c.cited_reference_id).where(
+                    models.cited_reference_authors.c.canonical_author_id == item.id
+                )
+            ).scalars().all()
+        )
+        pubs = _publication_ids(ref_ids)
+        all_pubs.update(pubs)
+        n_aliases = (
+            db.query(models.AuthorAlias)
+            .filter(models.AuthorAlias.canonical_author_id == item.id)
+            .count()
+        )
+        existing_alias = (
+            db.query(models.AuthorAlias)
+            .filter(models.AuthorAlias.alias_name == item.canonical_name)
+            .first()
+        )
+        if not existing_alias:
+            alias_status = "ok"
+        elif existing_alias.canonical_author_id == keep.id:
+            alias_status = "already_exists"
+        else:
+            alias_status = "taken_by_other"
+        items.append(
+            {
+                "id": item.id,
+                "canonical_name": item.canonical_name,
+                "n_links": len(ref_ids),
+                "n_publications": len(pubs),
+                "n_aliases": n_aliases,
+                "n_overlap": len(ref_ids & keep_ref_ids),
+                "alias_status": alias_status,
+                "openalex_conflict": bool(
+                    keep.openalex_author_id
+                    and item.openalex_author_id
+                    and keep.openalex_author_id != item.openalex_author_id
+                ),
+            }
+        )
+    return {
+        "keep": {"id": keep.id, "canonical_name": keep.canonical_name},
+        "items": items,
+        "totals": {
+            "n_items": len(items),
+            "n_links": sum(i["n_links"] for i in items),
+            "n_publications": len(all_pubs),
+            "n_aliases": sum(i["n_aliases"] for i in items),
+            "n_overlap": sum(i["n_overlap"] for i in items),
+        },
+    }
+
+
+@app.post("/api/citations/authors/merge", dependencies=[Depends(require_admin)])
+def merge_canonical_authors(dto: AuthorMergeDTO, db: Session = Depends(get_db)):
+    """
+    Unifica dois autores canônicos: o autor `merge_id` é absorvido pelo
+    `keep_id`. Transfere vínculos e aliases aprovados; opcionalmente cria
+    um alias com o nome da variante absorvida. O autor absorvido é removido.
+    """
+    if dto.keep_id == dto.merge_id:
+        raise HTTPException(
+            status_code=400, detail="keep_id e merge_id devem ser diferentes."
+        )
+    keep = (
+        db.query(models.CanonicalAuthor)
+        .filter(models.CanonicalAuthor.id == dto.keep_id)
+        .first()
+    )
+    merged = (
+        db.query(models.CanonicalAuthor)
+        .filter(models.CanonicalAuthor.id == dto.merge_id)
+        .first()
+    )
+    if not keep or not merged:
+        raise HTTPException(status_code=404, detail="Autor canônico não encontrado.")
+    if (
+        keep.openalex_author_id
+        and merged.openalex_author_id
+        and keep.openalex_author_id != merged.openalex_author_id
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Autores possuem openalex_author_id distintos. "
+            "Resolva o vínculo OpenAlex antes de unificar.",
+        )
+
+    moved_links = 0
+    for row in db.execute(
+        select(models.cited_reference_authors).where(
+            models.cited_reference_authors.c.canonical_author_id == merged.id
+        )
+    ).mappings().all():
+        existing = db.execute(
+            select(models.cited_reference_authors).where(
+                models.cited_reference_authors.c.cited_reference_id
+                == row["cited_reference_id"],
+                models.cited_reference_authors.c.canonical_author_id == keep.id,
+            )
+        ).mappings().first()
+        if existing:
+            # vínculo duplicado na mesma referência: mantém aprovado se
+            # qualquer um dos lados já estava aprovado
+            merged_need = (
+                0
+                if (existing["validation_need"] == 0 or row["validation_need"] == 0)
+                else 1
+            )
+            db.execute(
+                update(models.cited_reference_authors)
+                .where(
+                    models.cited_reference_authors.c.cited_reference_id
+                    == row["cited_reference_id"],
+                    models.cited_reference_authors.c.canonical_author_id == keep.id,
+                )
+                .values(validation_need=merged_need)
+            )
+        else:
+            db.execute(
+                insert(models.cited_reference_authors).values(
+                    cited_reference_id=row["cited_reference_id"],
+                    canonical_author_id=keep.id,
+                    ordem=row["ordem"],
+                    validation_need=row["validation_need"],
+                )
+            )
+        # conta todo vínculo absorvido: inserido como novo ou consolidado
+        # no vínculo já existente (deduplicado, sem perda de aprovação)
+        moved_links += 1
+        db.execute(
+            delete(models.cited_reference_authors).where(
+                models.cited_reference_authors.c.cited_reference_id
+                == row["cited_reference_id"],
+                models.cited_reference_authors.c.canonical_author_id == merged.id,
+            )
+        )
+    db.flush()
+
+    # Absorve aliases aprovados do autor mergeado
+    moved_aliases = 0
+    for alias in (
+        db.query(models.AuthorAlias)
+        .filter(models.AuthorAlias.canonical_author_id == merged.id)
+        .all()
+    ):
+        conflict = (
+            db.query(models.AuthorAlias)
+            .filter(
+                models.AuthorAlias.alias_name == alias.alias_name,
+                models.AuthorAlias.id != alias.id,
+            )
+            .first()
+        )
+        if conflict and conflict.canonical_author_id != keep.id:
+            # alias global único já aponta para outro autor: mantém no dono atual
+            continue
+        if conflict:
+            db.delete(alias)
+        else:
+            alias.canonical_author_id = keep.id
+            moved_aliases += 1
+    db.flush()
+
+    # Opcionalmente torna a variante mergeada um novo alias do autor mantido
+    created_alias = False
+    if dto.create_alias:
+        existing_alias = (
+            db.query(models.AuthorAlias)
+            .filter(models.AuthorAlias.alias_name == merged.canonical_name)
+            .first()
+        )
+        if existing_alias and existing_alias.canonical_author_id != keep.id:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail=f"Alias '{merged.canonical_name}' já pertence a outro autor. "
+                "Desmarque a criação de alias ou resolva o conflito.",
+            )
+        if not existing_alias:
+            db.add(
+                models.AuthorAlias(
+                    canonical_author_id=keep.id,
+                    alias_name=merged.canonical_name[:100],
+                )
+            )
+            created_alias = True
+
+    if not keep.openalex_author_id and merged.openalex_author_id:
+        keep.openalex_author_id = merged.openalex_author_id
+
+    merged_name = merged.canonical_name
+    db.delete(merged)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail="Conflito de unicidade ao unificar autores."
+        )
+    citation_network_service.invalidate_citation_network_cache()
+    return {
+        "status": "success",
+        "message": f"'{merged_name}' unificado em '{keep.canonical_name}'.",
+        "keep_id": keep.id,
+        "moved_links": moved_links,
+        "moved_aliases": moved_aliases,
+        "created_alias": created_alias,
     }
 
 

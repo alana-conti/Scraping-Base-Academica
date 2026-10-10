@@ -345,7 +345,6 @@ Retorna todas as referências com pelo menos um autor pendente de validação.
 ### `POST /api/citations/resolve-conflict`
 
 Resolve um conflito de autor individualmente.
-
 **Body:**
 ```json
 {
@@ -363,6 +362,64 @@ Resolve um conflito de autor individualmente.
 - `associate` — exige `candidate_author_id`. Atualiza `canonical_author_id` no vínculo atual e zera `validation_need`. Somente com `auto_resolve_alias=true` cria alias e resolve os demais vínculos pendentes do mesmo autor temporário.
 - `create_new` — exige `new_author_name`. Atualiza `canonical_author_id` no vínculo atual e zera `validation_need`. Com `apply_to_all_pending=true`, cria um único novo autor e transfere para ele todos os vínculos pendentes do mesmo autor provisório, sem criar alias.
 - `keep_current` — não exige campos extras. Zera `validation_need` no vínculo atual. Com `apply_to_all_pending=true`, aprova todos os vínculos pendentes do mesmo autor provisório, sem alterar o autor nem criar alias.
+
+### `GET /api/citations/authors`
+
+Lista todos os autores canônicos com paginação e busca (aba Autores do Painel de Controle).
+
+**Query params:** `search` (opcional, substring de `canonical_name`), `skip`, `limit`.
+
+**Response:** `{ items: [{ id, canonical_name, openalex_author_id, n_references, n_pending, aliases: [{ id, alias_name }] }], total, skip, limit }`
+
+### `POST /api/citations/authors/merge`
+
+Unifica dois autores canônicos (`merge_id` absorvido por `keep_id`).
+
+**Body:**
+```json
+{
+  "keep_id": 9,
+  "merge_id": 8,
+  "create_alias": true
+}
+```
+
+**Efeitos:**
+- Transfere todos os vínculos `cited_reference_authors` (preserva `ordem`; em duplicata na mesma referência mantém aprovado se qualquer lado estava aprovado).
+- Absorve os aliases do autor mergeado (respeita a unicidade global de `alias_name`).
+- Com `create_alias=true`, o nome da variante absorvida vira alias do mantido (falha 409 se o alias já pertencer a outro autor).
+- Herda `openalex_author_id` se o mantido não tiver; falha 409 se ambos tiverem ids distintos.
+- Remove o autor absorvido e invalida o cache da rede de citações.
+- `moved_links` conta todo vínculo absorvido: inserido como novo ou
+  consolidado (deduplicado) no vínculo já existente, sem perda de aprovação.
+
+### `GET /api/citations/authors/merge-preview`
+
+Preview somente-leitura de uma unificação em lote (aba Autores → modal
+"Revisar e unificar"). Não escreve nada.
+
+**Query params:** `keep_id` (autor principal, destino), `merge_ids`
+(IDs a absorver, separados por vírgula; o próprio `keep_id` é ignorado).
+
+**Response:** `{ keep: { id, canonical_name }, items: [...], totals }`.
+Cada item:
+`{ id, canonical_name, n_links, n_publications, n_aliases, n_overlap,
+alias_status, openalex_conflict }`, onde:
+- `n_links` — vínculos a transferir;
+- `n_publications` — publicações distintas afetadas (união de
+  `cited_references.publication_id` + tabela N:M `publication_cited_references`);
+- `n_aliases` — aliases aprovados que vêm junto;
+- `n_overlap` — refs já vinculadas ao principal (serão deduplicadas);
+- `alias_status` — `ok` | `taken_by_other` (409 se tentar criar) |
+  `already_exists` (já é alias do principal);
+- `openalex_conflict` — `true` se ambos têm `openalex_author_id` distintos
+  (item bloqueado, excluído da execução).
+
+**Fluxo em lote (frontend):** define-se 1 principal + N a absorver
+(seleção sobrevive a busca/paginação) → modal mostra o preview com
+checkbox "nome vira alias?" **por item** → execução sequencial de
+`POST /merge` por item com status visual individual (ok com nº de
+vínculos / erro com `detail`); falha num item não aborta os demais.
 
 ### `GET /api/citations/list`
 

@@ -6,6 +6,8 @@ import Card from '../components/Card';
 import Button from '../components/Button';
 import Pagination from '../components/Pagination';
 import ScrapeModal from '../components/ScrapeModal';
+import Tabs from '../components/Tabs';
+import AuthorMergePanel from '../components/AuthorMergePanel';
 import { AuthContext } from '../contexts/AuthContext';
 import { 
     startScrape, 
@@ -47,11 +49,129 @@ const StatCard = ({ title, value, icon: Icon, colorClass, loading = false, isId 
 
 const CONFLICTS_PAGE_SIZE = 25;
 
+const REFERENCE_JOB_TYPES = ['page_detection', 'citation_parsing', 'vision_fallback'];
+
+const BatchJobsCard = ({ title, jobTypes, batchJobs, checkingJobId, collectingJobId, onCheck, onCollect }) => {
+    const jobs = jobTypes ? batchJobs.filter(j => jobTypes.includes(j.job_type)) : batchJobs;
+    return (
+        <Card title={title} className="text-left">
+            <div className="p-4">
+                {jobs.length === 0 ? (
+                    <p className="text-sm text-gray-400 italic">Nenhum batch job registrado.</p>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                            <thead>
+                                <tr className="border-b border-gray-200">
+                                    <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Tipo</th>
+                                    <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Status</th>
+                                    <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Modelo</th>
+                                    <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Requests</th>
+                                    <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Enviado</th>
+                                    <th className="text-right py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {jobs.map((job) => {
+                                    const typeBadge = {
+                                        embeddings: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Embeddings' },
+                                        page_detection: { bg: 'bg-indigo-100', text: 'text-indigo-700', label: 'Fase 1' },
+                                        citation_parsing: { bg: 'bg-purple-100', text: 'text-purple-700', label: 'Fase 2' },
+                                        vision_fallback: { bg: 'bg-amber-100', text: 'text-amber-700', label: 'Vision' },
+                                    }[job.job_type] || { bg: 'bg-gray-100', text: 'text-gray-700', label: job.job_type };
+
+                                    const statusBadge = {
+                                        completed: { bg: 'bg-emerald-100', text: 'text-emerald-700' },
+                                        collected: { bg: 'bg-emerald-100', text: 'text-emerald-700' },
+                                        in_progress: { bg: 'bg-blue-100', text: 'text-blue-700' },
+                                        pending: { bg: 'bg-yellow-100', text: 'text-yellow-700' },
+                                        failed: { bg: 'bg-rose-100', text: 'text-rose-700' },
+                                        expired: { bg: 'bg-rose-100', text: 'text-rose-700' },
+                                        cancelled: { bg: 'bg-gray-100', text: 'text-gray-500' },
+                                    }[job.status] || { bg: 'bg-gray-100', text: 'text-gray-700' };
+
+                                    const isCollected = job.status === 'collected';
+                                    const canCollect = job.status === 'completed';
+                                    const canCheckStatus = !['completed', 'collecting', 'collected'].includes(job.status);
+
+                                    return (
+                                        <tr key={job.id} className="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+                                            <td className="py-2.5 px-3">
+                                                <span className={`${typeBadge.bg} ${typeBadge.text} font-extrabold text-[9px] uppercase px-2 py-0.5 rounded`}>
+                                                    {typeBadge.label}
+                                                </span>
+                                            </td>
+                                            <td className="py-2.5 px-3">
+                                                <span className={`${statusBadge.bg} ${statusBadge.text} font-bold text-[10px] uppercase px-2 py-0.5 rounded`}>
+                                                    {job.status === 'collected' ? 'coletado' : job.status}
+                                                </span>
+                                            </td>
+                                            <td className="py-2.5 px-3 text-gray-600 font-medium">{job.model_used || '-'}</td>
+                                            <td className="py-2.5 px-3 text-gray-600 font-mono">
+                                                {job.request_count_completed}/{job.request_count_total}
+                                                {job.request_count_failed > 0 && (
+                                                    <span className="text-rose-500 ml-1">({job.request_count_failed} falha)</span>
+                                                )}
+                                            </td>
+                                            <td className="py-2.5 px-3 text-gray-400 text-[10px]">
+                                                {job.submitted_at ? new Date(job.submitted_at).toLocaleString('pt-BR') : '-'}
+                                            </td>
+                                            <td className="py-2.5 px-3">
+                                                <div className="flex gap-1.5 justify-end">
+                                                    <button
+                                                        onClick={() => onCheck(job.id)}
+                                                        disabled={checkingJobId === job.id || !canCheckStatus}
+                                                        className={`px-2.5 py-1 rounded border text-[10px] font-bold transition-all flex items-center gap-1 ${
+                                                            canCheckStatus
+                                                                ? 'bg-white border-gray-200 text-gray-600 hover:bg-slate-50 hover:text-gray-900 disabled:opacity-50'
+                                                                : 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
+                                                        }`}
+                                                    >
+                                                        {checkingJobId === job.id ? (
+                                                            <RefreshCw size={10} className="animate-spin" />
+                                                        ) : (
+                                                            <Cpu size={10} />
+                                                        )}
+                                                        Verificar
+                                                    </button>
+                                                    <button
+                                                        onClick={() => onCollect(job)}
+                                                        disabled={collectingJobId === job.id || isCollected || !canCollect}
+                                                        className={`px-2.5 py-1 rounded border text-[10px] font-bold transition-all flex items-center gap-1 ${
+                                                            isCollected
+                                                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700 cursor-not-allowed'
+                                                                : !canCollect
+                                                                    ? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
+                                                                    : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50'
+                                                        }`}
+                                                    >
+                                                        {collectingJobId === job.id ? (
+                                                            <RefreshCw size={10} className="animate-spin" />
+                                                        ) : (
+                                                            <CheckCircle size={10} />
+                                                        )}
+                                                        {isCollected ? 'Coletado' : 'Coletar'}
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+        </Card>
+    );
+};
+
 const AdminControl = () => {
     const { user, loading } = useContext(AuthContext);
     const navigate = useNavigate();
     const [scraping, setScraping] = useState(false);
     const [isScrapeModalOpen, setIsScrapeModalOpen] = useState(false);
+    const [activeTab, setActiveTab] = useState('embeddings');
     
     const [batchLoading, setBatchLoading] = useState(false);
     const [collectLoading, setCollectLoading] = useState(false);
@@ -388,10 +508,17 @@ const AdminControl = () => {
     }, [user]);
 
     useEffect(() => {
-        if (user && user.role === 'admin') {
+        if (user && user.role === 'admin' && activeTab === 'conflitos') {
             fetchConflicts(conflictsPage);
         }
-    }, [user, conflictsPage]);
+    }, [user, conflictsPage, activeTab]);
+
+    const adminTabs = [
+        { id: 'embeddings', label: 'Embeddings' },
+        { id: 'referencias', label: 'Referências' },
+        { id: 'autores', label: 'Autores' },
+        { id: 'conflitos', label: `Conflitos de Autor${totalConflictAuthors > 0 ? ` (${totalConflictAuthors})` : ''}` },
+    ];
 
     const handleScrape = async (universitiesToScrape) => {
         setIsScrapeModalOpen(false);
@@ -580,8 +707,7 @@ const AdminControl = () => {
                     />
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 px-4 sm:px-0">
-                    {/* SCRAPING CONTROLS */}
+                <div className="px-4 sm:px-0">
                     <Card title="Controles de Dados">
                         <div className="p-4 flex flex-col space-y-4">
                             <div className="flex flex-col space-y-4">
@@ -594,6 +720,14 @@ const AdminControl = () => {
                             </div>
                         </div>
                     </Card>
+                </div>
+
+                <div className="px-4 sm:px-0">
+                    <Tabs tabs={adminTabs} activeTab={activeTab} onTabChange={setActiveTab} />
+                </div>
+
+                {activeTab === 'embeddings' && (
+                <div className="grid grid-cols-1 gap-6 px-4 sm:px-0">
 
                     {/* OPENAI BATCH CONTROLS */}
                     <Card title="Processamento dos Embeddings via IA (OpenAI Batch)">
@@ -674,6 +808,21 @@ const AdminControl = () => {
                             </div>
                         </div>
                     </Card>
+
+                    <BatchJobsCard
+                        title="Batches de Embeddings"
+                        jobTypes={['embeddings']}
+                        batchJobs={batchJobs}
+                        checkingJobId={checkingJobId}
+                        collectingJobId={collectingJobId}
+                        onCheck={handleCheckJobStatus}
+                        onCollect={handleCollectFromBatchJob}
+                    />
+                </div>
+                )}
+
+                {activeTab === 'referencias' && (
+                <div className="grid grid-cols-1 gap-6 px-4 sm:px-0">
 
                     {/* CITATIONS MAPPING BATCH CONTROLS */}
                     <Card title="Mapeamento de Referências Acadêmicas (OpenAI Batch)" className="lg:col-span-2 text-left">
@@ -779,117 +928,26 @@ const AdminControl = () => {
                         </div>
                     </Card>
 
-                    {/* GERENCIAR BATCHES */}
-                    <Card title="Gerenciar Batches" className="lg:col-span-2 text-left">
-                        <div className="p-4">
-                            {batchJobs.length === 0 ? (
-                                <p className="text-sm text-gray-400 italic">Nenhum batch job registrado.</p>
-                            ) : (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-xs">
-                                        <thead>
-                                            <tr className="border-b border-gray-200">
-                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Tipo</th>
-                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Status</th>
-                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Modelo</th>
-                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Requests</th>
-                                                <th className="text-left py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Enviado</th>
-                                                <th className="text-right py-2 px-3 font-black text-gray-400 uppercase tracking-widest text-[9px]">Ações</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {batchJobs.map((job) => {
-                                                const typeBadge = {
-                                                    embeddings: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Embeddings' },
-                                                    page_detection: { bg: 'bg-indigo-100', text: 'text-indigo-700', label: 'Fase 1' },
-                                                    citation_parsing: { bg: 'bg-purple-100', text: 'text-purple-700', label: 'Fase 2' },
-                                                    vision_fallback: { bg: 'bg-amber-100', text: 'text-amber-700', label: 'Vision' },
-                                                }[job.job_type] || { bg: 'bg-gray-100', text: 'text-gray-700', label: job.job_type };
+                    <BatchJobsCard
+                        title="Batches de Referências"
+                        jobTypes={REFERENCE_JOB_TYPES}
+                        batchJobs={batchJobs}
+                        checkingJobId={checkingJobId}
+                        collectingJobId={collectingJobId}
+                        onCheck={handleCheckJobStatus}
+                        onCollect={handleCollectFromBatchJob}
+                    />
+                </div>
+                )}
 
-                                                const statusBadge = {
-                                                    completed: { bg: 'bg-emerald-100', text: 'text-emerald-700' },
-                                                    collected: { bg: 'bg-emerald-100', text: 'text-emerald-700' },
-                                                    in_progress: { bg: 'bg-blue-100', text: 'text-blue-700' },
-                                                    pending: { bg: 'bg-yellow-100', text: 'text-yellow-700' },
-                                                    failed: { bg: 'bg-rose-100', text: 'text-rose-700' },
-                                                    expired: { bg: 'bg-rose-100', text: 'text-rose-700' },
-                                                    cancelled: { bg: 'bg-gray-100', text: 'text-gray-500' },
-                                                }[job.status] || { bg: 'bg-gray-100', text: 'text-gray-700' };
+                {activeTab === 'autores' && (
+                <div className="px-4 sm:px-0">
+                    <AuthorMergePanel onMessage={setMessage} />
+                </div>
+                )}
 
-                                                const isCollected = job.status === 'collected';
-                                                const canCollect = job.status === 'completed';
-                                                const canCheckStatus = !['completed', 'collecting', 'collected'].includes(job.status);
-
-                                                return (
-                                                    <tr key={job.id} className="border-b border-gray-50 hover:bg-gray-50 transition-colors">
-                                                        <td className="py-2.5 px-3">
-                                                            <span className={`${typeBadge.bg} ${typeBadge.text} font-extrabold text-[9px] uppercase px-2 py-0.5 rounded`}>
-                                                                {typeBadge.label}
-                                                            </span>
-                                                        </td>
-                                                        <td className="py-2.5 px-3">
-                                                            <span className={`${statusBadge.bg} ${statusBadge.text} font-bold text-[10px] uppercase px-2 py-0.5 rounded`}>
-                                                                {job.status === 'collected' ? 'coletado' : job.status}
-                                                            </span>
-                                                        </td>
-                                                        <td className="py-2.5 px-3 text-gray-600 font-medium">{job.model_used || '-'}</td>
-                                                        <td className="py-2.5 px-3 text-gray-600 font-mono">
-                                                            {job.request_count_completed}/{job.request_count_total}
-                                                            {job.request_count_failed > 0 && (
-                                                                <span className="text-rose-500 ml-1">({job.request_count_failed} falha)</span>
-                                                            )}
-                                                        </td>
-                                                        <td className="py-2.5 px-3 text-gray-400 text-[10px]">
-                                                            {job.submitted_at ? new Date(job.submitted_at).toLocaleString('pt-BR') : '-'}
-                                                        </td>
-                                                        <td className="py-2.5 px-3">
-                                                            <div className="flex gap-1.5 justify-end">
-                                                                <button
-                                                                    onClick={() => handleCheckJobStatus(job.id)}
-                                                                    disabled={checkingJobId === job.id || !canCheckStatus}
-                                                                    className={`px-2.5 py-1 rounded border text-[10px] font-bold transition-all flex items-center gap-1 ${
-                                                                        canCheckStatus
-                                                                            ? 'bg-white border-gray-200 text-gray-600 hover:bg-slate-50 hover:text-gray-900 disabled:opacity-50'
-                                                                            : 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
-                                                                    }`}
-                                                                >
-                                                                    {checkingJobId === job.id ? (
-                                                                        <RefreshCw size={10} className="animate-spin" />
-                                                                    ) : (
-                                                                        <Cpu size={10} />
-                                                                    )}
-                                                                    Verificar
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => handleCollectFromBatchJob(job)}
-                                                                    disabled={collectingJobId === job.id || isCollected || !canCollect}
-                                                                    className={`px-2.5 py-1 rounded border text-[10px] font-bold transition-all flex items-center gap-1 ${
-                                                                        isCollected
-                                                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 cursor-not-allowed'
-                                                                            : !canCollect
-                                                                                ? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
-                                                                                : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50'
-                                                                    }`}
-                                                                >
-                                                                    {collectingJobId === job.id ? (
-                                                                        <RefreshCw size={10} className="animate-spin" />
-                                                                    ) : (
-                                                                        <CheckCircle size={10} />
-                                                                    )}
-                                                                    {isCollected ? 'Coletado' : 'Coletar'}
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </div>
-                    </Card>
-
+                {activeTab === 'conflitos' && (
+                <div className="grid grid-cols-1 gap-6 px-4 sm:px-0">
                     {/* CURATION OF CONFLICTS CARD */}
                     <Card 
                         title="Curadoria de Conflitos e Iniciais Parecidas" 
@@ -1322,6 +1380,7 @@ const AdminControl = () => {
                         </div>
                     </Card>
                 </div>
+                )}
 
                 <div className="px-4 sm:px-0">
                     <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 flex gap-4">
