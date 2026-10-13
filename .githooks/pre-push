@@ -6,9 +6,9 @@
 #
 # O que roda:
 #   backend:  python -m pytest backend/tests/ -q
-#   frontend: npm run lint + npm run build
-# E2E (Playwright) é pesado p/ todo push: fica no CI por padrão.
-# Para rodar E2E no pre-push: PRE_PUSH_E2E=1 git push
+#   frontend: npm run lint + npm run build + E2E mockado (Playwright)
+# E2E é default-on (valida o sistema antes do push); para pular num push
+# urgente: SKIP_E2E=1 git push  (a CI roda o E2E de forma redundante).
 set -e
 
 # macOS tem limite default de 256 FDs — a suíte (ChromaDB persistente em
@@ -41,12 +41,21 @@ npm run lint
 npm run build --silent
 echo ">> [pre-push] frontend OK"
 
-if [ "${PRE_PUSH_E2E:-0}" = "1" ]; then
-  echo ">> [pre-push] frontend: E2E (PRE_PUSH_E2E=1)"
+if [ "${SKIP_E2E:-0}" = "1" ]; then
+  echo ">> [pre-push] E2E pulado (SKIP_E2E=1; CI cobre de forma redundante)"
+else
+  echo ">> [pre-push] frontend: E2E mockado (pule com SKIP_E2E=1 git push)"
+  # Cache de browsers varia por SO (macOS: ~/Library/Caches); respeita override.
+  BROWSER_CACHE="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+  if [ "$(uname)" = "Darwin" ] && [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ]; then
+    BROWSER_CACHE="$HOME/Library/Caches/ms-playwright"
+  fi
+  if [ ! -d "$BROWSER_CACHE" ]; then
+    echo "   browsers Playwright ausentes — instalando chromium (uma vez só)..."
+    npx playwright install chromium
+  fi
   npm run test:e2e
   echo ">> [pre-push] E2E OK"
-else
-  echo ">> [pre-push] E2E pulado (CI cobre; use PRE_PUSH_E2E=1 para rodar local)"
 fi
 
 echo ">> [pre-push] tudo verde — liberando push"

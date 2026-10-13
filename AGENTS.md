@@ -55,14 +55,14 @@ npm run test:e2e:smoke # Smoke com backend real (projeto `smoke`, exige uvicorn 
 make help              # list all targets + resolved env
 make dev               # dev foreground: VITE_API_URL=http://localhost:8001 ... docker compose up --build
 make dev-d             # dev detached (-d) + ps  (aliases: dev-detached, up)
-make build             # prod bake: VITE_API_URL=https://api.academic-base.guivi.tech ... build --no-cache + push (needs docker login)
+make build             # prod bake: VITE_API_URL=https://api.academic-base.guivi.tech ... build (com cache) + push (needs docker login; FRESH=1 p/ rebuild total)
 make prod              # prod deploy: pull + up -d with PROD_ENV (no rebuild) — use on server
 make config-dev        # compose config resolved as dev
 make config-prod       # compose config resolved as prod
 make logs / ps / health / down / clean / prod-restart
 ```
 
-Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull + `up -d` prod. Overrides: `TAG=v1.2 make build`, `BACKEND_PORT=8001 FRONTEND_PORT=5173 make dev`, `REGISTRY=...`. Manual equivalent without make: `VITE_API_URL=... docker compose up --build` / `docker compose build --no-cache && docker push` + `docker compose pull && docker compose up -d`.
+Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull + `up -d` prod. Overrides: `TAG=v1.2 make build`, `BACKEND_PORT=8001 FRONTEND_PORT=5173 make dev`, `REGISTRY=...`. Manual equivalent without make: `VITE_API_URL=... docker compose up --build` / `BUILDKIT_INLINE_CACHE=1 VITE_API_URL=... docker compose build && docker push` + `docker compose pull && docker compose up -d`.
 
 ### Database
 

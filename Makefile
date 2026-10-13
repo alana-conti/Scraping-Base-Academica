@@ -127,28 +127,32 @@ config-dev: ## Mostra compose resolvido em DEV (interpolação de variáveis)
 
 # ---------------------------------------------------------------------------
 # BUILD — produção: build com domínios prod e push p/ Docker Hub (linux/amd64)
+# Cache de layers: `cache_from` no compose + BUILDKIT_INLINE_CACHE=1 fazem o
+# rebuild reaproveitar pip/npm da :latest publicada. O primeiro build após
+# esta mudança ainda é cheio (imagens antigas não têm metadados de cache).
+# FRESH=1 → rebuild total sem cache (ex.: suspeita de cache envenenado).
 # ---------------------------------------------------------------------------
 .PHONY: build build-backend build-frontend push login config-prod
 
-build: check-env ## Builda imagens de PRODUÇÃO (Vite bake, $(PLATFORM)) + push p/ Docker Hub
+build: check-env ## Builda imagens de PRODUÇÃO (Vite bake, $(PLATFORM)) + push p/ Docker Hub (com cache; FRESH=1 p/ rebuild total)
 	@echo ">> BUILD produção [$(PLATFORM)]"
 	@echo "   VITE_API_URL=$(PROD_VITE_API_URL)"
 	@echo "   VITE_FRONTEND_URL=$(PROD_VITE_FRONTEND_URL)"
 	@echo "   images: $(BACKEND_IMAGE):$(TAG), $(FRONTEND_IMAGE):$(TAG)"
 	@docker buildx version >/dev/null 2>&1 || (echo "ERRO: docker buildx não encontrado" && exit 1)
-	DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build --no-cache
+	BUILDKIT_INLINE_CACHE=1 DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build $(if $(FRESH),--no-cache)
 	@echo ">> docker push $(BACKEND_IMAGE):$(TAG) [$(PLATFORM)]"
 	docker push $(BACKEND_IMAGE):$(TAG)
 	@echo ">> docker push $(FRONTEND_IMAGE):$(TAG) [$(PLATFORM)]"
 	docker push $(FRONTEND_IMAGE):$(TAG)
 	@echo ">> BUILD + PUSH concluídos [$(PLATFORM)]."
 
-build-backend: check-env ## Builda só backend com env de produção (linux/amd64)
-	DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build --no-cache backend
+build-backend: check-env ## Builda só backend com env de produção (linux/amd64, com cache)
+	BUILDKIT_INLINE_CACHE=1 DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build $(if $(FRESH),--no-cache) backend
 	docker push $(BACKEND_IMAGE):$(TAG)
 
-build-frontend: check-env ## Builda só frontend com Vite prod bake (linux/amd64)
-	DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build --no-cache frontend
+build-frontend: check-env ## Builda só frontend com Vite prod bake (linux/amd64, com cache)
+	BUILDKIT_INLINE_CACHE=1 DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build $(if $(FRESH),--no-cache) frontend
 	docker push $(FRONTEND_IMAGE):$(TAG)
 
 push: ## Push das duas imagens já buildadas (sem rebuild)

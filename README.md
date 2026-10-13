@@ -182,8 +182,8 @@ make build                 # bake com https://api.academic-base.guivi.tech + pus
 make prod                  # no servidor: pull + up -d (sem rebuild)
 
 # Equivalente manual:
-VITE_API_URL=https://api.academic-base.guivi.tech VITE_FRONTEND_URL=https://academic-base.guivi.tech \
-  docker compose build --no-cache frontend
+BUILDKIT_INLINE_CACHE=1 VITE_API_URL=https://api.academic-base.guivi.tech VITE_FRONTEND_URL=https://academic-base.guivi.tech \
+  docker compose build frontend
 VITE_API_URL=https://api.academic-base.guivi.tech VITE_FRONTEND_URL=https://academic-base.guivi.tech \
   docker compose up -d
 ```
@@ -240,7 +240,7 @@ make help          # lista todos os targets + env resolvido
 make dev           # DEV foreground: up --build (localhost:8001/5173)
 make dev-d         # DEV detached (-d) + ps   (aliases: dev-detached, up)
 make dev-build     # DEV rebuild --no-cache + recreate
-make build         # PROD bake (--no-cache com https://*.guivi.tech) + push p/ Hub (requer docker login)
+make build         # PROD bake (com cache, https://*.guivi.tech) + push p/ Hub (requer docker login; FRESH=1 p/ rebuild total)
 make prod          # PROD deploy: pull + up -d (sem rebuild) — use no servidor
 make config-dev    # docker compose config resolvido em DEV
 make config-prod   # docker compose config resolvido em PROD
@@ -250,14 +250,14 @@ make logs / ps / health / down / clean
 | Comando | O que faz |
 |---------|-----------|
 | `make dev` | `VITE_API_URL=http://localhost:8001 ... docker compose up --build` (build local) |
-| `make build` | `VITE_API_URL=https://api.academic-base.guivi.tech ... docker compose build --no-cache && docker push ...` |
+| `make build` | `BUILDKIT_INLINE_CACHE=1 VITE_API_URL=https://api.academic-base.guivi.tech ... docker compose build && docker push ...` |
 | `make prod` | `... docker compose pull && docker compose up -d --remove-orphans` com `PROD_ENV` |
 | `make prod-restart` | `pull + up -d --force-recreate` |
 | `make build-frontend` / `build-backend` | build + push só de um serviço |
 
 Overrides: `make build TAG=v1.2`, `BACKEND_PORT=8001 FRONTEND_PORT=5173 make dev`, `REGISTRY=meuuser make build`. `make check-env` valida `.env` + `academic_data.db` + `docker info`.
 
-> Equivalente manual sem Makefile: `VITE_API_URL=http://localhost:8001 docker compose up --build` (dev) e `VITE_API_URL=https://api.academic-base.guivi.tech docker compose build --no-cache && docker push` + `docker compose pull && docker compose up -d` (prod).
+> Equivalente manual sem Makefile: `VITE_API_URL=http://localhost:8001 docker compose up --build` (dev) e `BUILDKIT_INLINE_CACHE=1 VITE_API_URL=https://api.academic-base.guivi.tech docker compose build && docker push` + `docker compose pull && docker compose up -d` (prod).
 
 ---
 

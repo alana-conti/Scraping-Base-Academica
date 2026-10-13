@@ -3,6 +3,11 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      # Cache de layers: usa a :latest publicada como base (ver `make build`).
+      # Exige BUILDKIT_INLINE_CACHE=1 no build para o push embutir os
+      # metadados de cache na imagem.
+      cache_from:
+        - guideschamps/scraper-backend:latest
     image: guideschamps/scraper-backend:latest
     container_name: scraping-backend
     ports:
@@ -39,6 +44,9 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      # Cache de layers: usa a :latest publicada como base (ver `make build`).
+      cache_from:
+        - guideschamps/scraper-frontend:latest
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8001}
         VITE_FRONTEND_URL: ${VITE_FRONTEND_URL:-http://localhost:5173}

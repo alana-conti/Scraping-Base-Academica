@@ -59,13 +59,16 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # Equivalente a `make build`: bake de produção (Vite injeta as URLs
-      # no build-time do frontend) para linux/amd64 + push.
+      # no build-time do frontend) para linux/amd64 + push, com cache de
+      # layers (cache_from no compose + inline cache — ver Makefile).
       - name: Build + push (produção)
+        env:
+          BUILDKIT_INLINE_CACHE: "1"
         run: |
           export DOCKER_DEFAULT_PLATFORM="$PLATFORM"
           export VITE_API_URL="$PROD_VITE_API_URL"
           export VITE_FRONTEND_URL="$PROD_VITE_FRONTEND_URL"
-          docker compose build --no-cache
+          docker compose build
           docker push "$REGISTRY/scraper-backend:$TAG"
           docker push "$REGISTRY/scraper-frontend:$TAG"
 
