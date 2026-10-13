@@ -1,0 +1,91 @@
+# CD — builda as imagens, envia ao Docker Hub e atualiza o servidor via SSH.
+# Dispara só após o workflow "CI" passar na main (ou manualmente).
+#
+# Secrets necessários (Settings → Secrets and variables → Actions):
+#   DOCKERHUB_USERNAME  — usuário do Docker Hub (ex: guideschamps)
+#   DOCKERHUB_TOKEN     — access token do Docker Hub (NÃO a senha; crie em
+#                         hub.docker.com → Account Settings → Security)
+#   SSH_HOST            — host/IP do servidor
+#   SSH_USER            — usuário SSH (ex: root ou deploy)
+#   SSH_KEY             — chave PRIVADA OpenSSH do deploy (ver seção "Chaves" abaixo)
+#   SSH_PORT            — opcional; default 22 (só crie o secret se a porta for custom)
+#   SSH_PROJECT_DIR     — caminho do repo no servidor
+#                         (ex: ~/Scraping-Base-Academica). O diretório precisa
+#                         existir com .env + academic_data.db já presentes
+#                         (ambos fora do git) e o remote origin acessível.
+#
+# Espelha o Makefile: build = `make build` (bake prod linux/amd64 + push),
+# deploy = `make prod` (pull + up -d) executado no servidor.
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cd-prod
+  cancel-in-progress: false
+
+jobs:
+  build-push-deploy:
+    name: build + push + deploy via SSH
+    runs-on: ubuntu-latest
+    # Só deploya se o CI passou (workflow_run) ou se foi disparo manual.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    env:
+      REGISTRY: guideschamps
+      TAG: latest
+      PLATFORM: linux/amd64
+      PROD_VITE_API_URL: https://api.academic-base.guivi.tech
+      PROD_VITE_FRONTEND_URL: https://academic-base.guivi.tech
+    steps:
+      - uses: actions/checkout@v4
+        # workflow_run checa o commit da main por padrão; fixa no commit do CI.
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Equivalente a `make build`: bake de produção (Vite injeta as URLs
+      # no build-time do frontend) para linux/amd64 + push.
+      - name: Build + push (produção)
+        run: |
+          export DOCKER_DEFAULT_PLATFORM="$PLATFORM"
+          export VITE_API_URL="$PROD_VITE_API_URL"
+          export VITE_FRONTEND_URL="$PROD_VITE_FRONTEND_URL"
+          docker compose build --no-cache
+          docker push "$REGISTRY/scraper-backend:$TAG"
+          docker push "$REGISTRY/scraper-frontend:$TAG"
+
+      # Deploy = `make prod` no servidor (pull do Hub + up -d, sem rebuild).
+      # Mantém fonte única: deploy manual e via CD executam o mesmo target.
+      # Pré-requisitos no servidor: `make`, `docker compose`, .env e
+      # academic_data.db presentes (ambos fora do git).
+      # O schema chega via academic_data.db commitado (LFS) — nunca rodar
+      # migrations em produção (ver AGENTS.md).
+      - name: Deploy no servidor via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            set -e
+            PROJECT_DIR="${{ secrets.SSH_PROJECT_DIR }}"
+            : "${PROJECT_DIR:?SSH_PROJECT_DIR não configurado nos secrets}"
+            cd "$PROJECT_DIR"
+            git pull origin main
+            make prod

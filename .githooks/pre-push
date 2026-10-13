@@ -1,0 +1,48 @@
+#!/bin/sh
+# pre-push — gate local: bloqueia o push se backend ou frontend quebrarem.
+# Ativação (uma vez por clone/worktree):
+#   git config core.hooksPath .githooks
+# Bypass emergencial: git push --no-verify
+#
+# O que roda:
+#   backend:  python -m pytest backend/tests/ -q
+#   frontend: npm run lint + npm run build
+# E2E (Playwright) é pesado p/ todo push: fica no CI por padrão.
+# Para rodar E2E no pre-push: PRE_PUSH_E2E=1 git push
+set -e
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo ">> [pre-push] backend: pytest"
+if [ -x "$ROOT/.venv/bin/python" ]; then
+  PY="$ROOT/.venv/bin/python"
+else
+  PY="python3"
+fi
+"$PY" -m pytest backend/tests/ -q
+echo ">> [pre-push] backend OK"
+
+echo ">> [pre-push] frontend: lint + build"
+if ! command -v npm >/dev/null 2>&1; then
+  echo "ERRO: npm não encontrado no PATH. Instale Node 20+." >&2
+  exit 1
+fi
+cd "$ROOT/frontend"
+if [ ! -d "node_modules" ]; then
+  echo "   node_modules ausente — rodando npm ci..."
+  npm ci --no-audit --no-fund
+fi
+npm run lint
+npm run build --silent
+echo ">> [pre-push] frontend OK"
+
+if [ "${PRE_PUSH_E2E:-0}" = "1" ]; then
+  echo ">> [pre-push] frontend: E2E (PRE_PUSH_E2E=1)"
+  npm run test:e2e
+  echo ">> [pre-push] E2E OK"
+else
+  echo ">> [pre-push] E2E pulado (CI cobre; use PRE_PUSH_E2E=1 para rodar local)"
+fi
+
+echo ">> [pre-push] tudo verde — liberando push"

@@ -39,6 +39,7 @@ cd .worktrees/<slug>
 ln -s ../../.venv .venv
 ln -s ../../../frontend/node_modules frontend/node_modules
 cp ../../.env .env
+git config core.hooksPath .githooks
 ```
 
 Em Windows, usar UMA das variantes abaixo (requer modo desenvolvedor ou terminal elevado para symlinks):
@@ -62,6 +63,7 @@ Notas obrigatórias:
 - Dependências são compartilhadas: `pip install` / `npm install` a partir do worktree escreve no `.venv` / `node_modules` original. Instalar dependências novas preferencialmente pelo repo principal.
 - Ativação do venv linkado: Linux/Mac `source .venv/bin/activate`; Windows `.venv\Scripts\Activate.ps1` (resolve para o venv original).
 - `.env` é CÓPIA, não link — permite `VITE_API_URL` e portas divergentes por worktree. Se a tarefa usar porta de backend não-padrão, criar `frontend/.env` no worktree com `VITE_API_URL=http://localhost:<porta-backend>`.
+- `git config core.hooksPath .githooks` DEVE ser repetido em cada worktree (o `core.hooksPath` do repo principal não se propaga): sem isso o `pre-push` (pytest + lint/build) não roda no worktree. Em Windows o comando git é o mesmo (PowerShell ou CMD), executado na raiz do worktree.
 
 ## 5. Banco de dados (default: não copiar)
 
