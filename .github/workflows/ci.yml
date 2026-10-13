@@ -16,6 +16,12 @@ jobs:
   backend:
     name: backend (pytest)
     runs-on: ubuntu-latest
+    env:
+      # Importar backend.main executa create_all + seed contra DATABASE_URL
+      # (main.py, import-time). Na CI academic_data.db é só um pointer LFS
+      # ("file is not a database"), então usa-se um SQLite descartável.
+      # Os testes usam sqlite :memory: próprio — este arquivo é só p/ o import.
+      DATABASE_URL: sqlite:////tmp/ci_import.db
     steps:
       - uses: actions/checkout@v4
 
