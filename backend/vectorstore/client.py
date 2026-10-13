@@ -27,12 +27,17 @@ def get_client(path: str | None = None):
 
 
 def reset_client() -> None:
-    """Descarta o singleton (uso em testes / troca de CHROMA_DB_PATH)."""
+    """Descarta o singleton (uso em testes / troca de CHROMA_DB_PATH).
+
+    Fecha o client anterior via close() para liberar conexões SQLite e
+    file handles — sem isso, suítes longas esgotam os FDs do processo
+    (no macOS o limite default é 256 → `OSError: Too many open files`).
+    """
     global _client, _client_path
     with _lock:
         try:
             if _client is not None:
-                _client.clear_system_cache()
+                _client.close()
         except Exception:
             pass
         _client = None

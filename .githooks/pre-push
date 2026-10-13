@@ -11,6 +11,10 @@
 # Para rodar E2E no pre-push: PRE_PUSH_E2E=1 git push
 set -e
 
+# macOS tem limite default de 256 FDs — a suíte (ChromaDB persistente em
+# 266 testes) esgota isso. Sobe o soft limit só para este processo.
+ulimit -n 10240 2>/dev/null || true
+
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 

@@ -30,7 +30,9 @@ jobs:
         run: pip install -r backend/requirements.txt
 
       - name: Run tests
-        run: python -m pytest backend/tests/ -v
+        run: |
+          ulimit -n 4096 || true
+          python -m pytest backend/tests/ -v
 
   frontend:
     name: frontend (lint + build + e2e)
