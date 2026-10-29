@@ -947,12 +947,17 @@ const KeywordParetoSection = () => {
 
 
 
+// Maior opção do seletor "Exibir Top" — buscada uma vez e fatiada no cliente
+const KEYWORDS_MAX_LIMIT = 500;
+
 const PalavrasChave = ({ filters, refreshKey }) => {
 
     const [loading, setLoading] = useState(true);
-    const [keywordsData, setKeywordsData] = useState([]);
+    const [allKeywords, setAllKeywords] = useState([]);
     const [totalKeywords, setTotalKeywords] = useState(0);
     const [limit, setLimit] = useState(50);
+    // O Top N é só um corte sobre o ranking já carregado (não refaz request)
+    const keywordsData = useMemo(() => allKeywords.slice(0, limit), [allKeywords, limit]);
     const [viewMode, setViewMode] = useState('table');
     const [rawKeywordsByPpg, setRawKeywordsByPpg] = useState([]);
     const [selectedPpgLabel, setSelectedPpgLabel] = useState("");
@@ -999,15 +1004,15 @@ const PalavrasChave = ({ filters, refreshKey }) => {
     }, [keywordsByPpg, selectedPpgLabel]);
 
     useEffect(() => {
+        // `loading` só vale para a carga inicial; refresh mantém a tela atual em vez de piscar
         const loadData = async () => {
-            setLoading(true);
             try {
                 const [general, byPpg, byYear] = await Promise.all([
-                    getKeywordsStats(limit),
+                    getKeywordsStats(KEYWORDS_MAX_LIMIT),
                     getKeywordsByPPG(),
                     getKeywordsByYear()
                 ]);
-                setKeywordsData(general.keywords);
+                setAllKeywords(general.keywords);
                 setTotalKeywords(general.total);
                 setRawKeywordsByPpg(byPpg);
                 setKeywordsByYear(byYear);
@@ -1026,7 +1031,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
             }
         };
         loadData();
-    }, [limit, refreshKey]);
+    }, [refreshKey]);
 
     // Efeito específico para carregar notas (independente)
     useEffect(() => {
@@ -1692,6 +1697,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                             <label htmlFor="limit-select" className="text-sm text-gray-600 font-medium">Exibir Top:</label>
                             <select
                                 id="limit-select"
+                                data-testid="keywords-general-limit"
                                 value={limit}
                                 onChange={(e) => setLimit(Number(e.target.value))}
                                 className="block w-24 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
@@ -1720,7 +1726,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                 Total de Palavras-Chave únicas encontradas: <span className="text-blue-700 font-bold">{totalKeywords.toLocaleString('pt-BR')}</span>
                             </div>
                         </div>
-                        <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
+                        <table data-testid="keywords-general-table" className="min-w-full divide-y divide-gray-200 border border-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
                                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Palavra-chave</th>
@@ -1729,7 +1735,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
                                 {keywordsData.map((row, idx) => (
-                                    <tr key={idx} className="hover:bg-gray-50">
+                                    <tr key={idx} data-testid="keywords-general-row" className="hover:bg-gray-50">
                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 border border-gray-200">{row.palavra}</td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">{row.frequencia}</td>
                                     </tr>
