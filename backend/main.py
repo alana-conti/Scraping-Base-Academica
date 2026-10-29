@@ -93,6 +93,11 @@ app.add_middleware(
 # GZip externo ao CORS: em Starlette, o último add_middleware é o mais externo
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
+# Busca semântica: corte de relevância e teto de resultados.
+# Ordenação por similaridade desc já é garantida nos dois caminhos (Chroma/legado).
+SEMANTIC_MIN_SIMILARITY = 0.5
+SEMANTIC_MAX_RESULTS = 15
+
 # Scraper registry: maps university key to its scraper class
 SCRAPERS: dict[str, type[BaseScraper]] = {
     # "furb": FurbScraper,
@@ -871,7 +876,8 @@ def _chroma_semantic_hits(query_vector, university=None, ppg=None, doc_type="all
     try:
         hits = _vs.query_similar(
             "ai", "completo", query_vector,
-            n_results=10000, where=where or None, min_similarity=0.3,
+            n_results=SEMANTIC_MAX_RESULTS, where=where or None,
+            min_similarity=SEMANTIC_MIN_SIMILARITY,
         )
     except Exception as e:
         print(f"[chroma] query falhou, usando legado: {e}")
@@ -881,7 +887,10 @@ def _chroma_semantic_hits(query_vector, university=None, ppg=None, doc_type="all
 
 def _semantic_response_from_ranking(db, ranked, skip, limit, include_ipg):
     """Monta o payload de /search/semantic a partir de [(pub_id, similaridade)]."""
+    # Teto global: nunca retorna mais que SEMANTIC_MAX_RESULTS, já ordenados por relevância.
+    ranked = list(ranked)[:SEMANTIC_MAX_RESULTS]
     total_relevant = len(ranked)
+    limit = min(int(limit), SEMANTIC_MAX_RESULTS)
     page = ranked[skip : skip + limit]
     if not page:
         return {"data": [], "total": total_relevant}
@@ -968,7 +977,7 @@ def _resolve_result_vectors(db, results, engine, dataset):
 def semantic_search(
     query: str,
     skip: int = 0,
-    limit: int = 50,
+    limit: int = 15,
     type: str = "all",
     university: str = None,
     ppg: str = None,
@@ -977,9 +986,12 @@ def semantic_search(
 ):
     """
     Realiza busca vetorial (semântica) usando embeddings da OpenAI com paginação e threshold de relevância.
+    Retorna no máximo SEMANTIC_MAX_RESULTS itens com similaridade >= SEMANTIC_MIN_SIMILARITY,
+    ordenados por relevância desc.
     """
     if not query:
         return {"data": [], "total": 0}
+    limit = min(int(limit), SEMANTIC_MAX_RESULTS)
 
     from .utils.ai_handler import AIHandler
     from sklearn.metrics.pairwise import cosine_similarity
@@ -988,7 +1000,9 @@ def semantic_search(
 
     try:
         ai = AIHandler()
+        print(f"[semantic_search] Gerando embedding OpenAI para busca: query='{query}'")
         query_vector = ai.get_embedding(query)
+        print(f"[semantic_search] Embedding gerado com sucesso (dim={len(query_vector)}) para query='{query}'")
 
         # Caminho ChromaDB (ai/completo) — dispensa carregar 5k vetores do SQLite.
         chroma_hits = _chroma_semantic_hits(query_vector, university, ppg, type)
@@ -997,46 +1011,36 @@ def semantic_search(
                 db, chroma_hits, skip, limit, include_ipg
             )
 
-        # Legado: SQLite (usado quando o Chroma está desligado ou ainda vazio).
+        # Legado: SQLite/Chroma via dual-read (usado quando o Chroma está
+        # desligado ou ainda vazio). As colunas densas foram removidas do
+        # SQLite (migração p/ ChromaDB) — ler via store.resolve_vectors().
+        from .vectorstore import store as _vs_legacy
 
-        # Filtrar publicações que possuem embeddings
-        stmt = (
-            db.query(models.PublicationEmbedding)
-            .options(
-                joinedload(models.PublicationEmbedding.publication)
-                .joinedload(models.Publication.ppg)
-                .joinedload(models.PPG.university)
-            )
-            .join(models.Publication)
-            .join(models.PPG)
-        )
-
+        pub_stmt = db.query(models.Publication.id).join(models.PPG)
         if university:
-            stmt = stmt.join(
+            pub_stmt = pub_stmt.join(
                 models.University, models.PPG.university_id == models.University.id
             ).filter(models.University.name == university)
         if ppg:
-            stmt = stmt.filter(models.PPG.nome_programa == ppg)
+            pub_stmt = pub_stmt.filter(models.PPG.nome_programa == ppg)
         if type and type != "all":
-            stmt = stmt.filter(models.Publication.tipo_documento == type)
+            pub_stmt = pub_stmt.filter(models.Publication.tipo_documento == type)
 
-        stmt = stmt.filter(models.PublicationEmbedding.embeddings_ia != None)
-
-        results = stmt.all()
-
-        if not results:
+        candidate_ids = [r[0] for r in pub_stmt.all()]
+        if not candidate_ids:
             return {"data": [], "total": 0}
 
-        # Extrair vetores e calcular similaridade
-        vectors = []
-        pub_records = []
-        for r in results:
-            try:
-                vec = json.loads(r.embeddings_ia)
+        vec_map = _vs_legacy.resolve_vectors(
+            db, dataset="completo", engine="ai", publication_ids=candidate_ids
+        )
+        # Ignora vetores com dimensão divergente da query
+        qdim = len(query_vector)
+        pub_ids, vectors = [], []
+        for pid in candidate_ids:
+            vec = vec_map.get(int(pid))
+            if vec is not None and len(vec) == qdim:
+                pub_ids.append(int(pid))
                 vectors.append(vec)
-                pub_records.append(r.publication)
-            except:
-                continue
 
         if not vectors:
             return {"data": [], "total": 0}
@@ -1046,28 +1050,41 @@ def semantic_search(
 
         similarities = cosine_similarity(query_vec, vectors)[0]
 
-        # Filtrar por threshold de relevância (>= 0.3)
-        relevant_indices = np.where(similarities >= 0.3)[0]
+        # Filtrar por threshold de relevância (>= SEMANTIC_MIN_SIMILARITY)
+        relevant_indices = np.where(similarities >= SEMANTIC_MIN_SIMILARITY)[0]
 
         if len(relevant_indices) == 0:
             return {"data": [], "total": 0}
 
-        # Ordenar por similaridade (apenas os relevantes)
+        # Ordenar por similaridade desc (apenas os relevantes) + teto global
         relevant_similarities = similarities[relevant_indices]
         sorted_rel_indices = relevant_indices[np.argsort(relevant_similarities)[::-1]]
+        sorted_rel_indices = sorted_rel_indices[:SEMANTIC_MAX_RESULTS]
 
         total_relevant = len(sorted_rel_indices)
 
         # Aplicar paginação (skip/limit)
         paginated_indices = sorted_rel_indices[skip : skip + limit]
 
-        page_ids = [pub_records[int(idx)].id for idx in paginated_indices]
+        page_ids = [pub_ids[int(idx)] for idx in paginated_indices]
+        sim_by_id = {pub_ids[int(idx)]: float(similarities[idx]) for idx in paginated_indices}
+        pubs = (
+            db.query(models.Publication)
+            .options(
+                joinedload(models.Publication.ppg).joinedload(models.PPG.university)
+            )
+            .filter(models.Publication.id.in_(page_ids))
+            .all()
+        )
+        by_id = {p.id: p for p in pubs}
         ipg_map = get_ipg_map(db, page_ids) if include_ipg else {}
 
         final_pubs = []
-        for idx in paginated_indices:
-            pub = pub_records[idx]
-            sim = float(similarities[idx])
+        for pid in page_ids:
+            pub = by_id.get(pid)
+            if pub is None:
+                continue
+            sim = sim_by_id[pid]
 
             final_pubs.append(
                 {

@@ -29,7 +29,7 @@ export const getPublications = async (page = 1, limit = 100, type = 'all', sortB
     return response.data;
 };
 
-export const getSemanticSearch = async (query, university = null, ppg = null, limit = 50, type = 'all', skip = 0, opts = {}) => {
+export const getSemanticSearch = async (query, university = null, ppg = null, limit = 15, type = 'all', skip = 0, opts = {}) => {
     // opts: { includeIpg, signal } — mantido compat com chamadas antigas (positional)
     let includeIpg = false;
     let signal;

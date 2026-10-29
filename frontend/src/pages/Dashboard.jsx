@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext, useRef } from 'react';
-import { Search, Bookmark, BookmarkCheck, Sparkles, Database, HelpCircle } from 'lucide-react';
+import { Search, Bookmark, BookmarkCheck, Sparkles, Database, HelpCircle, CornerDownLeft } from 'lucide-react';
 import axios from 'axios';
 import NavBar from '../components/NavBar';
 import Card from '../components/Card';
@@ -28,6 +28,7 @@ const Dashboard = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
     const PAGE_SIZE = 50;
+    const SEMANTIC_PAGE_SIZE = 15;
 
     // Sorting State
     const [sortConfig, setSortConfig] = useState({ key: 'id', direction: 'asc' });
@@ -67,20 +68,22 @@ const Dashboard = () => {
         const requestId = ++requestIdRef.current;
         setLoading(true);
         try {
-            const skip = (currentPage - 1) * PAGE_SIZE;
+            const isSemantic = searchMode === 'semantic' && searchTerm.trim().length > 2;
+            const pageSize = isSemantic ? SEMANTIC_PAGE_SIZE : PAGE_SIZE;
+            const skip = (currentPage - 1) * pageSize;
 
             const activeFilters = Object.fromEntries(
                 Object.entries(filters).filter(([_, value]) => value !== '')
             );
 
             let data, total;
-            if (searchMode === 'semantic' && searchTerm.trim().length > 2) {
-                // Busca Semântica — include_ipg true pois coluna IPG visível
+            if (isSemantic) {
+                // Busca Semântica — include_ipg true pois coluna IPG visível (máx 15, corte >= 0.5)
                 const response = await getSemanticSearch(
                     searchTerm,
                     filters.universidade || null,
                     filters.ppg || null,
-                    PAGE_SIZE, // limit
+                    SEMANTIC_PAGE_SIZE, // limit
                     activeTab, // type
                     skip,       // skip
                     { includeIpg: true }
@@ -130,13 +133,17 @@ const Dashboard = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currentPage, activeTab, sortConfig, filters, searchMode]);
 
+    const handleSearchSubmit = () => {
+        setCurrentPage(1);
+        fetchPublications();
+        if (searchTerm.trim().length >= 3) {
+            logSearch(searchTerm);
+        }
+    };
+
     const handleSearchKeyDown = (e) => {
         if (e.key === 'Enter') {
-            setCurrentPage(1);
-            fetchPublications();
-            if (searchTerm.trim().length >= 3) {
-                logSearch(searchTerm);
-            }
+            handleSearchSubmit();
         }
     };
 
@@ -488,13 +495,23 @@ const Dashboard = () => {
                                     placeholder={searchMode === 'semantic'
                                         ? "Busque por conceitos ou combinação de palavras-chave (Ex: 'sustentabilidade urbana em SC')"
                                         : "Buscar em todo o banco (título, autor, orientador, resumo...)"}
-                                    className="block w-full pl-10 pr-3 py-3 border border-gray-200 rounded-xl leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-50 focus:border-indigo-500 sm:text-sm transition-all shadow-sm"
+                                    className="block w-full pl-10 pr-12 py-3 border border-gray-200 rounded-xl leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-50 focus:border-indigo-500 sm:text-sm transition-all shadow-sm"
                                     value={searchTerm}
                                     onChange={(e) => {
                                         setSearchTerm(e.target.value);
                                     }}
                                     onKeyDown={handleSearchKeyDown}
                                 />
+                                <button
+                                    data-testid="search-submit"
+                                    type="button"
+                                    onClick={handleSearchSubmit}
+                                    aria-label="Buscar"
+                                    title="Buscar (Enter)"
+                                    className="absolute inset-y-0 right-2 my-auto h-8 w-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-colors"
+                                >
+                                    <CornerDownLeft size={16} />
+                                </button>
                             </div>
 
                             {/* Tabs and Actions */}
@@ -532,7 +549,7 @@ const Dashboard = () => {
                                 <Pagination
                                     currentPage={currentPage}
                                     totalCount={totalCount}
-                                    pageSize={PAGE_SIZE}
+                                    pageSize={searchMode === 'semantic' ? SEMANTIC_PAGE_SIZE : PAGE_SIZE}
                                     onPageChange={setCurrentPage}
                                 />
                             </>

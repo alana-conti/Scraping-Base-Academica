@@ -43,6 +43,36 @@ test.describe('Dashboard (/) — Publicações', () => {
     await expect(page.getByTestId('pub-table')).toBeVisible();
   });
 
+  test('botão Enter dispara a busca simples sem usar o teclado', async ({ page }) => {
+    let lastUrl = '';
+    await page.route('**/publications/?*', async (r) => {
+      lastUrl = r.request().url();
+      const { readFileSync } = await import('node:fs');
+      const { dirname, join } = await import('node:path');
+      const { fileURLToPath } = await import('node:url');
+      const fx = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'publications.json');
+      await r.fulfill({ json: JSON.parse(readFileSync(fx, 'utf8')) });
+    });
+    await page.goto('/');
+    await expect(page.getByTestId('pub-table')).toBeVisible();
+    await expect(page.getByTestId('search-submit')).toBeVisible();
+    await page.getByTestId('search-input').fill('mobilidade');
+    await page.getByTestId('search-submit').click();
+    await expect.poll(() => lastUrl.includes('search=mobilidade')).toBe(true);
+  });
+
+  test('botão Enter dispara a busca semântica', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('search-mode-semantic').click();
+    await expect(page.getByTestId('search-submit')).toBeVisible();
+    await page.getByTestId('search-input').fill('sustentabilidade urbana em SC');
+    const semantic = page.waitForResponse('**/search/semantic*');
+    await page.getByTestId('search-submit').click();
+    const res = await semantic;
+    expect(res.ok()).toBeTruthy();
+    await expect(page.getByTestId('pub-table')).toBeVisible();
+  });
+
   test('troca de aba Teses refaz request com type=Tese', async ({ page }) => {
     const req = page.waitForRequest((r) => r.url().includes('/publications/') && r.url().includes('Tese'));
     await page.goto('/');
