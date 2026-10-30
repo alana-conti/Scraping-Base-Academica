@@ -1,23 +1,32 @@
 import re
 import json
 import os
+import time
 from collections import Counter
+
+MAPPING_CHECK_INTERVAL = 2.0  # s entre conferências do mtime do keyword_mapping.json
+MAX_NORMALIZE_CACHE = 200_000  # limite do memo de normalize()
 
 class KeywordNormalizer:
     def __init__(self, mapping_path=None):
         self.mapping = {}
         self._last_mapping_timestamp = 0
-        
-        # Se mapping_path for None, tenta carregar o padrão. 
+        self._last_mapping_check = 0.0
+        # Memo de normalize(text) -> resultado; invalidado quando o mapa muda no disco
+        self._normalize_cache = {}
+
+        # Se mapping_path for None, tenta carregar o padrão.
         if mapping_path is None:
             self.mapping_path = os.path.join(os.path.dirname(__file__), 'keyword_mapping.json')
         else:
             self.mapping_path = mapping_path
-            
+
+        self._init_rules()
         self.reload_mapping()
 
     def reload_mapping(self):
         """Carrega ou recarrega o mapeamento do disco se o arquivo tiver mudado."""
+        self._last_mapping_check = time.monotonic()
         if self.mapping_path and os.path.exists(self.mapping_path):
             try:
                 current_timestamp = os.path.getmtime(self.mapping_path)
@@ -25,9 +34,12 @@ class KeywordNormalizer:
                     with open(self.mapping_path, 'r', encoding='utf-8') as f:
                         self.mapping = json.load(f)
                     self._last_mapping_timestamp = current_timestamp
+                    self._normalize_cache = {}
             except Exception as e:
                 print(f"Erro ao carregar mapa de palavras-chave: {e}")
 
+    def _init_rules(self):
+        """Regras estáticas (exceções, siglas, frases protegidas); carregadas uma vez."""
         # Palavras que terminam com padrões de plural mas são singulares ou nomes próprios
         self.suffix_exceptions = {
             'cais', 'lápis', 'pires', 'tênis', 'atlas', 'pires', 'oásis', 'fezes',
@@ -256,9 +268,24 @@ class KeywordNormalizer:
         """
         Executa o protocolo completo de normalização.
         """
-        self.reload_mapping() # Garante que os ajustes mais recentes sejam carregados
+        # Confere o mapa no disco no máximo a cada MAPPING_CHECK_INTERVAL s (era 1 getmtime por palavra)
+        if time.monotonic() - self._last_mapping_check >= MAPPING_CHECK_INTERVAL:
+            self.reload_mapping()
         if not text: return "" if not return_info else ("", [])
-        
+
+        if not return_info:
+            cached = self._normalize_cache.get(text)
+            if cached is not None:
+                return cached
+            result = self._normalize(text)
+            if len(self._normalize_cache) >= MAX_NORMALIZE_CACHE:
+                self._normalize_cache = {}
+            self._normalize_cache[text] = result
+            return result
+        return self._normalize(text, return_info=True)
+
+    def _normalize(self, text, return_info=False):
+
         logs = []
         original_raw = text
         

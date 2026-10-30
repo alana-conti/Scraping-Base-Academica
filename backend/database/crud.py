@@ -623,19 +623,6 @@ def get_analytics_keywords_by_ppg(db: Session):
     import re
     from collections import Counter
 
-    # Fetch all publications with PPG and University info
-    publications = (
-        db.query(
-            models.University.name.label("university_name"),
-            models.PPG.nome_programa,
-            models.PPG.sigla,
-            models.Publication.palavras_chave,
-        )
-        .join(models.Publication, models.PPG.id == models.Publication.ppg_id)
-        .join(models.University, models.PPG.university_id == models.University.id)
-        .all()
-    )
-
     # Group keywords and count publications by PPG AND Year
     ppg_data = {}
     for uni_name, ppg_name, sigla, kw_str, year in (
