@@ -106,6 +106,53 @@ const normalizeEvoData = (data) => {
 // Chave interna da série "soma das palavras selecionadas" (evita colisão com uma palavra-chave "Total")
 const EVO_TOTAL_KEY = '__total__';
 
+// Tipos de gráfico da evolução temporal (para adicionar um novo: incluir aqui e tratar o novo valor no render do gráfico)
+const EVO_CHART_TYPES = [
+    { value: 'comparison', label: 'Comparação Temporal' },
+    { value: 'total', label: 'Frequência Total' },
+    { value: 'grade', label: 'Por Nota CAPES' },
+    { value: 'region', label: 'Por Região' },
+];
+
+const sumCounts = (target, source) => {
+    Object.entries(source || {}).forEach(([key, n]) => {
+        target[key] = (target[key] || 0) + (n || 0);
+    });
+};
+
+// Soma os anos de cada década (totais, notas e regiões são aditivos).
+// Década é "parcial" quando os dados não cobrem os 10 anos (tipicamente a primeira e a última).
+const groupEvolutionByDecade = (items, minYear, maxYear) => {
+    const buckets = new Map();
+    items.forEach(item => {
+        const start = Math.floor(Number(item.year) / 10) * 10;
+        if (!buckets.has(start)) buckets.set(start, {});
+        const bucketKeywords = buckets.get(start);
+        Object.entries(item.keywords || {}).forEach(([kw, value]) => {
+            if (!bucketKeywords[kw]) bucketKeywords[kw] = { total: 0, grades: {}, regions: {} };
+            bucketKeywords[kw].total += value.total || 0;
+            sumCounts(bucketKeywords[kw].grades, value.grades);
+            sumCounts(bucketKeywords[kw].regions, value.regions);
+        });
+    });
+    return [...buckets.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([start, keywords]) => {
+            const end = start + 9;
+            const partial = minYear > start || maxYear < end;
+            const from = Math.max(start, minYear);
+            const to = Math.min(end, maxYear);
+            const range = `${start}-${end}`;
+            return {
+                year: partial ? `${range}*` : range,
+                range,
+                partial,
+                coverage: from === to ? `dados de ${from}` : `dados de ${from} a ${to}`,
+                keywords,
+            };
+        });
+};
+
 // `keywords` = ranking completo [{ palavra, frequencia }] (maior frequência primeiro), carregado pelo pai
 const KeywordEvolutionSection = ({ keywords }) => {
     const [kws, setKws] = useState([]);
@@ -114,6 +161,7 @@ const KeywordEvolutionSection = ({ keywords }) => {
     const [viewMode, setViewMode] = useState('comparison');
     const [showLabels, setShowLabels] = useState(false);
     const [showTotal, setShowTotal] = useState(false);
+    const [groupBy, setGroupBy] = useState('year');
     const [targetKw, setTargetKw] = useState('');
 
     // Sugestões do seletor: ranking sem repetidos, mantendo a ordem por frequência
@@ -203,9 +251,13 @@ const KeywordEvolutionSection = ({ keywords }) => {
         }
     }
 
-    // Total = soma das frequências das palavras selecionadas no ano (uma publicação com 2 delas conta 2x)
-    const comparisonChartData = useMemo(() => continuousData.map(item => {
-        const obj = { year: item.year };
+    const isDecade = groupBy === 'decade';
+    const periodItems = isDecade ? groupEvolutionByDecade(continuousData, minYear, maxYear) : continuousData;
+    const partialPeriods = periodItems.filter(item => item.partial);
+
+    // Total = soma das frequências das palavras selecionadas no período (uma publicação com 2 delas conta 2x)
+    const comparisonChartData = useMemo(() => periodItems.map(item => {
+        const obj = { year: item.year, periodNote: item.partial ? `Período parcial: ${item.coverage}` : null };
         let sum = 0;
         kws.forEach(k => {
             obj[k] = item.keywords && item.keywords[k] ? item.keywords[k].total : 0;
@@ -213,10 +265,10 @@ const KeywordEvolutionSection = ({ keywords }) => {
         });
         if (showTotal) obj[EVO_TOTAL_KEY] = sum;
         return obj;
-    }), [evoData, kws, showTotal]);
+    }), [evoData, kws, showTotal, groupBy]);
 
-    const gradeChartData = continuousData.map(item => {
-        const obj = { year: item.year };
+    const gradeChartData = periodItems.map(item => {
+        const obj = { year: item.year, periodNote: item.partial ? `Período parcial: ${item.coverage}` : null };
         if (targetKw && item.keywords && item.keywords[targetKw]) {
             const grades = item.keywords[targetKw].grades;
             obj['Nota 3'] = grades['3'] || 0;
@@ -230,8 +282,8 @@ const KeywordEvolutionSection = ({ keywords }) => {
         return obj;
     });
 
-    const regionChartData = continuousData.map(item => {
-        const obj = { year: item.year };
+    const regionChartData = periodItems.map(item => {
+        const obj = { year: item.year, periodNote: item.partial ? `Período parcial: ${item.coverage}` : null };
         if (targetKw && item.keywords && item.keywords[targetKw]) {
             const regions = item.keywords[targetKw].regions || {};
             obj['SUL'] = regions['SUL'] || 0;
@@ -263,6 +315,100 @@ const KeywordEvolutionSection = ({ keywords }) => {
         return { name: kw, total };
     }).sort((a, b) => b.total - a.total);
 
+    const comparisonSeries = [
+        ...kws.map((kw, i) => ({ key: kw, name: kw, color: colors[i % colors.length] })),
+        ...(showTotal ? [{ key: EVO_TOTAL_KEY, name: 'Total', color: '#000000', isTotal: true }] : []),
+    ];
+    const gradeSeries = [
+        ['Nota 3', '#ef4444'], ['Nota 4', '#f97316'], ['Nota 5', '#eab308'], ['Nota 6', '#22c55e'], ['Nota 7', '#3b82f6'],
+    ].map(([key, color]) => ({ key, name: key, color }));
+    const regionSeries = [
+        ['NORTE', 'Norte', '#10b981'], ['NORDESTE', 'Nordeste', '#f59e0b'], ['CENTRO-OESTE', 'Centro-Oeste', '#f43f5e'],
+        ['SUDESTE', 'Sudeste', '#a16207'], ['SUL', 'Sul', '#3b82f6'],
+    ].map(([key, name, color]) => ({ key, name, color }));
+
+    // Rótulo do tooltip: período + aviso quando a década é parcial
+    const evoTooltipLabel = (label, payload) => {
+        const note = payload?.[0]?.payload?.periodNote;
+        if (!note) return label;
+        return (
+            <>
+                <div>{label}</div>
+                <div className="text-xs font-normal italic text-amber-600">{note}</div>
+            </>
+        );
+    };
+
+    // Anos: linhas (tendência). Décadas: barras agrupadas (poucos pontos).
+    const renderTimeChart = (data, series) => {
+        const yAxis = (
+            <YAxis
+                tick={{ fontSize: 12, fill: '#666' }}
+                label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
+            />
+        );
+        const tooltipStyle = { borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' };
+        return (
+            <div style={{ height: '400px' }} className="w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                    {isDecade ? (
+                        <BarChart data={data} margin={{ top: 20, right: 30, left: 60, bottom: 35 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                            <XAxis
+                                dataKey="year"
+                                tick={{ fontSize: 12, fill: '#666' }}
+                                tickMargin={10}
+                                interval={0}
+                                label={{ value: 'Décadas', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
+                            />
+                            {yAxis}
+                            <Tooltip contentStyle={tooltipStyle} labelFormatter={evoTooltipLabel} cursor={{ fill: '#f8fafc' }} />
+                            <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                            {series.map(s => (
+                                <Bar key={s.key} dataKey={s.key} name={s.name} fill={s.color} radius={[3, 3, 0, 0]}>
+                                    {showLabels && <LabelList dataKey={s.key} position="top" fontSize={10} fontWeight={s.isTotal ? 'bold' : undefined} fill={s.color} />}
+                                </Bar>
+                            ))}
+                        </BarChart>
+                    ) : (
+                        <LineChart data={data} margin={{ top: 20, right: 30, left: 60, bottom: 35 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                            <XAxis
+                                dataKey="year"
+                                type="number"
+                                tick={{ fontSize: 12, fill: '#666' }}
+                                tickMargin={10}
+                                domain={['dataMin', 'dataMax']}
+                                padding={{ left: 0, right: 0 }}
+                                ticks={evenYearTicks}
+                                tickFormatter={(val) => val.toString()}
+                                interval={0}
+                                label={{ value: 'Anos', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
+                            />
+                            {yAxis}
+                            <Tooltip contentStyle={tooltipStyle} />
+                            <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                            {series.map(s => (
+                                <Line
+                                    key={s.key}
+                                    type="monotone"
+                                    dataKey={s.key}
+                                    name={s.name}
+                                    stroke={s.color}
+                                    strokeWidth={s.isTotal ? 2 : 1.5}
+                                    dot={s.isTotal ? { r: 3, strokeWidth: 1, fill: s.color } : { r: 2.5, strokeWidth: 1 }}
+                                    activeDot={{ r: s.isTotal ? 5 : 4 }}
+                                >
+                                    {showLabels && <LabelList dataKey={s.key} position="top" fontSize={10} fontWeight={s.isTotal ? 'bold' : undefined} offset={10} fill={s.color} />}
+                                </Line>
+                            ))}
+                        </LineChart>
+                    )}
+                </ResponsiveContainer>
+            </div>
+        );
+    };
+
     return (
         <div className="bg-white rounded-lg shadow mb-8">
             <div className="p-6 border-b border-gray-200">
@@ -272,36 +418,42 @@ const KeywordEvolutionSection = ({ keywords }) => {
                 </div>
 
                 {/* Linha Inferior: Controles */}
-                <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-                    <div className="flex bg-gray-100 rounded-lg p-1 border border-gray-200">
-                        <button 
-                            onClick={() => setViewMode('comparison')} 
-                            className={`px-3 py-1.5 text-xs whitespace-nowrap font-bold rounded-md transition-all ${viewMode === 'comparison' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 mb-6">
+                    <div className="flex items-center gap-2">
+                        <label htmlFor="evolution-chart-type" className="text-sm text-gray-700 font-medium whitespace-nowrap">Tipo de gráfico:</label>
+                        <select
+                            id="evolution-chart-type"
+                            data-testid="evolution-chart-type"
+                            value={viewMode}
+                            onChange={(e) => setViewMode(e.target.value)}
+                            className="block pl-2 pr-7 py-1 text-sm border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 rounded-md shadow-sm border bg-white"
                         >
-                            Comparação Temporal
-                        </button>
-                        <button 
-                            onClick={() => setViewMode('total')} 
-                            className={`px-3 py-1.5 text-xs whitespace-nowrap font-bold rounded-md transition-all ${viewMode === 'total' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-                        >
-                            Frequência Total
-                        </button>
-                        <button 
-                            onClick={() => setViewMode('grade')} 
-                            className={`px-3 py-1.5 text-xs whitespace-nowrap font-bold rounded-md transition-all ${viewMode === 'grade' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-                        >
-                            Por Nota CAPES
-                        </button>
-                        <button 
-                            onClick={() => setViewMode('region')} 
-                            className={`px-3 py-1.5 text-xs whitespace-nowrap font-bold rounded-md transition-all ${viewMode === 'region' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-                        >
-                            Por Região
-                        </button>
+                            {EVO_CHART_TYPES.map(({ value, label }) => (
+                                <option key={value} value={value}>{label}</option>
+                            ))}
+                        </select>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
-                        <div className="bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+                    <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-3">
+                        {viewMode !== 'total' && (
+                            <div data-testid="evolution-group-by" role="group" aria-label="Agrupar por">
+                                <div className="flex bg-gray-100 rounded-lg p-0.5 border border-gray-200">
+                                    {[['year', 'Por ano'], ['decade', 'Por década']].map(([value, label]) => (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            data-testid={`evolution-group-${value}`}
+                                            aria-pressed={groupBy === value}
+                                            onClick={() => setGroupBy(value)}
+                                            className={`px-3 py-1 text-xs font-bold rounded-md transition-all ${groupBy === value ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        <div>
                             <Checkbox
                                 id="show-labels-toggle"
                                 label="Exibir valores nos pontos"
@@ -310,7 +462,7 @@ const KeywordEvolutionSection = ({ keywords }) => {
                             />
                         </div>
                         {viewMode === 'comparison' && (
-                            <div data-testid="evolution-show-total" className="bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+                            <div data-testid="evolution-show-total">
                                 <Checkbox
                                     id="show-total-toggle"
                                     label="Exibir total"
@@ -367,41 +519,7 @@ const KeywordEvolutionSection = ({ keywords }) => {
                         Adicione palavras-chave para ver a evolução.
                     </div>
                 ) : viewMode === 'comparison' ? (
-                    <div style={{ height: '400px' }} className="w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={comparisonChartData} margin={{ top: 20, right: 30, left: 60, bottom: 35 }}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis
-                                    dataKey="year"
-                                    type="number"
-                                    tick={{ fontSize: 12, fill: '#666' }}
-                                    tickMargin={10}
-                                    domain={['dataMin', 'dataMax']}
-                                    padding={{ left: 0, right: 0 }}
-                                    ticks={evenYearTicks}
-                                    tickFormatter={(val) => val.toString()}
-                                    interval={0}
-                                    label={{ value: 'Anos', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
-                                />
-                                <YAxis
-                                    tick={{ fontSize: 12, fill: '#666' }}
-                                    label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
-                                />
-                                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
-                                <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                                {kws.map((kw, i) => (
-                                    <Line key={kw} type="monotone" dataKey={kw} stroke={colors[i % colors.length]} strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                        {showLabels && <LabelList dataKey={kw} position="top" fontSize={10} offset={10} fill={colors[i % colors.length]} />}
-                                    </Line>
-                                ))}
-                                {showTotal && (
-                                    <Line key={EVO_TOTAL_KEY} type="monotone" dataKey={EVO_TOTAL_KEY} name="Total" stroke="#000000" strokeWidth={2} dot={{ r: 3, strokeWidth: 1, fill: '#000000' }} activeDot={{ r: 5 }}>
-                                        {showLabels && <LabelList dataKey={EVO_TOTAL_KEY} position="top" fontSize={10} fontWeight="bold" offset={10} fill="#000000" />}
-                                    </Line>
-                                )}
-                            </LineChart>
-                        </ResponsiveContainer>
-                    </div>
+                    renderTimeChart(comparisonChartData, comparisonSeries)
                 ) : viewMode === 'total' ? (
                     <div style={{ height: '400px' }} className="w-full">
                         <ResponsiveContainer width="100%" height="100%">
@@ -431,87 +549,9 @@ const KeywordEvolutionSection = ({ keywords }) => {
                         </ResponsiveContainer>
                     </div>
                 ) : viewMode === 'grade' ? (
-                    <div style={{ height: '400px' }} className="w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={gradeChartData} margin={{ top: 20, right: 30, left: 60, bottom: 35 }}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis
-                                    dataKey="year"
-                                    type="number"
-                                    tick={{ fontSize: 12, fill: '#666' }}
-                                    tickMargin={10}
-                                    domain={['dataMin', 'dataMax']}
-                                    padding={{ left: 0, right: 0 }}
-                                    ticks={evenYearTicks}
-                                    tickFormatter={(val) => val.toString()}
-                                    interval={0}
-                                    label={{ value: 'Anos', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
-                                />
-                                <YAxis
-                                    tick={{ fontSize: 12, fill: '#666' }}
-                                    label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
-                                />
-                                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
-                                <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                                <Line type="monotone" dataKey="Nota 3" stroke="#ef4444" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="Nota 3" position="top" fontSize={10} offset={10} fill="#ef4444" />}
-                                </Line>
-                                <Line type="monotone" dataKey="Nota 4" stroke="#f97316" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="Nota 4" position="top" fontSize={10} offset={10} fill="#f97316" />}
-                                </Line>
-                                <Line type="monotone" dataKey="Nota 5" stroke="#eab308" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="Nota 5" position="top" fontSize={10} offset={10} fill="#eab308" />}
-                                </Line>
-                                <Line type="monotone" dataKey="Nota 6" stroke="#22c55e" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="Nota 6" position="top" fontSize={10} offset={10} fill="#22c55e" />}
-                                </Line>
-                                <Line type="monotone" dataKey="Nota 7" stroke="#3b82f6" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="Nota 7" position="top" fontSize={10} offset={10} fill="#3b82f6" />}
-                                </Line>
-                            </LineChart>
-                        </ResponsiveContainer>
-                    </div>
+                    renderTimeChart(gradeChartData, gradeSeries)
                 ) : viewMode === 'region' ? (
-                    <div style={{ height: '400px' }} className="w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={regionChartData} margin={{ top: 20, right: 30, left: 60, bottom: 35 }}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis
-                                    dataKey="year"
-                                    type="number"
-                                    tick={{ fontSize: 12, fill: '#666' }}
-                                    tickMargin={10}
-                                    domain={['dataMin', 'dataMax']}
-                                    padding={{ left: 0, right: 0 }}
-                                    ticks={evenYearTicks}
-                                    tickFormatter={(val) => val.toString()}
-                                    interval={0}
-                                    label={{ value: 'Anos', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
-                                />
-                                <YAxis
-                                    tick={{ fontSize: 12, fill: '#666' }}
-                                    label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
-                                />
-                                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }} />
-                                <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                                <Line type="monotone" dataKey="NORTE" name="Norte" stroke="#10b981" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="NORTE" position="top" fontSize={10} offset={10} fill="#10b981" />}
-                                </Line>
-                                <Line type="monotone" dataKey="NORDESTE" name="Nordeste" stroke="#f59e0b" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="NORDESTE" position="top" fontSize={10} offset={10} fill="#f59e0b" />}
-                                </Line>
-                                <Line type="monotone" dataKey="CENTRO-OESTE" name="Centro-Oeste" stroke="#f43f5e" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="CENTRO-OESTE" position="top" fontSize={10} offset={10} fill="#f43f5e" />}
-                                </Line>
-                                <Line type="monotone" dataKey="SUDESTE" name="Sudeste" stroke="#a16207" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="SUDESTE" position="top" fontSize={10} offset={10} fill="#a16207" />}
-                                </Line>
-                                <Line type="monotone" dataKey="SUL" name="Sul" stroke="#3b82f6" strokeWidth={1.5} dot={{ r: 2.5, strokeWidth: 1 }} activeDot={{ r: 4 }}>
-                                    {showLabels && <LabelList dataKey="SUL" position="top" fontSize={10} offset={10} fill="#3b82f6" />}
-                                </Line>
-                            </LineChart>
-                        </ResponsiveContainer>
-                    </div>
+                    renderTimeChart(regionChartData, regionSeries)
                 ) : (
                     <div style={{ height: '400px' }} className="w-full">
                         <ResponsiveContainer width="100%" height="100%">
@@ -541,6 +581,11 @@ const KeywordEvolutionSection = ({ keywords }) => {
                         </ResponsiveContainer>
                     </div>
                 )}
+                {!loadingEvo && kws.length > 0 && viewMode !== 'total' && partialPeriods.length > 0 && (
+                    <p data-testid="evolution-partial-note" className="mt-2 text-xs italic text-gray-500">
+                        * Período parcial: {partialPeriods.map(p => `${p.range} (${p.coverage})`).join('; ')}.
+                    </p>
+                )}
             </div>
 
             <div className="flex justify-end p-6 border-t border-gray-100 bg-gray-50/30">
@@ -548,7 +593,7 @@ const KeywordEvolutionSection = ({ keywords }) => {
                     onCsv={() => {
                         if (viewMode === 'comparison') {
                             exportToCSV([
-                                ['Ano', ...kws, ...(showTotal ? ['Total'] : [])],
+                                [isDecade ? 'Década' : 'Ano', ...kws, ...(showTotal ? ['Total'] : [])],
                                 ...comparisonChartData.map(d => [d.year, ...kws.map(kw => d[kw] || 0), ...(showTotal ? [d[EVO_TOTAL_KEY]] : [])])
                             ], 'evolucao_temporal_comparacao');
                         } else if (viewMode === 'total') {
@@ -558,12 +603,12 @@ const KeywordEvolutionSection = ({ keywords }) => {
                             ], 'frequencia_total_selecionadas');
                         } else if (viewMode === 'grade') {
                             exportToCSV([
-                                ['Ano', 'Nota 3', 'Nota 4', 'Nota 5', 'Nota 6', 'Nota 7'],
+                                [isDecade ? 'Década' : 'Ano', 'Nota 3', 'Nota 4', 'Nota 5', 'Nota 6', 'Nota 7'],
                                 ...gradeChartData.map(d => [d.year, d['Nota 3'], d['Nota 4'], d['Nota 5'], d['Nota 6'], d['Nota 7']])
                             ], `evolucao_temporal_nota_${targetKw}`);
                         } else if (viewMode === 'region') {
                             exportToCSV([
-                                ['Ano', 'Sul', 'Sudeste', 'Norte', 'Nordeste', 'Centro-Oeste'],
+                                [isDecade ? 'Década' : 'Ano', 'Sul', 'Sudeste', 'Norte', 'Nordeste', 'Centro-Oeste'],
                                 ...regionChartData.map(d => [d.year, d['SUL'], d['SUDESTE'], d['NORTE'], d['NORDESTE'], d['CENTRO-OESTE']])
                             ], `evolucao_temporal_regiao_${targetKw}`);
                         }

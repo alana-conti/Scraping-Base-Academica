@@ -334,6 +334,102 @@ test.describe('Análises (/analises)', () => {
     await expect(page.locator('label[for="year-table-limit-select"]')).toHaveText('Quantidade de palavras chave:');
   });
 
+  test('evolução temporal: agrupar por década troca linhas por barras, com aviso em década parcial', async ({ page }) => {
+    const keywords = ['alfa', 'beta'].map((palavra, i) => ({ palavra, frequencia: 100 - i }));
+    // 1998-2024: 1990s e 2020s incompletas; alfa = 1/ano, beta = 2/ano
+    const evo = Array.from({ length: 27 }, (_, i) => ({
+      year: 1998 + i,
+      keywords: {
+        alfa: { total: 1, grades: { 3: 0, 4: 0, 5: 1, 6: 0, 7: 0 }, regions: { SUL: 1 } },
+        beta: { total: 2, grades: { 3: 0, 4: 0, 5: 2, 6: 0, 7: 0 }, regions: { SUL: 2 } },
+      },
+    }));
+
+    await page.route(
+      (url) => url.pathname.startsWith('/analytics/keywords'),
+      (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === '/analytics/keywords') return route.fulfill({ json: { keywords, total: keywords.length } });
+        if (pathname === '/analytics/keywords-evolution') return route.fulfill({ json: evo });
+        return route.fulfill({ json: [] });
+      }
+    );
+
+    await page.goto('/analises');
+    await page.getByTestId('aspect-palavras_chave').click();
+
+    const chart = page.getByTestId('keyword-evolution-chart');
+    const xTicks = chart.locator('svg text').filter({ hasText: /^\d{4}-\d{4}\*?$/ });
+
+    // Tipo de gráfico é um seletor e cabe na mesma linha dos demais controles
+    const chartType = page.getByTestId('evolution-chart-type');
+    await expect(chartType).toHaveValue('comparison');
+    await expect(chartType.locator('option')).toHaveText(['Comparação Temporal', 'Frequência Total', 'Por Nota CAPES', 'Por Região']);
+    const typeBox = await chartType.boundingBox();
+    for (const box of [
+      await page.getByTestId('evolution-group-by').boundingBox(),
+      await page.getByLabel('Exibir valores nos pontos').boundingBox(),
+      await page.getByLabel('Exibir total').boundingBox(),
+    ]) {
+      expect(Math.abs((box.y + box.height / 2) - (typeBox.y + typeBox.height / 2))).toBeLessThan(15);
+    }
+    // Tipo de gráfico à esquerda; demais opções coladas à direita da linha
+    const header = await page.getByTestId('evolution-chart-type').locator('xpath=ancestor::div[contains(@class,"justify-between")][1]').boundingBox();
+    const totalBox = await page.getByTestId('evolution-show-total').boundingBox();
+    const typeLabelBox = await page.getByText('Tipo de gráfico:').boundingBox();
+    expect(typeLabelBox.x - header.x).toBeLessThan(40);
+    expect(header.x + header.width - (totalBox.x + totalBox.width)).toBeLessThan(40);
+
+    // Padrão: por ano, em linhas
+    await expect(page.getByTestId('evolution-group-year')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chart.locator('.recharts-line')).toHaveCount(2);
+    await expect(page.getByTestId('evolution-partial-note')).toHaveCount(0);
+
+    // Década: barras agrupadas, rótulos com intervalo completo e asterisco nas parciais
+    await page.getByTestId('evolution-group-decade').click();
+    await expect(page.getByTestId('evolution-group-decade')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chart.locator('.recharts-line')).toHaveCount(0);
+    await expect(chart.locator('.recharts-bar')).toHaveCount(2);
+    await expect(chart.locator('.recharts-bar-rectangle')).toHaveCount(8);
+    await expect(xTicks).toHaveText(['1990-1999*', '2000-2009', '2010-2019', '2020-2029*']);
+    const note = page.getByTestId('evolution-partial-note');
+    await expect(note).toContainText('1990-1999 (dados de 1998 a 1999)');
+    await expect(note).toContainText('2020-2029 (dados de 2020 a 2024)');
+    await expect(note).not.toContainText('2000-2009');
+
+    // Valores somados por década: alfa 2/10/10/5, beta 4/20/20/10
+    await page.getByLabel('Exibir valores nos pontos').check();
+    const labels = chart.locator('.recharts-label-list text');
+    await expect(labels.filter({ hasText: /^20$/ })).toHaveCount(2);
+    await expect(labels.filter({ hasText: /^5$/ })).toHaveCount(1);
+
+    // Total: terceira série (soma de alfa + beta)
+    await page.getByLabel('Exibir total').check();
+    await expect(chart.locator('.recharts-bar')).toHaveCount(3);
+    await expect(labels.filter({ hasText: /^30$/ })).toHaveCount(2);
+
+    // Tooltip da década parcial
+    await chart.locator('.recharts-bar-rectangle').last().hover();
+    await expect(chart.locator('.recharts-tooltip-wrapper')).toContainText('Período parcial: dados de 2020 a 2024');
+
+    // Nota e Região mantêm a década (5 séries cada)
+    await page.getByTestId('evolution-chart-type').selectOption('grade');
+    await expect(chart.locator('.recharts-bar')).toHaveCount(5);
+    await expect(xTicks).toHaveText(['1990-1999*', '2000-2009', '2010-2019', '2020-2029*']);
+    await page.getByTestId('evolution-chart-type').selectOption('region');
+    await expect(chart.locator('.recharts-bar')).toHaveCount(5);
+
+    // Frequência Total não tem eixo de tempo: o seletor some
+    await page.getByTestId('evolution-chart-type').selectOption('total');
+    await expect(page.getByTestId('evolution-group-by')).toHaveCount(0);
+
+    // Voltar para ano restaura as linhas
+    await page.getByTestId('evolution-chart-type').selectOption('comparison');
+    await page.getByTestId('evolution-group-year').click();
+    await expect(chart.locator('.recharts-line')).toHaveCount(3);
+    await expect(page.getByTestId('evolution-partial-note')).toHaveCount(0);
+  });
+
   test('evolução temporal: "Exibir total" adiciona linha preta com a soma das palavras', async ({ page }) => {
     const keywords = ['alfa', 'beta', 'gama'].map((palavra, i) => ({ palavra, frequencia: 100 - i }));
     const evo = [2020, 2021, 2022].map((year, i) => ({
@@ -380,7 +476,7 @@ test.describe('Análises (/analises)', () => {
     await expect(totalLine).toHaveCount(0);
 
     // A opção só existe na aba de comparação
-    await page.getByRole('button', { name: 'Por Região', exact: true }).click();
+    await page.getByTestId('evolution-chart-type').selectOption('region');
     await expect(page.getByTestId('evolution-show-total')).toHaveCount(0);
   });
 });
