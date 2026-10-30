@@ -4,8 +4,11 @@ import Spinner from './Spinner';
 import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade, getKeywordsByRegion, getKeywordEvolution } from '../services/api';
 import html2canvas from 'html2canvas';
 import { ComposedChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, Cell } from 'recharts';
-import { Table as TableIcon, BarChart3 as ChartIcon, Type as LabelsIcon } from 'lucide-react';
+import { Table as TableIcon, BarChart3 as ChartIcon, Type as LabelsIcon, Search as SearchIcon } from 'lucide-react';
 import Checkbox from './Checkbox';
+import Pagination from './Pagination';
+import KeywordCombobox from './KeywordCombobox';
+import { foldText } from '../utils/text';
 
 const exportToCSV = (dataContent, filename) => {
     const csvContent = dataContent.map(e => e.join(";")).join("\n");
@@ -103,7 +106,8 @@ const normalizeEvoData = (data) => {
 // Chave interna da série "soma das palavras selecionadas" (evita colisão com uma palavra-chave "Total")
 const EVO_TOTAL_KEY = '__total__';
 
-const KeywordEvolutionSection = () => {
+// `keywords` = ranking completo [{ palavra, frequencia }] (maior frequência primeiro), carregado pelo pai
+const KeywordEvolutionSection = ({ keywords }) => {
     const [kws, setKws] = useState([]);
     const [evoData, setEvoData] = useState([]);
     const [loadingEvo, setLoadingEvo] = useState(true);
@@ -111,24 +115,32 @@ const KeywordEvolutionSection = () => {
     const [showLabels, setShowLabels] = useState(false);
     const [showTotal, setShowTotal] = useState(false);
     const [targetKw, setTargetKw] = useState('');
-    const [inputValue, setInputValue] = useState('');
-    const [availableKeywords, setAvailableKeywords] = useState([]);
+
+    // Sugestões do seletor: ranking sem repetidos, mantendo a ordem por frequência
+    const suggestions = useMemo(() => {
+        const seen = new Set();
+        return keywords.reduce((acc, k) => {
+            const palavra = normalizeKw(k.palavra);
+            if (!seen.has(palavra)) {
+                seen.add(palavra);
+                acc.push({ palavra, frequencia: k.frequencia });
+            }
+            return acc;
+        }, []);
+    }, [keywords]);
 
     useEffect(() => {
+        // Seleção inicial = top 5 do ranking (o pai só monta esta seção com o ranking já carregado)
         const initLoad = async () => {
             try {
                 setLoadingEvo(true);
-                const stats = await getKeywordsStats(0); // 0 = sem limite para pegar todas as opções para o datalist
-                const allKwsSet = new Set();
-                stats.keywords.forEach(k => allKwsSet.add(normalizeKw(k.palavra)));
-                const allKws = Array.from(allKwsSet);
-                setAvailableKeywords([...allKws].sort((a, b) => a.localeCompare(b, 'pt-BR')));
-
-                const top5 = allKws.slice(0, 5);
+                const top5 = suggestions.slice(0, 5).map(s => s.palavra);
                 setKws(top5);
-                if (top5.length > 0) setTargetKw(top5[0]);
-                const data = await getKeywordEvolution(top5.map(denormalizeKw));
-                setEvoData(normalizeEvoData(data));
+                if (top5.length > 0) {
+                    setTargetKw(top5[0]);
+                    const data = await getKeywordEvolution(top5.map(denormalizeKw));
+                    setEvoData(normalizeEvoData(data));
+                }
             } catch (e) {
                 console.error("Failed to load keyword evolution", e);
             } finally {
@@ -136,28 +148,27 @@ const KeywordEvolutionSection = () => {
             }
         };
         initLoad();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const handleAddKw = async (e) => {
-        if (e.key === 'Enter' && inputValue.trim()) {
-            const rawVal = inputValue.trim();
-            // Tenta encontrar a versão formatada nas sugestões
-            const match = availableKeywords.find(k => k.toLowerCase() === rawVal.toLowerCase());
-            const newKw = match || rawVal;
+    const addKw = async (newKw) => {
+        if (kws.includes(newKw)) return;
+        const newKws = [...kws, newKw];
+        setKws(newKws);
+        setLoadingEvo(true);
+        try {
+            const data = await getKeywordEvolution(newKws.map(denormalizeKw));
+            setEvoData(normalizeEvoData(data));
+            if (!targetKw || targetKw === '') setTargetKw(newKw);
+        } catch (err) { }
+        finally { setLoadingEvo(false); }
+    };
 
-            if (!kws.includes(newKw)) {
-                const newKws = [...kws, newKw];
-                setKws(newKws);
-                setInputValue('');
-                setLoadingEvo(true);
-                try {
-                    const data = await getKeywordEvolution(newKws.map(denormalizeKw));
-                    setEvoData(normalizeEvoData(data));
-                    if (!targetKw || targetKw === '') setTargetKw(newKw);
-                } catch (err) { }
-                finally { setLoadingEvo(false); }
-            }
-        }
+    // Texto digitado + Enter: tenta casar com a versão formatada das sugestões
+    const handleSubmitText = (rawVal) => {
+        const folded = rawVal.toLowerCase();
+        const match = suggestions.find(s => s.palavra.toLowerCase() === folded);
+        addKw(match ? match.palavra : rawVal);
     };
 
     const handleRemoveKw = async (kwToRemove) => {
@@ -314,27 +325,22 @@ const KeywordEvolutionSection = () => {
                 <div className="flex flex-col gap-4 mb-4">
                     <div className="flex flex-col">
                         <label className="text-sm font-medium text-gray-700 mb-1">Palavras-chave selecionadas</label>
-                        <div className="flex flex-wrap gap-2 items-center p-2 border border-gray-300 rounded-md bg-gray-50 min-h-[42px]">
+                        <KeywordCombobox
+                            suggestions={suggestions}
+                            selected={kws}
+                            onSelect={addKw}
+                            onSubmitText={handleSubmitText}
+                            testIdPrefix="evolution-keyword"
+                            placeholder="Buscar ou adicionar palavra-chave"
+                        >
                             {kws.map((kw, i) => (
-                                <span key={kw} className="flex items-center gap-1 bg-white border border-gray-200 shadow-sm px-2 py-1 rounded-md text-sm text-gray-700">
+                                <span key={kw} data-testid="evolution-keyword-chip" className="flex items-center gap-1 bg-white border border-gray-200 shadow-sm px-2 py-1 rounded-md text-sm text-gray-700">
                                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: colors[i % colors.length] }}></div>
                                     {kw}
-                                    <button onClick={() => handleRemoveKw(kw)} className="text-gray-400 hover:text-red-500 ml-1">&times;</button>
+                                    <button onClick={() => handleRemoveKw(kw)} aria-label={`Remover ${kw}`} className="text-gray-400 hover:text-red-500 ml-1">&times;</button>
                                 </span>
                             ))}
-                            <input
-                                type="text"
-                                list="keywords-suggestions"
-                                value={inputValue}
-                                onChange={(e) => setInputValue(e.target.value)}
-                                onKeyDown={handleAddKw}
-                                placeholder="Adicionar + Enter"
-                                className="flex-1 bg-transparent border-none focus:ring-0 text-sm min-w-[150px] p-1 outline-none"
-                            />
-                            <datalist id="keywords-suggestions">
-                                {availableKeywords.map(kw => <option key={kw} value={kw} />)}
-                            </datalist>
-                        </div>
+                        </KeywordCombobox>
                     </div>
 
                     {(viewMode === 'grade' || viewMode === 'region') && (
@@ -570,58 +576,45 @@ const KeywordEvolutionSection = () => {
 };
 
 
-const KeywordParetoSection = () => {
-    const [paretoData, setParetoData] = useState([]);
-    const [loading, setLoading] = useState(true);
+// Pareto usa só o topo do ranking geral carregado pelo pai
+const PARETO_MAX_KEYWORDS = 100;
+
+const KeywordParetoSection = ({ keywords, totalOccurrences, totalPublications }) => {
     const [limit, setLimit] = useState(20);
     const [viewMode, setViewMode] = useState('chart');
     const [metricMode, setMetricMode] = useState('frequency'); // 'frequency' or 'presence'
     const [showLabels, setShowLabels] = useState(false);
 
-    useEffect(() => {
-        const loadPareto = async () => {
-            try {
-                setLoading(true);
-                const stats = await getKeywordsStats(100);
-                
-                const mergedKwsMap = new Map();
-                stats.keywords.forEach(k => {
-                    const norm = normalizeKw(k.palavra);
-                    if (mergedKwsMap.has(norm)) {
-                        const existing = mergedKwsMap.get(norm);
-                        existing.frequencia += k.frequencia;
-                    } else {
-                        mergedKwsMap.set(norm, { ...k, palavra: norm });
-                    }
-                });
-                const allKws = Array.from(mergedKwsMap.values()).sort((a, b) => b.frequencia - a.frequencia);
-                
-                const totalSum = stats.total_occurrences || allKws.reduce((acc, curr) => acc + curr.frequencia, 0);
-                const totalPubs = stats.total_publications || 1;
-
-                let runningSum = 0;
-                const processed = allKws.map(item => {
-                    const individualPercentage = (item.frequencia / totalSum) * 100;
-                    const presencaPercentage = (item.frequencia / totalPubs) * 100;
-                    runningSum += item.frequencia;
-                    const cumulativePercentage = (runningSum / totalSum) * 100;
-                    return {
-                        ...item,
-                        individualPercentage: Number(individualPercentage.toFixed(2)),
-                        presencaPercentage: Number(presencaPercentage.toFixed(2)),
-                        cumulativePercentage: Number(cumulativePercentage.toFixed(2))
-                    };
-                });
-
-                setParetoData(processed);
-            } catch (e) {
-                console.error("Failed to load pareto data", e);
-            } finally {
-                setLoading(false);
+    const paretoData = useMemo(() => {
+        const mergedKwsMap = new Map();
+        keywords.slice(0, PARETO_MAX_KEYWORDS).forEach(k => {
+            const norm = normalizeKw(k.palavra);
+            if (mergedKwsMap.has(norm)) {
+                const existing = mergedKwsMap.get(norm);
+                existing.frequencia += k.frequencia;
+            } else {
+                mergedKwsMap.set(norm, { ...k, palavra: norm });
             }
-        };
-        loadPareto();
-    }, []);
+        });
+        const allKws = Array.from(mergedKwsMap.values()).sort((a, b) => b.frequencia - a.frequencia);
+
+        const totalSum = totalOccurrences || allKws.reduce((acc, curr) => acc + curr.frequencia, 0);
+        const totalPubs = totalPublications || 1;
+
+        let runningSum = 0;
+        return allKws.map(item => {
+            const individualPercentage = (item.frequencia / totalSum) * 100;
+            const presencaPercentage = (item.frequencia / totalPubs) * 100;
+            runningSum += item.frequencia;
+            const cumulativePercentage = (runningSum / totalSum) * 100;
+            return {
+                ...item,
+                individualPercentage: Number(individualPercentage.toFixed(2)),
+                presencaPercentage: Number(presencaPercentage.toFixed(2)),
+                cumulativePercentage: Number(cumulativePercentage.toFixed(2))
+            };
+        });
+    }, [keywords, totalOccurrences, totalPublications]);
 
     const chartData = paretoData.slice(0, limit);
     const vitalFewIndex = chartData.findIndex(d => d.cumulativePercentage >= 80);
@@ -782,11 +775,7 @@ const KeywordParetoSection = () => {
             </div>
 
             <div className="px-1 py-6">
-                {loading ? (
-                    <div className="flex justify-center items-center h-[400px]">
-                        <Spinner />
-                    </div>
-                ) : viewMode === 'chart' ? (
+                {viewMode === 'chart' ? (
                     <div id="pareto-chart-container" style={{ height: '600px' }} className="w-full">
                         <ResponsiveContainer width="100%" height="100%">
                             <ComposedChart data={chartData} margin={{ top: 20, right: 60, left: 60, bottom: (limit >= 20 ? 80 : 40) }}>
@@ -972,17 +961,46 @@ const KeywordParetoSection = () => {
 
 
 
-// Maior opção do seletor "Exibir Top" — buscada uma vez e fatiada no cliente
-const KEYWORDS_MAX_LIMIT = 500;
+// 0 = ranking completo (mesma chamada, em cache no servidor, da seção de evolução temporal)
+const KEYWORDS_ALL = 0;
+const KEYWORDS_PAGE_SIZE = 15;
 
 const PalavrasChave = ({ filters, refreshKey }) => {
 
     const [loading, setLoading] = useState(true);
     const [allKeywords, setAllKeywords] = useState([]);
     const [totalKeywords, setTotalKeywords] = useState(0);
+    const [keywordsTotals, setKeywordsTotals] = useState({ occurrences: 0, publications: 0 });
     const [limit, setLimit] = useState(50);
-    // O Top N é só um corte sobre o ranking já carregado (não refaz request)
+    // Top N (gráfico), busca e paginação (tabela) só recortam o ranking já carregado (não refazem request)
     const keywordsData = useMemo(() => allKeywords.slice(0, limit), [allKeywords, limit]);
+    const [searchInput, setSearchInput] = useState('');
+    const [appliedSearch, setAppliedSearch] = useState('');
+    const [page, setPage] = useState(1);
+    const indexedKeywords = useMemo(
+        () => allKeywords.map(row => ({ row, folded: foldText(row.palavra) })),
+        [allKeywords]
+    );
+    const filteredKeywords = useMemo(() => {
+        const term = foldText(appliedSearch.trim());
+        if (!term) return allKeywords;
+        return indexedKeywords.filter(k => k.folded.includes(term)).map(k => k.row);
+    }, [allKeywords, indexedKeywords, appliedSearch]);
+    const filteredFrequencySum = useMemo(
+        () => filteredKeywords.reduce((sum, row) => sum + row.frequencia, 0),
+        [filteredKeywords]
+    );
+    const totalPages = Math.max(1, Math.ceil(filteredKeywords.length / KEYWORDS_PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const pageKeywords = useMemo(
+        () => filteredKeywords.slice((currentPage - 1) * KEYWORDS_PAGE_SIZE, currentPage * KEYWORDS_PAGE_SIZE),
+        [filteredKeywords, currentPage]
+    );
+    const handleKeywordSearch = (e) => {
+        e.preventDefault();
+        setAppliedSearch(searchInput);
+        setPage(1);
+    };
     const [viewMode, setViewMode] = useState('table');
     const [rawKeywordsByPpg, setRawKeywordsByPpg] = useState([]);
     const [selectedPpgLabel, setSelectedPpgLabel] = useState("");
@@ -1033,12 +1051,13 @@ const PalavrasChave = ({ filters, refreshKey }) => {
         const loadData = async () => {
             try {
                 const [general, byPpg, byYear] = await Promise.all([
-                    getKeywordsStats(KEYWORDS_MAX_LIMIT),
+                    getKeywordsStats(KEYWORDS_ALL),
                     getKeywordsByPPG(),
                     getKeywordsByYear()
                 ]);
                 setAllKeywords(general.keywords);
                 setTotalKeywords(general.total);
+                setKeywordsTotals({ occurrences: general.total_occurrences, publications: general.total_publications });
                 setRawKeywordsByPpg(byPpg);
                 setKeywordsByYear(byYear);
 
@@ -1696,8 +1715,12 @@ const PalavrasChave = ({ filters, refreshKey }) => {
 
     return (
         <div className="space-y-6">
-            <KeywordEvolutionSection />
-            <KeywordParetoSection />
+            <KeywordEvolutionSection keywords={allKeywords} />
+            <KeywordParetoSection
+                keywords={allKeywords}
+                totalOccurrences={keywordsTotals.occurrences}
+                totalPublications={keywordsTotals.publications}
+            />
             <div className="bg-white rounded-lg shadow mb-8">
                 <div className="p-6 border-b border-gray-200 flex justify-between items-center sm:flex-row flex-col gap-4">
                     <div className="flex items-center gap-4">
@@ -1718,60 +1741,105 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                 <ChartIcon size={18} />
                             </button>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <label htmlFor="limit-select" className="text-sm text-gray-600 font-medium">Exibir Top:</label>
-                            <select
-                                id="limit-select"
-                                data-testid="keywords-general-limit"
-                                value={limit}
-                                onChange={(e) => setLimit(Number(e.target.value))}
-                                className="block w-24 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
-                            >
-                                <option value={10}>10</option>
-                                <option value={20}>20</option>
-                                <option value={50}>50</option>
-                                <option value={100}>100</option>
-                                <option value={200}>200</option>
-                                <option value={500}>500</option>
-                            </select>
-                        </div>
+                        {viewMode === 'chart' && (
+                            <div className="flex items-center gap-2">
+                                <label htmlFor="limit-select" className="text-sm text-gray-600 font-medium">Exibir Top:</label>
+                                <select
+                                    id="limit-select"
+                                    data-testid="keywords-general-limit"
+                                    value={limit}
+                                    onChange={(e) => setLimit(Number(e.target.value))}
+                                    className="block w-24 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                >
+                                    <option value={10}>10</option>
+                                    <option value={20}>20</option>
+                                    <option value={50}>50</option>
+                                    <option value={100}>100</option>
+                                    <option value={200}>200</option>
+                                    <option value={500}>500</option>
+                                </select>
+                            </div>
+                        )}
                     </div>
                     <ActionButtons
-                        onCsv={() => exportToCSV([
-                            ['Palavra', 'Frequência'],
-                            ...keywordsData.map(row => [row.palavra, row.frequencia])
-                        ], `palavras_chave_top_${limit}`)}
-                        onImage={() => exportToImage(viewMode === 'table' ? 'table-keywords-general' : 'chart-keywords-general', `palavras_chave_top_${limit}`)}
+                        onCsv={() => viewMode === 'table'
+                            ? exportToCSV([
+                                ['Palavra', 'Frequência'],
+                                ...filteredKeywords.map(row => [row.palavra, row.frequencia])
+                            ], appliedSearch.trim() ? 'palavras_chave_busca' : 'palavras_chave')
+                            : exportToCSV([
+                                ['Palavra', 'Frequência'],
+                                ...keywordsData.map(row => [row.palavra, row.frequencia])
+                            ], `palavras_chave_top_${limit}`)}
+                        onImage={() => exportToImage(viewMode === 'table' ? 'table-keywords-general' : 'chart-keywords-general', viewMode === 'table' ? 'palavras_chave_pagina' : `palavras_chave_top_${limit}`)}
                     />
                 </div>
                 {viewMode === 'table' ? (
-                    <div id="table-keywords-general" className="overflow-x-auto p-6 bg-white">
-                        <div className="mb-4 flex items-center justify-between">
+                    <div data-testid="keywords-general-table-view">
+                        <div className="px-6 pt-6 flex items-center justify-between gap-4 flex-wrap">
+                            <form
+                                onSubmit={handleKeywordSearch}
+                                role="search"
+                                className="relative w-full max-w-md"
+                            >
+                                <input
+                                    type="text"
+                                    data-testid="keywords-general-search"
+                                    aria-label="Buscar palavra-chave"
+                                    value={searchInput}
+                                    onChange={(e) => setSearchInput(e.target.value)}
+                                    placeholder="Buscar palavra-chave (Enter para filtrar)"
+                                    className="block w-full pl-3 pr-10 py-1.5 text-sm border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                                />
+                                <button
+                                    type="submit"
+                                    data-testid="keywords-general-search-btn"
+                                    title="Buscar"
+                                    aria-label="Buscar"
+                                    className="absolute inset-y-0 right-0 px-3 flex items-center text-gray-500 hover:text-blue-600"
+                                >
+                                    <SearchIcon size={16} />
+                                </button>
+                            </form>
                             <div className="text-sm text-gray-600 bg-blue-50 px-3 py-1 rounded-full border border-blue-100 font-medium">
                                 Total de Palavras-Chave únicas encontradas: <span className="text-blue-700 font-bold">{totalKeywords.toLocaleString('pt-BR')}</span>
                             </div>
                         </div>
-                        <table data-testid="keywords-general-table" className="min-w-full divide-y divide-gray-200 border border-gray-200">
-                            <thead className="bg-gray-50">
-                                <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Palavra-chave</th>
-                                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Frequência (aparições)</th>
-                                </tr>
-                            </thead>
-                            <tbody className="bg-white divide-y divide-gray-200">
-                                {keywordsData.map((row, idx) => (
-                                    <tr key={idx} data-testid="keywords-general-row" className="hover:bg-gray-50">
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 border border-gray-200">{row.palavra}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">{row.frequencia}</td>
-                                    </tr>
-                                ))}
-                                {keywordsData.length === 0 && (
+                        <div id="table-keywords-general" className="overflow-x-auto px-6 pt-4 pb-6 bg-white">
+                            <table data-testid="keywords-general-table" className="min-w-full divide-y divide-gray-200 border border-gray-200">
+                                <thead className="bg-gray-50">
                                     <tr>
-                                        <td colSpan="2" className="px-6 py-8 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">Nenhuma palavra-chave encontrada.</td>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Palavra-chave</th>
+                                        <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Frequência (aparições)</th>
                                     </tr>
-                                )}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="bg-white divide-y divide-gray-200">
+                                    <tr data-testid="keywords-general-total-row" className="bg-blue-100">
+                                        <td className="px-6 py-3 whitespace-nowrap text-sm font-bold text-blue-900 border border-gray-200">Total</td>
+                                        <td data-testid="keywords-general-total-value" className="px-6 py-3 whitespace-nowrap text-sm text-center font-bold text-blue-900 border border-gray-200">{filteredFrequencySum.toLocaleString('pt-BR')}</td>
+                                    </tr>
+                                    {pageKeywords.map((row) => (
+                                        <tr key={row.palavra} data-testid="keywords-general-row" className="hover:bg-gray-50">
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 border border-gray-200">{row.palavra}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">{row.frequencia}</td>
+                                        </tr>
+                                    ))}
+                                    {filteredKeywords.length === 0 && (
+                                        <tr>
+                                            <td colSpan="2" className="px-6 py-8 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">Nenhuma palavra-chave encontrada.</td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="px-6 pb-6">
+                            <Pagination
+                                currentPage={currentPage}
+                                totalCount={filteredKeywords.length}
+                                pageSize={KEYWORDS_PAGE_SIZE}
+                                onPageChange={setPage}
+                            />
+                        </div>
                     </div>
                 ) : (
                     <KeywordsChart />
