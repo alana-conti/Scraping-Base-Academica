@@ -364,7 +364,7 @@ test.describe('Análises (/analises)', () => {
     // Tipo de gráfico é um seletor e cabe na mesma linha dos demais controles
     const chartType = page.getByTestId('evolution-chart-type');
     await expect(chartType).toHaveValue('comparison');
-    await expect(chartType.locator('option')).toHaveText(['Comparação Temporal', 'Frequência Total', 'Por Nota CAPES', 'Por Região']);
+    await expect(chartType.locator('option')).toHaveText(['Comparação Temporal', 'Comparação Temporal (%)', 'Frequência Total', 'Por Nota CAPES', 'Por Região']);
     const typeBox = await chartType.boundingBox();
     for (const box of [
       await page.getByTestId('evolution-group-by').boundingBox(),
@@ -428,6 +428,143 @@ test.describe('Análises (/analises)', () => {
     await page.getByTestId('evolution-group-year').click();
     await expect(chart.locator('.recharts-line')).toHaveCount(3);
     await expect(page.getByTestId('evolution-partial-note')).toHaveCount(0);
+  });
+
+  test('evolução temporal: Comparação Temporal (%) divide pelos trabalhos com palavras-chave, por ano e por década', async ({ page }) => {
+    const keywords = ['alfa', 'beta'].map((palavra, i) => ({ palavra, frequencia: 100 - i }));
+    const kw = (total) => ({ total, grades: {}, regions: {} });
+    // alfa: 1/2/10/5 trabalhos; beta: 0/4/0/5 (beta ausente nos anos sem ocorrência)
+    const evo = [
+      { year: 2018, keywords: { alfa: kw(1) } },
+      { year: 2019, keywords: { alfa: kw(2), beta: kw(4) } },
+      { year: 2020, keywords: { alfa: kw(10) } },
+      { year: 2021, keywords: { alfa: kw(5), beta: kw(5) } },
+    ];
+    // Denominador: trabalhos com palavras-chave por ano (2010s = 30, 2020s = 90)
+    const pubsByYear = [{ year: 2018, total: 10 }, { year: 2019, total: 20 }, { year: 2020, total: 40 }, { year: 2021, total: 50 }];
+
+    await page.route(
+      (url) => url.pathname.startsWith('/analytics/keywords') || url.pathname === '/analytics/publications-by-year',
+      (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === '/analytics/keywords') return route.fulfill({ json: { keywords, total: keywords.length } });
+        if (pathname === '/analytics/keywords-evolution') return route.fulfill({ json: evo });
+        if (pathname === '/analytics/publications-by-year') return route.fulfill({ json: pubsByYear });
+        return route.fulfill({ json: [] });
+      }
+    );
+
+    await page.goto('/analises');
+    await page.getByTestId('aspect-palavras_chave').click();
+
+    const chart = page.getByTestId('keyword-evolution-chart');
+    const labels = chart.locator('.recharts-label-list text');
+    await page.getByTestId('evolution-chart-type').selectOption('percent');
+
+    // Por ano: uma linha por palavra, eixo Y em %, sem a opção "Exibir total"
+    await expect(chart.locator('.recharts-line')).toHaveCount(2);
+    await expect(chart.getByText('Trabalhos com o termo (%)')).toBeVisible();
+    await expect(page.getByTestId('evolution-show-total')).toHaveCount(0);
+    await expect(page.getByTestId('evolution-percent-note')).toContainText('trabalhos com palavras-chave preenchidas');
+    await page.getByLabel('Exibir valores nos pontos').check();
+    // alfa: 10% / 10% / 25% / 10%; beta: 0% / 20% / 0% / 10%
+    await expect(labels.filter({ hasText: /^25%$/ })).toHaveCount(1);
+    await expect(labels.filter({ hasText: /^20%$/ })).toHaveCount(1);
+    await expect(labels.filter({ hasText: /^10%$/ })).toHaveCount(4);
+    await expect(labels.filter({ hasText: /^0%$/ })).toHaveCount(2);
+
+    // Por década: soma o numerador e o denominador antes de dividir (não é média dos anos)
+    await page.getByTestId('evolution-group-decade').click();
+    await expect(chart.locator('.recharts-bar')).toHaveCount(2);
+    await expect(chart.locator('svg text').filter({ hasText: /^\d{4}-\d{4}\*?$/ })).toHaveText(['2010-2019*', '2020-2029*']);
+    // alfa: 3/30 = 10% e 15/90 = 16.67%; beta: 4/30 = 13.33% e 5/90 = 5.56%
+    for (const value of ['10%', '16.67%', '13.33%', '5.56%']) {
+      await expect(labels.filter({ hasText: new RegExp(`^${value}$`) })).toHaveCount(1);
+    }
+    await chart.locator('.recharts-bar-rectangle').last().hover();
+    await expect(chart.locator('.recharts-tooltip-wrapper')).toContainText('90 trabalhos com palavras-chave');
+    await expect(page.getByTestId('evolution-partial-note')).toContainText('2020-2029 (dados de 2020 a 2021)');
+  });
+
+  test('evolução temporal: Comparação Temporal (%) exibe a série "qualquer das palavras" (cada trabalho conta uma vez)', async ({ page }) => {
+    const keywords = ['alfa', 'beta'].map((palavra, i) => ({ palavra, frequencia: 100 - i }));
+    const kw = (total) => ({ total, grades: {}, regions: {} });
+    // any < alfa + beta nos anos em que algum trabalho tem as duas palavras
+    const evo = [
+      { year: 2018, any: 1, keywords: { alfa: kw(1) } },
+      { year: 2019, any: 5, keywords: { alfa: kw(2), beta: kw(4) } },
+      { year: 2020, any: 10, keywords: { alfa: kw(10) } },
+      { year: 2021, any: 7, keywords: { alfa: kw(5), beta: kw(5) } },
+    ];
+    const pubsByYear = [{ year: 2018, total: 10 }, { year: 2019, total: 20 }, { year: 2020, total: 40 }, { year: 2021, total: 50 }];
+
+    await page.route(
+      (url) => url.pathname.startsWith('/analytics/keywords') || url.pathname === '/analytics/publications-by-year',
+      (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === '/analytics/keywords') return route.fulfill({ json: { keywords, total: keywords.length } });
+        if (pathname === '/analytics/keywords-evolution') return route.fulfill({ json: evo });
+        if (pathname === '/analytics/publications-by-year') return route.fulfill({ json: pubsByYear });
+        return route.fulfill({ json: [] });
+      }
+    );
+
+    await page.goto('/analises');
+    await page.getByTestId('aspect-palavras_chave').click();
+
+    const chart = page.getByTestId('keyword-evolution-chart');
+    const labels = chart.locator('.recharts-label-list text');
+
+    // A opção só existe no gráfico %
+    await expect(page.getByTestId('evolution-show-any')).toHaveCount(0);
+    await page.getByTestId('evolution-chart-type').selectOption('percent');
+    await expect(chart.locator('.recharts-line')).toHaveCount(2);
+    await page.getByLabel('Exibir qualquer das palavras').check();
+
+    // Por ano: linha preta extra; 2021 = 7/50 = 14% (alfa e beta somam 10 trabalhos, mas 3 têm as duas)
+    const anyLine = chart.locator('.recharts-line path.recharts-curve[stroke="#000000"]');
+    await expect(chart.locator('.recharts-line')).toHaveCount(3);
+    await expect(anyLine).toHaveCount(1);
+    await expect(chart.locator('.recharts-legend-item-text', { hasText: 'Qualquer das palavras' })).toBeVisible();
+    await expect(page.getByTestId('evolution-percent-note')).toContainText('conta cada trabalho uma vez');
+    await page.getByLabel('Exibir valores nos pontos').check();
+    await expect(labels.filter({ hasText: /^14%$/ })).toHaveCount(1);
+
+    // Por década: soma antes de dividir. any: (1+5)/30 = 20% e (10+7)/90 = 18.89%
+    await page.getByTestId('evolution-group-decade').click();
+    await expect(chart.locator('.recharts-bar')).toHaveCount(3);
+    await expect(labels.filter({ hasText: /^20%$/ })).toHaveCount(1);
+    await expect(labels.filter({ hasText: /^18\.89%$/ })).toHaveCount(1);
+
+    // Desmarcar remove a série; trocar de gráfico esconde a opção
+    await page.getByLabel('Exibir qualquer das palavras').uncheck();
+    await expect(chart.locator('.recharts-bar')).toHaveCount(2);
+    await page.getByTestId('evolution-chart-type').selectOption('comparison');
+    await expect(page.getByTestId('evolution-show-any')).toHaveCount(0);
+  });
+
+  test('evolução temporal: Comparação Temporal (%) avisa quando o total por ano não carrega', async ({ page }) => {
+    const keywords = ['alfa'].map((palavra) => ({ palavra, frequencia: 10 }));
+    await page.route(
+      (url) => url.pathname.startsWith('/analytics/keywords') || url.pathname === '/analytics/publications-by-year',
+      (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === '/analytics/keywords') return route.fulfill({ json: { keywords, total: keywords.length } });
+        if (pathname === '/analytics/keywords-evolution') {
+          return route.fulfill({ json: [{ year: 2020, keywords: { alfa: { total: 1, grades: {}, regions: {} } } }] });
+        }
+        if (pathname === '/analytics/publications-by-year') return route.fulfill({ status: 500, json: {} });
+        return route.fulfill({ json: [] });
+      }
+    );
+
+    await page.goto('/analises');
+    await page.getByTestId('aspect-palavras_chave').click();
+    await page.getByTestId('evolution-chart-type').selectOption('percent');
+    await expect(page.getByTestId('evolution-percent-unavailable')).toBeVisible();
+    // Os demais gráficos seguem funcionando
+    await page.getByTestId('evolution-chart-type').selectOption('comparison');
+    await expect(page.getByTestId('keyword-evolution-chart').locator('.recharts-line')).toHaveCount(1);
   });
 
   test('evolução temporal: "Exibir total" adiciona linha preta com a soma das palavras', async ({ page }) => {

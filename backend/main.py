@@ -1393,6 +1393,11 @@ def analytics_keywords_evolution(
     return crud.get_analytics_keyword_evolution(db, keywords)
 
 
+@app.get("/analytics/publications-by-year")
+def analytics_publications_by_year(db: Session = Depends(get_db)):
+    return crud.get_analytics_publications_by_year(db)
+
+
 @app.get("/analytics/sample")
 def analytics_sample(db: Session = Depends(get_db)):
     return crud.get_analytics_sample(db)

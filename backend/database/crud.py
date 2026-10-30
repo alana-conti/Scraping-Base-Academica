@@ -1327,6 +1327,8 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
     )
 
     evolution_data = {}
+    # Trabalhos por ano com pelo menos uma das palavras pedidas (cada trabalho conta 1x, ao contrário da soma por palavra)
+    any_by_year = {}
 
     # Regiões padrão para inicialização
     all_regions = ["NORTE", "NORDESTE", "CENTRO-OESTE", "SUDESTE", "SUL"]
@@ -1357,6 +1359,8 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
         if kw_str and kw_str not in ["N/A", "n/a", ""]:
             # Separador estrito ; solicitado
             pub_kws = {normalizer.normalize(k) for k in kw_str.split(";") if k.strip()}
+            if pub_kws & req_keywords:
+                any_by_year[ano_int] = any_by_year.get(ano_int, 0) + 1
             for normalized in pub_kws:
                 if normalized in req_keywords:
                     # Found a match!
@@ -1381,6 +1385,7 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
         result.append(
             {
                 "year": min_year - 1,
+                "any": 0,
                 "keywords": {
                     display_name: {
                         "total": 0,
@@ -1398,9 +1403,41 @@ def get_analytics_keyword_evolution(db: Session, keywords: list[str]):
             kw_data["total"] for kw_data in evolution_data[ano].values()
         )
         if total_in_year > 0:
-            result.append({"year": ano, "keywords": evolution_data[ano]})
+            result.append(
+                {
+                    "year": ano,
+                    "any": any_by_year.get(ano, 0),
+                    "keywords": evolution_data[ano],
+                }
+            )
 
     return result
+
+
+@analytics_cached
+def get_analytics_publications_by_year(db: Session):
+    """Trabalhos por ano com palavras-chave preenchidas (denominador do % da evolução temporal).
+
+    Usa os mesmos joins/filtros de get_analytics_keyword_evolution, para que
+    numerador (trabalhos com o termo) e denominador sejam do mesmo universo.
+    """
+    from sqlalchemy import func
+
+    rows = (
+        db.query(models.Publication.ano, func.count(models.Publication.id))
+        .join(models.PPG, models.PPG.id == models.Publication.ppg_id)
+        .join(models.University, models.PPG.university_id == models.University.id)
+        .filter(
+            models.Publication.ano.isnot(None),
+            models.Publication.palavras_chave.isnot(None),
+            func.trim(models.Publication.palavras_chave) != "",
+            func.upper(func.trim(models.Publication.palavras_chave)) != "N/A",
+        )
+        .group_by(models.Publication.ano)
+        .order_by(models.Publication.ano)
+        .all()
+    )
+    return [{"year": int(ano), "total": total} for ano, total in rows]
 
 
 @analytics_cached

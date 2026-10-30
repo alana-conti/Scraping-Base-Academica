@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Card from './Card';
 import Spinner from './Spinner';
-import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade, getKeywordsByRegion, getKeywordEvolution } from '../services/api';
+import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade, getKeywordsByRegion, getKeywordEvolution, getPublicationsByYear } from '../services/api';
 import html2canvas from 'html2canvas';
 import { ComposedChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, Cell } from 'recharts';
 import { Table as TableIcon, BarChart3 as ChartIcon, Type as LabelsIcon, Search as SearchIcon } from 'lucide-react';
@@ -105,14 +105,31 @@ const normalizeEvoData = (data) => {
 
 // Chave interna da série "soma das palavras selecionadas" (evita colisão com uma palavra-chave "Total")
 const EVO_TOTAL_KEY = '__total__';
+// Chave interna da série "trabalhos com qualquer das palavras" (gráfico %)
+const EVO_ANY_KEY = '__any__';
 
 // Tipos de gráfico da evolução temporal (para adicionar um novo: incluir aqui e tratar o novo valor no render do gráfico)
 const EVO_CHART_TYPES = [
     { value: 'comparison', label: 'Comparação Temporal' },
+    { value: 'percent', label: 'Comparação Temporal (%)' },
     { value: 'total', label: 'Frequência Total' },
     { value: 'grade', label: 'Por Nota CAPES' },
     { value: 'region', label: 'Por Região' },
 ];
+
+// Marcas do eixo X por ano: de 5 em 5; se o intervalo for menor que isso, todos os anos
+const buildYearTicks = (min, max) => {
+    const ticks = [];
+    if (min > 0) {
+        for (let y = Math.ceil(min / 5) * 5; y <= max; y += 5) ticks.push(y);
+        if (ticks.length === 0) {
+            for (let y = min; y <= max; y++) ticks.push(y);
+        }
+    }
+    return ticks;
+};
+
+const formatPercent = (value) => `${value}%`;
 
 const sumCounts = (target, source) => {
     Object.entries(source || {}).forEach(([key, n]) => {
@@ -120,14 +137,17 @@ const sumCounts = (target, source) => {
     });
 };
 
-// Soma os anos de cada década (totais, notas e regiões são aditivos).
+// Soma os anos de cada década (totais, notas, regiões e trabalhos por ano são aditivos).
 // Década é "parcial" quando os dados não cobrem os 10 anos (tipicamente a primeira e a última).
 const groupEvolutionByDecade = (items, minYear, maxYear) => {
     const buckets = new Map();
     items.forEach(item => {
         const start = Math.floor(Number(item.year) / 10) * 10;
-        if (!buckets.has(start)) buckets.set(start, {});
-        const bucketKeywords = buckets.get(start);
+        if (!buckets.has(start)) buckets.set(start, { keywords: {}, publications: 0, any: 0 });
+        const bucket = buckets.get(start);
+        bucket.publications += item.publications || 0;
+        bucket.any += item.any || 0;
+        const bucketKeywords = bucket.keywords;
         Object.entries(item.keywords || {}).forEach(([kw, value]) => {
             if (!bucketKeywords[kw]) bucketKeywords[kw] = { total: 0, grades: {}, regions: {} };
             bucketKeywords[kw].total += value.total || 0;
@@ -137,7 +157,7 @@ const groupEvolutionByDecade = (items, minYear, maxYear) => {
     });
     return [...buckets.entries()]
         .sort(([a], [b]) => a - b)
-        .map(([start, keywords]) => {
+        .map(([start, { keywords, publications, any }]) => {
             const end = start + 9;
             const partial = minYear > start || maxYear < end;
             const from = Math.max(start, minYear);
@@ -149,6 +169,8 @@ const groupEvolutionByDecade = (items, minYear, maxYear) => {
                 partial,
                 coverage: from === to ? `dados de ${from}` : `dados de ${from} a ${to}`,
                 keywords,
+                publications,
+                any,
             };
         });
 };
@@ -157,10 +179,12 @@ const groupEvolutionByDecade = (items, minYear, maxYear) => {
 const KeywordEvolutionSection = ({ keywords }) => {
     const [kws, setKws] = useState([]);
     const [evoData, setEvoData] = useState([]);
+    const [pubsByYear, setPubsByYear] = useState({}); // { ano: trabalhos com palavras-chave } (denominador do %)
     const [loadingEvo, setLoadingEvo] = useState(true);
     const [viewMode, setViewMode] = useState('comparison');
     const [showLabels, setShowLabels] = useState(false);
     const [showTotal, setShowTotal] = useState(false);
+    const [showAny, setShowAny] = useState(false);
     const [groupBy, setGroupBy] = useState('year');
     const [targetKw, setTargetKw] = useState('');
 
@@ -186,8 +210,12 @@ const KeywordEvolutionSection = ({ keywords }) => {
                 setKws(top5);
                 if (top5.length > 0) {
                     setTargetKw(top5[0]);
-                    const data = await getKeywordEvolution(top5.map(denormalizeKw));
+                    const [data, pubs] = await Promise.all([
+                        getKeywordEvolution(top5.map(denormalizeKw)),
+                        getPublicationsByYear().catch(() => []),
+                    ]);
                     setEvoData(normalizeEvoData(data));
+                    setPubsByYear(Object.fromEntries(pubs.map(p => [Number(p.year), p.total])));
                 }
             } catch (e) {
                 console.error("Failed to load keyword evolution", e);
@@ -297,18 +325,40 @@ const KeywordEvolutionSection = ({ keywords }) => {
         return obj;
     });
 
-    const evenYearTicks = [];
-    if (minYear > 0) {
-        const start = Math.ceil(minYear / 5) * 5;
-        for (let y = start; y <= maxYear; y += 5) {
-            evenYearTicks.push(y);
+    const evenYearTicks = buildYearTicks(minYear, maxYear);
+
+    // % = trabalhos com o termo / trabalhos com palavras-chave no período (década: soma antes de dividir).
+    // A faixa de anos vem do denominador (não só dos anos em que o termo aparece), para a % da primeira década não ser inflada.
+    const pubYears = Object.keys(pubsByYear).map(Number);
+    const hasPercentBase = pubYears.length > 0;
+    const percentMinYear = hasPercentBase ? Math.min(...pubYears) : 0;
+    const percentMaxYear = hasPercentBase ? Math.max(...pubYears) : 0;
+    const buildPercentPeriods = () => {
+        if (!hasPercentBase) return [];
+        const evoByYear = new Map(evoData.map(d => [Number(d.year), d]));
+        const items = [];
+        for (let y = percentMinYear; y <= percentMaxYear; y++) {
+            const evoItem = evoByYear.get(y);
+            items.push({ year: y, publications: pubsByYear[y] || 0, any: evoItem?.any || 0, keywords: evoItem?.keywords || {} });
         }
-        if (evenYearTicks.length === 0) {
-            for (let y = minYear; y <= maxYear; y++) {
-                evenYearTicks.push(y);
-            }
-        }
-    }
+        return isDecade ? groupEvolutionByDecade(items, percentMinYear, percentMaxYear) : items;
+    };
+    const percentPeriods = buildPercentPeriods();
+    const percentChartData = percentPeriods.map(item => {
+        const notes = [item.partial ? `Período parcial: ${item.coverage}` : null, `${item.publications} trabalhos com palavras-chave`];
+        const obj = { year: item.year, periodNote: notes.filter(Boolean).join(' · ') };
+        kws.forEach(k => {
+            const n = item.keywords[k]?.total || 0;
+            obj[k] = item.publications > 0 ? Math.round((n / item.publications) * 10000) / 100 : 0;
+        });
+        if (showAny) obj[EVO_ANY_KEY] = item.publications > 0 ? Math.round((item.any / item.publications) * 10000) / 100 : 0;
+        return obj;
+    });
+    const percentSeries = [
+        ...kws.map((kw, i) => ({ key: kw, name: kw, color: colors[i % colors.length] })),
+        ...(showAny ? [{ key: EVO_ANY_KEY, name: 'Qualquer das palavras', color: '#000000', isTotal: true }] : []),
+    ];
+    const activePartialPeriods = viewMode === 'percent' ? percentPeriods.filter(item => item.partial) : partialPeriods;
 
     const totalKeywordsFrequency = kws.map(kw => {
         const total = evoData.reduce((acc, curr) => acc + (curr.keywords[kw]?.total || 0), 0);
@@ -340,11 +390,12 @@ const KeywordEvolutionSection = ({ keywords }) => {
     };
 
     // Anos: linhas (tendência). Décadas: barras agrupadas (poucos pontos).
-    const renderTimeChart = (data, series) => {
+    const renderTimeChart = (data, series, { yLabel = 'Frequência', ticks = evenYearTicks, valueFormatter } = {}) => {
         const yAxis = (
             <YAxis
                 tick={{ fontSize: 12, fill: '#666' }}
-                label={{ value: 'Frequência', angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
+                tickFormatter={valueFormatter}
+                label={{ value: yLabel, angle: -90, position: 'left', offset: -10, fontSize: 13, fill: '#4b5563', fontWeight: 500, textAnchor: 'middle' }}
             />
         );
         const tooltipStyle = { borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' };
@@ -362,11 +413,11 @@ const KeywordEvolutionSection = ({ keywords }) => {
                                 label={{ value: 'Décadas', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
                             />
                             {yAxis}
-                            <Tooltip contentStyle={tooltipStyle} labelFormatter={evoTooltipLabel} cursor={{ fill: '#f8fafc' }} />
+                            <Tooltip contentStyle={tooltipStyle} labelFormatter={evoTooltipLabel} formatter={valueFormatter} cursor={{ fill: '#f8fafc' }} />
                             <Legend wrapperStyle={{ paddingTop: '20px' }} />
                             {series.map(s => (
                                 <Bar key={s.key} dataKey={s.key} name={s.name} fill={s.color} radius={[3, 3, 0, 0]}>
-                                    {showLabels && <LabelList dataKey={s.key} position="top" fontSize={10} fontWeight={s.isTotal ? 'bold' : undefined} fill={s.color} />}
+                                    {showLabels && <LabelList dataKey={s.key} position="top" fontSize={10} fontWeight={s.isTotal ? 'bold' : undefined} fill={s.color} formatter={valueFormatter} />}
                                 </Bar>
                             ))}
                         </BarChart>
@@ -380,13 +431,13 @@ const KeywordEvolutionSection = ({ keywords }) => {
                                 tickMargin={10}
                                 domain={['dataMin', 'dataMax']}
                                 padding={{ left: 0, right: 0 }}
-                                ticks={evenYearTicks}
+                                ticks={ticks}
                                 tickFormatter={(val) => val.toString()}
                                 interval={0}
                                 label={{ value: 'Anos', position: 'insideBottom', offset: -20, fontSize: 13, fill: '#4b5563', fontWeight: 500 }}
                             />
                             {yAxis}
-                            <Tooltip contentStyle={tooltipStyle} />
+                            <Tooltip contentStyle={tooltipStyle} labelFormatter={evoTooltipLabel} formatter={valueFormatter} />
                             <Legend wrapperStyle={{ paddingTop: '20px' }} />
                             {series.map(s => (
                                 <Line
@@ -399,7 +450,7 @@ const KeywordEvolutionSection = ({ keywords }) => {
                                     dot={s.isTotal ? { r: 3, strokeWidth: 1, fill: s.color } : { r: 2.5, strokeWidth: 1 }}
                                     activeDot={{ r: s.isTotal ? 5 : 4 }}
                                 >
-                                    {showLabels && <LabelList dataKey={s.key} position="top" fontSize={10} fontWeight={s.isTotal ? 'bold' : undefined} offset={10} fill={s.color} />}
+                                    {showLabels && <LabelList dataKey={s.key} position="top" fontSize={10} fontWeight={s.isTotal ? 'bold' : undefined} offset={10} fill={s.color} formatter={valueFormatter} />}
                                 </Line>
                             ))}
                         </LineChart>
@@ -461,6 +512,16 @@ const KeywordEvolutionSection = ({ keywords }) => {
                                 onChange={(e) => setShowLabels(e.target.checked)}
                             />
                         </div>
+                        {viewMode === 'percent' && (
+                            <div data-testid="evolution-show-any">
+                                <Checkbox
+                                    id="show-any-toggle"
+                                    label="Exibir qualquer das palavras"
+                                    checked={showAny}
+                                    onChange={(e) => setShowAny(e.target.checked)}
+                                />
+                            </div>
+                        )}
                         {viewMode === 'comparison' && (
                             <div data-testid="evolution-show-total">
                                 <Checkbox
@@ -520,6 +581,18 @@ const KeywordEvolutionSection = ({ keywords }) => {
                     </div>
                 ) : viewMode === 'comparison' ? (
                     renderTimeChart(comparisonChartData, comparisonSeries)
+                ) : viewMode === 'percent' ? (
+                    hasPercentBase ? (
+                        renderTimeChart(percentChartData, percentSeries, {
+                            yLabel: 'Trabalhos com o termo (%)',
+                            ticks: buildYearTicks(percentMinYear, percentMaxYear),
+                            valueFormatter: formatPercent,
+                        })
+                    ) : (
+                        <div data-testid="evolution-percent-unavailable" className="flex justify-center items-center h-[400px] text-gray-400 italic">
+                            Não foi possível carregar o total de trabalhos por ano.
+                        </div>
+                    )
                 ) : viewMode === 'total' ? (
                     <div style={{ height: '400px' }} className="w-full">
                         <ResponsiveContainer width="100%" height="100%">
@@ -581,9 +654,14 @@ const KeywordEvolutionSection = ({ keywords }) => {
                         </ResponsiveContainer>
                     </div>
                 )}
-                {!loadingEvo && kws.length > 0 && viewMode !== 'total' && partialPeriods.length > 0 && (
+                {!loadingEvo && kws.length > 0 && viewMode === 'percent' && hasPercentBase && (
+                    <p data-testid="evolution-percent-note" className="mt-2 text-xs italic text-gray-500">
+                        Percentual sobre os trabalhos com palavras-chave preenchidas em cada período. Períodos com poucos trabalhos oscilam mais.{showAny && ' "Qualquer das palavras" conta cada trabalho uma vez, mesmo que tenha mais de uma delas.'}
+                    </p>
+                )}
+                {!loadingEvo && kws.length > 0 && viewMode !== 'total' && activePartialPeriods.length > 0 && (
                     <p data-testid="evolution-partial-note" className="mt-2 text-xs italic text-gray-500">
-                        * Período parcial: {partialPeriods.map(p => `${p.range} (${p.coverage})`).join('; ')}.
+                        * Período parcial: {activePartialPeriods.map(p => `${p.range} (${p.coverage})`).join('; ')}.
                     </p>
                 )}
             </div>
@@ -596,6 +674,11 @@ const KeywordEvolutionSection = ({ keywords }) => {
                                 [isDecade ? 'Década' : 'Ano', ...kws, ...(showTotal ? ['Total'] : [])],
                                 ...comparisonChartData.map(d => [d.year, ...kws.map(kw => d[kw] || 0), ...(showTotal ? [d[EVO_TOTAL_KEY]] : [])])
                             ], 'evolucao_temporal_comparacao');
+                        } else if (viewMode === 'percent') {
+                            exportToCSV([
+                                [isDecade ? 'Década' : 'Ano', ...kws.map(kw => `${kw} (%)`), ...(showAny ? ['Qualquer das palavras (%)'] : [])],
+                                ...percentChartData.map(d => [d.year, ...kws.map(kw => d[kw] || 0), ...(showAny ? [d[EVO_ANY_KEY]] : [])])
+                            ], 'evolucao_temporal_percentual');
                         } else if (viewMode === 'total') {
                             exportToCSV([
                                 ['Palavra-chave', 'Frequência Total'],

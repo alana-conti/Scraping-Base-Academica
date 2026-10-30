@@ -168,6 +168,12 @@ export const getKeywordEvolution = async (keywords = []) => {
     return response.data;
 };
 
+// Trabalhos com palavras-chave por ano: denominador do % da evolução temporal
+export const getPublicationsByYear = async () => {
+    const response = await api.get('/analytics/publications-by-year');
+    return response.data;
+};
+
 export const getPpgStatsByGrade = async () => {
     const response = await api.get('/analytics/stats-by-grade');
     return response.data;
