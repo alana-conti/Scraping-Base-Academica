@@ -100,12 +100,16 @@ const normalizeEvoData = (data) => {
     });
 };
 
+// Chave interna da série "soma das palavras selecionadas" (evita colisão com uma palavra-chave "Total")
+const EVO_TOTAL_KEY = '__total__';
+
 const KeywordEvolutionSection = () => {
     const [kws, setKws] = useState([]);
     const [evoData, setEvoData] = useState([]);
     const [loadingEvo, setLoadingEvo] = useState(true);
     const [viewMode, setViewMode] = useState('comparison');
     const [showLabels, setShowLabels] = useState(false);
+    const [showTotal, setShowTotal] = useState(false);
     const [targetKw, setTargetKw] = useState('');
     const [inputValue, setInputValue] = useState('');
     const [availableKeywords, setAvailableKeywords] = useState([]);
@@ -188,13 +192,17 @@ const KeywordEvolutionSection = () => {
         }
     }
 
-    const comparisonChartData = continuousData.map(item => {
+    // Total = soma das frequências das palavras selecionadas no ano (uma publicação com 2 delas conta 2x)
+    const comparisonChartData = useMemo(() => continuousData.map(item => {
         const obj = { year: item.year };
+        let sum = 0;
         kws.forEach(k => {
             obj[k] = item.keywords && item.keywords[k] ? item.keywords[k].total : 0;
+            sum += obj[k];
         });
+        if (showTotal) obj[EVO_TOTAL_KEY] = sum;
         return obj;
-    });
+    }), [evoData, kws, showTotal]);
 
     const gradeChartData = continuousData.map(item => {
         const obj = { year: item.year };
@@ -281,13 +289,25 @@ const KeywordEvolutionSection = () => {
                         </button>
                     </div>
 
-                    <div className="bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
-                        <Checkbox
-                            id="show-labels-toggle"
-                            label="Exibir valores nos pontos"
-                            checked={showLabels}
-                            onChange={(e) => setShowLabels(e.target.checked)}
-                        />
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+                            <Checkbox
+                                id="show-labels-toggle"
+                                label="Exibir valores nos pontos"
+                                checked={showLabels}
+                                onChange={(e) => setShowLabels(e.target.checked)}
+                            />
+                        </div>
+                        {viewMode === 'comparison' && (
+                            <div data-testid="evolution-show-total" className="bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
+                                <Checkbox
+                                    id="show-total-toggle"
+                                    label="Exibir total"
+                                    checked={showTotal}
+                                    onChange={(e) => setShowTotal(e.target.checked)}
+                                />
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -331,7 +351,7 @@ const KeywordEvolutionSection = () => {
                     )}
                 </div>
             </div>
-            <div className="p-6" id="chart-keyword-evolution">
+            <div className="p-6" id="chart-keyword-evolution" data-testid="keyword-evolution-chart">
                 {loadingEvo ? (
                     <div className="flex justify-center items-center h-[400px]">
                         <Spinner />
@@ -368,6 +388,11 @@ const KeywordEvolutionSection = () => {
                                         {showLabels && <LabelList dataKey={kw} position="top" fontSize={10} offset={10} fill={colors[i % colors.length]} />}
                                     </Line>
                                 ))}
+                                {showTotal && (
+                                    <Line key={EVO_TOTAL_KEY} type="monotone" dataKey={EVO_TOTAL_KEY} name="Total" stroke="#000000" strokeWidth={2} dot={{ r: 3, strokeWidth: 1, fill: '#000000' }} activeDot={{ r: 5 }}>
+                                        {showLabels && <LabelList dataKey={EVO_TOTAL_KEY} position="top" fontSize={10} fontWeight="bold" offset={10} fill="#000000" />}
+                                    </Line>
+                                )}
                             </LineChart>
                         </ResponsiveContainer>
                     </div>
@@ -517,8 +542,8 @@ const KeywordEvolutionSection = () => {
                     onCsv={() => {
                         if (viewMode === 'comparison') {
                             exportToCSV([
-                                ['Ano', ...kws],
-                                ...comparisonChartData.map(d => [d.year, ...kws.map(kw => d[kw] || 0)])
+                                ['Ano', ...kws, ...(showTotal ? ['Total'] : [])],
+                                ...comparisonChartData.map(d => [d.year, ...kws.map(kw => d[kw] || 0), ...(showTotal ? [d[EVO_TOTAL_KEY]] : [])])
                             ], 'evolucao_temporal_comparacao');
                         } else if (viewMode === 'total') {
                             exportToCSV([
