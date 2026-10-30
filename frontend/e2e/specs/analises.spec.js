@@ -276,6 +276,64 @@ test.describe('Análises (/analises)', () => {
       expect(rankingRequests).toBe(afterLoad);
     });
   });
+  test('tabelas por PPG e por ano: paginadas com 10 itens e label "Quantidade de palavras chave"', async ({ page }) => {
+    const ppgs = Array.from({ length: 25 }, (_, i) => ({
+      label: `UNI - PPG ${String(i + 1).padStart(2, '0')}`,
+      universidade: 'UNI',
+      ppg: `PPG ${i + 1}`,
+      sigla: 'UNI',
+      years_data: {
+        Geral: { top_keywords: [{ palavra: `kw-ppg-${i + 1}`, frequencia: 5 }], total_keywords: 1, total_publications: 1 },
+      },
+    }));
+    const years = Array.from({ length: 23 }, (_, i) => ({
+      year: 2024 - i,
+      top_keywords: [{ palavra: `kw-ano-${2024 - i}`, frequencia: 5 }],
+      total_keywords: 1,
+      total_publications: 1,
+    }));
+
+    await page.route(
+      (url) => url.pathname.startsWith('/analytics/keywords'),
+      (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === '/analytics/keywords') return route.fulfill({ json: { keywords: [], total: 0 } });
+        if (pathname === '/analytics/keywords-by-ppg') return route.fulfill({ json: ppgs });
+        if (pathname === '/analytics/keywords-by-year') return route.fulfill({ json: years });
+        return route.fulfill({ json: [] });
+      }
+    );
+
+    await page.goto('/analises');
+    await page.getByTestId('aspect-palavras_chave').click();
+
+    // PPG: 25 itens -> 3 páginas (10, 10, 5)
+    const ppgRows = page.getByTestId('keywords-ppg-row');
+    const ppgPager = page.getByTestId('keywords-ppg-pagination');
+    await expect(ppgRows).toHaveCount(10);
+    await expect(ppgPager.getByTestId('pagination-info')).toHaveText('Página 1 de 3');
+    await expect(ppgRows.first()).toContainText('PPG 01');
+    await ppgPager.getByTestId('pagination-next').click();
+    await expect(ppgRows.first()).toContainText('PPG 11');
+    await ppgPager.getByTestId('pagination-last').click();
+    await expect(ppgRows).toHaveCount(5);
+    await expect(ppgPager.getByTestId('pagination-info')).toHaveText('Página 3 de 3');
+
+    // Ano: 23 itens -> 3 páginas (10, 10, 3), independente da paginação de PPG
+    const yearRows = page.getByTestId('keywords-year-row');
+    const yearPager = page.getByTestId('keywords-year-pagination');
+    await expect(yearRows).toHaveCount(10);
+    await expect(yearPager.getByTestId('pagination-info')).toHaveText('Página 1 de 3');
+    await expect(yearRows.first()).toContainText('2024');
+    await yearPager.getByTestId('pagination-last').click();
+    await expect(yearRows).toHaveCount(3);
+    await expect(ppgPager.getByTestId('pagination-info')).toHaveText('Página 3 de 3');
+
+    // Labels dos seletores
+    await expect(page.locator('label[for="ppg-table-limit-select"]')).toHaveText('Quantidade de palavras chave:');
+    await expect(page.locator('label[for="year-table-limit-select"]')).toHaveText('Quantidade de palavras chave:');
+  });
+
   test('evolução temporal: "Exibir total" adiciona linha preta com a soma das palavras', async ({ page }) => {
     const keywords = ['alfa', 'beta', 'gama'].map((palavra, i) => ({ palavra, frequencia: 100 - i }));
     const evo = [2020, 2021, 2022].map((year, i) => ({

@@ -964,6 +964,7 @@ const KeywordParetoSection = ({ keywords, totalOccurrences, totalPublications })
 // 0 = ranking completo (mesma chamada, em cache no servidor, da seção de evolução temporal)
 const KEYWORDS_ALL = 0;
 const KEYWORDS_PAGE_SIZE = 15;
+const GROUP_TABLE_PAGE_SIZE = 10;
 
 const PalavrasChave = ({ filters, refreshKey }) => {
 
@@ -1033,6 +1034,19 @@ const PalavrasChave = ({ filters, refreshKey }) => {
             return matchUni && matchPpg;
         });
     }, [rawKeywordsByPpg, filters]);
+
+    const [ppgPage, setPpgPage] = useState(1);
+    const [yearPage, setYearPage] = useState(1);
+    const ppgCurrentPage = Math.min(ppgPage, Math.max(1, Math.ceil(keywordsByPpg.length / GROUP_TABLE_PAGE_SIZE)));
+    const yearCurrentPage = Math.min(yearPage, Math.max(1, Math.ceil(keywordsByYear.length / GROUP_TABLE_PAGE_SIZE)));
+    const ppgPageRows = useMemo(
+        () => keywordsByPpg.slice((ppgCurrentPage - 1) * GROUP_TABLE_PAGE_SIZE, ppgCurrentPage * GROUP_TABLE_PAGE_SIZE),
+        [keywordsByPpg, ppgCurrentPage]
+    );
+    const yearPageRows = useMemo(
+        () => keywordsByYear.slice((yearCurrentPage - 1) * GROUP_TABLE_PAGE_SIZE, yearCurrentPage * GROUP_TABLE_PAGE_SIZE),
+        [keywordsByYear, yearCurrentPage]
+    );
 
 
     // Atualizar seleção quando os dados filtrados mudarem
@@ -1938,7 +1952,8 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                 </div>
 
                 {ppgViewMode === 'table' ? (
-                    <div id="table-keywords-ppg-container" className="p-6 bg-white">
+                    <>
+                    <div id="table-keywords-ppg-container" className="p-6 pb-0 bg-white">
                         <div className="mb-6 flex flex-wrap gap-x-8 gap-y-4 items-center border-b border-gray-100 pb-4">
                             <div className="flex items-center gap-3">
                                 <label htmlFor="ppg-table-year-select" className="text-sm text-gray-700 font-semibold whitespace-nowrap">Período:</label>
@@ -1959,7 +1974,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                 </select>
                             </div>
                             <div className="flex items-center gap-3">
-                                <label htmlFor="ppg-table-limit-select" className="text-sm text-gray-700 font-semibold whitespace-nowrap">Quantidade:</label>
+                                <label htmlFor="ppg-table-limit-select" className="text-sm text-gray-700 font-semibold whitespace-nowrap">Quantidade de palavras chave:</label>
                                 <select
                                     id="ppg-table-limit-select"
                                     value={ppgLimit}
@@ -1973,7 +1988,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                 </select>
                             </div>
                         </div>
-                        <div id="table-keywords-ppg" className="overflow-x-auto">
+                        <div id="table-keywords-ppg" data-testid="keywords-ppg-table" className="overflow-x-auto">
                             <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
                                 <thead className="bg-gray-50">
                                     <tr>
@@ -1984,10 +1999,10 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
-                                    {keywordsByPpg.map((row, idx) => {
+                                    {ppgPageRows.map((row) => {
                                         const periodData = row.years_data[selectedYearForPpg] || { top_keywords: [], total_publications: 0 };
                                         return (
-                                            <tr key={idx} className="hover:bg-gray-50">
+                                            <tr key={row.label} data-testid="keywords-ppg-row" className="hover:bg-gray-50">
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-900 border border-gray-200">
                                                     {row.label}
                                                 </td>
@@ -2007,6 +2022,15 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                             </table>
                         </div>
                     </div>
+                    <div className="px-6 pb-6" data-testid="keywords-ppg-pagination">
+                        <Pagination
+                            currentPage={ppgCurrentPage}
+                            totalCount={keywordsByPpg.length}
+                            pageSize={GROUP_TABLE_PAGE_SIZE}
+                            onPageChange={setPpgPage}
+                        />
+                    </div>
+                    </>
                 ) : (
                     <KeywordsByPpgChart />
                 )}
@@ -2077,10 +2101,11 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                 </div>
 
                 {yearViewMode === 'table' ? (
-                    <div id="table-keywords-year-container" className="p-6 bg-white">
+                    <>
+                    <div id="table-keywords-year-container" className="p-6 pb-0 bg-white">
                         <div className="mb-6 flex flex-wrap gap-x-8 gap-y-4 items-center border-b border-gray-100 pb-4">
                             <div className="flex items-center gap-3">
-                                <label htmlFor="year-table-limit-select" className="text-sm text-gray-700 font-semibold whitespace-nowrap">Quantidade:</label>
+                                <label htmlFor="year-table-limit-select" className="text-sm text-gray-700 font-semibold whitespace-nowrap">Quantidade de palavras chave:</label>
                                 <select
                                     id="year-table-limit-select"
                                     value={yearLimit}
@@ -2094,7 +2119,7 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                 </select>
                             </div>
                         </div>
-                        <div id="table-keywords-year" className="overflow-x-auto">
+                        <div id="table-keywords-year" data-testid="keywords-year-table" className="overflow-x-auto">
                             <table className="min-w-full divide-y divide-gray-200 border border-gray-200">
                                 <thead className="bg-gray-50">
                                     <tr>
@@ -2105,8 +2130,8 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
-                                    {keywordsByYear.map((row, idx) => (
-                                        <tr key={idx} className="hover:bg-gray-50">
+                                    {yearPageRows.map((row) => (
+                                        <tr key={row.year} data-testid="keywords-year-row" className="hover:bg-gray-50">
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-900 border border-gray-200">
                                                 {row.year}
                                             </td>
@@ -2125,6 +2150,15 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                             </table>
                         </div>
                     </div>
+                    <div className="px-6 pb-6" data-testid="keywords-year-pagination">
+                        <Pagination
+                            currentPage={yearCurrentPage}
+                            totalCount={keywordsByYear.length}
+                            pageSize={GROUP_TABLE_PAGE_SIZE}
+                            onPageChange={setYearPage}
+                        />
+                    </div>
+                    </>
                 ) : (
                     <KeywordsByYearChart />
                 )}
