@@ -355,6 +355,8 @@ test.describe('Análises (/analises)', () => {
       }
     );
 
+    // Viewport largo: a linha única de controles não pode depender da largura da fonte do runner
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/analises');
     await page.getByTestId('aspect-palavras_chave').click();
 
