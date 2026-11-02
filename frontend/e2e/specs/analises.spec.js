@@ -355,10 +355,11 @@ test.describe('Análises (/analises)', () => {
       }
     );
 
-    // Viewport largo: a linha única de controles não pode depender da largura da fonte do runner
-    await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/analises');
     await page.getByTestId('aspect-palavras_chave').click();
+    // A linha única de controles só cabe no layout (max-w-7xl) com fontes de métricas estreitas.
+    // Fixa uma fonte metricamente idêntica à Arial para o resultado não depender das fontes do runner.
+    await page.addStyleTag({ content: '*{font-family:Arial,"Liberation Sans",Helvetica,sans-serif !important}' });
 
     const chart = page.getByTestId('keyword-evolution-chart');
     const xTicks = chart.locator('svg text').filter({ hasText: /^\d{4}-\d{4}\*?$/ });
