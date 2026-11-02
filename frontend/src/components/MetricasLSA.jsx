@@ -370,8 +370,8 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
             font: { size: 9 },
             bgcolor: 'rgba(255,255,255,0.5)',
         },
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(250, 250, 250, 0.7)',
+        paper_bgcolor: '#ffffff',
+        plot_bgcolor: '#ffffff',
     };
 
     const ageGradePlotData = useMemo(() => {
@@ -469,8 +469,8 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
             font: { size: 9 },
             bgcolor: 'rgba(255,255,255,0.5)',
         },
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(250, 250, 250, 0.7)',
+        paper_bgcolor: '#ffffff',
+        plot_bgcolor: '#ffffff',
     };
 
     // Fallback if data length is huge

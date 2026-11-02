@@ -303,8 +303,8 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
             ],
             annotations: [...baseAnnotations, ...capesCalloutAnnotations, ...extraAnnotations],
             legend: { orientation: 'h', y: -0.20, x: 0.5, xanchor: 'center', font: { size: 11 }, itemsizing: 'constant' },
-            paper_bgcolor: 'rgba(0,0,0,0)',
-            plot_bgcolor: 'rgba(255,255,255,1)',
+            paper_bgcolor: '#ffffff',
+            plot_bgcolor: '#ffffff',
         };
 
         return { scatter2DTraces: traces, scatter2DLayout: layout, draggableLabelKeys: [...draggableLabelKeys, ...extraAnnotationKeys] };
@@ -414,8 +414,8 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
                     line: { color: '#A855F7', width: 1.5, dash: 'dashdot' },
                 },
             ],
-            paper_bgcolor: 'rgba(0,0,0,0)',
-            plot_bgcolor: 'rgba(255,255,255,1)',
+            paper_bgcolor: '#ffffff',
+            plot_bgcolor: '#ffffff',
         };
 
         return { traces: [trace], layout };
@@ -492,8 +492,8 @@ const TopologyCapesPanel = ({ groups = [], documents = [], thresholdMethod = 'me
             xanchor: 'center',
             font: { size: 11 },
         },
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(255,255,255,1)',
+        paper_bgcolor: '#ffffff',
+        plot_bgcolor: '#ffffff',
     };
 
     return (

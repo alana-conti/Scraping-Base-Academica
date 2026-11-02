@@ -562,8 +562,8 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                 font: { size: 11 },
                 itemsizing: 'constant'
             },
-            paper_bgcolor: 'rgba(0,0,0,0)',
-            plot_bgcolor: 'rgba(255,255,255,1)',
+            paper_bgcolor: '#ffffff',
+            plot_bgcolor: '#ffffff',
         };
 
 
@@ -680,8 +680,8 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
                     line: { color: '#A855F7', width: 1.5, dash: 'dashdot' },
                 },
             ],
-            paper_bgcolor: 'rgba(0,0,0,0)',
-            plot_bgcolor: 'rgba(255,255,255,1)',
+            paper_bgcolor: '#ffffff',
+            plot_bgcolor: '#ffffff',
         };
 
         return { traces: [trace], layout };
@@ -769,8 +769,8 @@ const TopologyPPGPanel = ({ groups = [], documents = [], thresholdMethod = 'mean
             xanchor: 'center',
             font: { size: 12 },
         },
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(255,255,255,1)',
+        paper_bgcolor: '#ffffff',
+        plot_bgcolor: '#ffffff',
     };
 
     return (

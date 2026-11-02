@@ -241,7 +241,7 @@ const Amostra = ({ onSelectAspect, filters, refreshKey }) => {
     };
 
     const GradeComparisonChart = () => (
-        <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100 shadow-inner">
+        <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100">
             <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={gradeStats} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#d1d5db" />
@@ -285,7 +285,7 @@ const Amostra = ({ onSelectAspect, filters, refreshKey }) => {
         }));
 
         return (
-            <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100 shadow-inner">
+            <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={dataWithTotal} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#d1d5db" />
@@ -319,7 +319,7 @@ const Amostra = ({ onSelectAspect, filters, refreshKey }) => {
     };
 
     const RegionComparisonChart = () => (
-        <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100 shadow-inner">
+        <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100">
             <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={regionStats} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#d1d5db" />
@@ -371,7 +371,7 @@ const Amostra = ({ onSelectAspect, filters, refreshKey }) => {
         };
 
         return (
-            <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100 shadow-inner">
+            <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={dataWithTotal} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#d1d5db" />
@@ -405,7 +405,7 @@ const Amostra = ({ onSelectAspect, filters, refreshKey }) => {
     };
 
     const RegionPpgChart = () => (
-        <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100 shadow-inner">
+        <div className="h-[400px] w-full mt-6 bg-white p-4 rounded-xl border border-gray-100">
             <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={regionStats || []} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#d1d5db" />
@@ -492,7 +492,7 @@ const Amostra = ({ onSelectAspect, filters, refreshKey }) => {
                 </div>
 
                 <div id="table-amostra-container" className="p-4 bg-white overflow-hidden">
-                    <div className="overflow-x-auto rounded-xl border border-gray-200 shadow-inner">
+                    <div className="overflow-x-auto rounded-xl border border-gray-200">
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50/80">
                                 <tr>

@@ -1220,8 +1220,8 @@ const TopicoEspecifico = ({ initialBasketIds, readOnly = false }) => {
                                                 zaxis: { title: 'Z', showgrid: true, backgroundcolor: 'rgb(250, 250, 250)', showbackground: true },
                                                 camera: { eye: { x: 1.25, y: 1.25, z: 1.25 } }
                                             },
-                                            paper_bgcolor: 'rgba(0,0,0,0)',
-                                            plot_bgcolor: 'rgba(0,0,0,0)',
+                                            paper_bgcolor: '#ffffff',
+                                            plot_bgcolor: '#ffffff',
                                             showlegend: false
                                         }}
                                         config={{ responsive: true, displayModeBar: false }}

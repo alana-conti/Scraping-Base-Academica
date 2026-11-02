@@ -330,8 +330,8 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
                 xanchor: 'center',
                 font: { size: 10 }
             },
-            paper_bgcolor: 'rgba(0,0,0,0)',
-            plot_bgcolor: 'rgba(255,255,255,1)',
+            paper_bgcolor: '#ffffff',
+            plot_bgcolor: '#ffffff',
         };
 
         return { traces, layout };
@@ -359,8 +359,8 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
         height: 220,
         margin: { l: 15, r: 15, b: 15, t: 15 },
         showlegend: false,
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(0,0,0,0)',
+        paper_bgcolor: '#ffffff',
+        plot_bgcolor: '#ffffff',
     };
 
     const threshCent = summary?.thresholds?.threshold_centrality ?? 0.5;
@@ -434,8 +434,8 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
             },
         ],
         legend: { orientation: 'h', y: -0.18, x: 0.5, xanchor: 'center', font: { size: 10 } },
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(255,255,255,1)',
+        paper_bgcolor: '#ffffff',
+        plot_bgcolor: '#ffffff',
     };
 
     const scatterLayout3D = {
@@ -449,7 +449,7 @@ const TopologyFieldPanel = ({ summary, documents = [] }) => {
             camera: { eye: { x: 1.5, y: 1.5, z: 1.2 } },
         },
         legend: { orientation: 'h', y: -0.1, x: 0.5, xanchor: 'center', font: { size: 10 } },
-        paper_bgcolor: 'rgba(0,0,0,0)',
+        paper_bgcolor: '#ffffff',
     };
 
     // Filtragem para a Tabela de Publicações com IPG

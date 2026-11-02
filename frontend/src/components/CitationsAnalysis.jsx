@@ -219,7 +219,14 @@ const CitationsAnalysis = ({ filters, refreshKey, listOnly = false, listPageSize
             if (canvas) {
                 const link = document.createElement('a');
                 link.download = `rede_cientometrica_${networkType}_${new Date().toISOString().slice(0, 10)}.png`;
-                link.href = canvas.toDataURL('image/png');
+                const flat = document.createElement('canvas');
+                flat.width = canvas.width;
+                flat.height = canvas.height;
+                const ctx = flat.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, flat.width, flat.height);
+                ctx.drawImage(canvas, 0, 0);
+                link.href = flat.toDataURL('image/png');
                 link.click();
             } else {
                 alert("Não foi possível capturar a imagem do grafo. Tente novamente após o carregamento.");

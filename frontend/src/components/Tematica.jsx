@@ -182,8 +182,8 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
             font: { size: 9 },
             bgcolor: 'rgba(255,255,255,0.5)',
         },
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(0,0,0,0)',
+        paper_bgcolor: '#ffffff',
+        plot_bgcolor: '#ffffff',
     };
 
     const ViewButton = ({ mode, label, icon: Icon, activeColor }) => (
