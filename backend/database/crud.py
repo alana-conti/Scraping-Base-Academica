@@ -665,10 +665,21 @@ def get_analytics_keywords_by_ppg(db: Session):
                     if year:
                         ppg_data[key]["years"][year]["keywords"][normalized] += 1
 
+    # Exclusividade: em quantos PPGs distintos cada palavra normalizada aparece
+    ppgs_per_keyword = Counter()
+    for stats in ppg_data.values():
+        ppgs_per_keyword.update(stats["Geral"]["keywords"].keys())
+    system_distinct = len(ppgs_per_keyword)
+
     # Format result
     result = []
     for (uni_name, ppg_name, sigla), stats in ppg_data.items():
         label = f"{uni_name}/{sigla}" if sigla else f"{uni_name}/{ppg_name}"
+
+        distinct_keywords = len(stats["Geral"]["keywords"])
+        unique_keywords = sum(
+            1 for kw in stats["Geral"]["keywords"] if ppgs_per_keyword[kw] == 1
+        )
 
         # Calculate total keywords
         total_keywords_all = sum(stats["Geral"]["keywords"].values())
@@ -699,6 +710,15 @@ def get_analytics_keywords_by_ppg(db: Session):
                 "label": label,
                 "total_publications": stats["Geral"]["total_pubs"],
                 "total_keywords": total_keywords_all,
+                "distinct_keywords": distinct_keywords,
+                "unique_keywords": unique_keywords,
+                "unique_pct": round(100 * unique_keywords / distinct_keywords, 2)
+                if distinct_keywords
+                else 0,
+                "system_distinct_keywords": system_distinct,
+                "system_unique_pct": round(100 * unique_keywords / system_distinct, 2)
+                if system_distinct
+                else 0,
                 "years_data": {
                     "Geral": {
                         "total_publications": stats["Geral"]["total_pubs"],
