@@ -76,7 +76,7 @@ Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull 
 - Every database schema change **must** be a new Alembic revision in `backend/alembic/versions/`. No ad-hoc `ALTER TABLE`, no new `migrate_*.py` scripts, no logic in import-time helpers.
 - Every revision **must** have a working `downgrade()`. Validate the round-trip during development and again before deploy:
   `make db-scratch` (or `DATABASE_URL="sqlite:///./academic_data.scratch.db"`, never the real ~114 MB file) → `upgrade head` → `downgrade base` → `upgrade head` → `current` shows head.
-- Before deploy: `make migrate-check` must pass (single head, DB stamped) and `make migrate-diff` must report no *new* drift beyond the known ones documented in the baseline revision. Commit `models.py`, the revision file, and the resulting `academic_data.db` together — prod receives schema via the committed `.db` (LFS).
+- Before deploy: `make migrate-check` must pass (single head, DB stamped) and `make migrate-diff` must report no *new* drift beyond the known ones documented in the baseline revision. Commit `models.py` and the revision file; the resulting `academic_data.db` is committed **only if the user explicitly asks** (see `## Commits` — no LFS commits by default).
 - **Never run `upgrade` in production.** `_ensure_openalex_schema` in `main.py` is FROZEN (do not extend).
 - Prefer the Makefile wrappers: `make migrate` (upgrade local), `make migrate-new MSG="..."` (new autogenerate revision), `make migrate-check`, `make migrate-diff`, `make db-scratch`. If `make` is unavailable, use the Alembic CLI directly from the project root: `.venv/bin/alembic -c backend/alembic.ini <upgrade|downgrade|current|heads|check|revision>`. Config: `backend/alembic.ini`, `backend/alembic/env.py` (`render_batch=True` for SQLite).
 
@@ -342,6 +342,7 @@ npm run test:e2e:smoke # backend real (uvicorn :8001 + DB seedado)
 - Bad: `Persistido IPG/topologia em banco com lookup por pagina, testes divididos e fixes de frontend` (long, 3 subjects in one)
 - Merges from `close-task` use `git merge --no-ff <branch> -m "<short subject>"`.
 - Inspect `git status` / `git diff` before committing; never commit secrets (`.env` is untracked).
+- **Nunca commitar nada no Git LFS**: não adicionar/alterar arquivos rastreados pelo LFS (`*.db`, `academic_data.db`, `chroma_db/**`) em commits. Bancos de dados (`academic_data.db`, `chroma_db/`, qualquer `*.db`) **não** entram em commits nem em push, a menos que o usuário peça explicitamente. Faça `git add` por arquivo (nunca `git add -A` / `git add .`) e confira `git status` antes de commitar.
 
 ---
 
