@@ -4,7 +4,7 @@ import Spinner from './Spinner';
 import { getKeywordsStats, getKeywordsByPPG, getKeywordsByYear, getKeywordsByGrade, getKeywordsByRegion, getKeywordEvolution, getPublicationsByYear } from '../services/api';
 import html2canvas from 'html2canvas';
 import { ComposedChart, Area, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, Cell } from 'recharts';
-import { Table as TableIcon, BarChart3 as ChartIcon, Type as LabelsIcon, Search as SearchIcon } from 'lucide-react';
+import { Table as TableIcon, BarChart3 as ChartIcon, Type as LabelsIcon, Search as SearchIcon, Fingerprint as UniqueIcon, HelpCircle as HelpIcon } from 'lucide-react';
 import Checkbox from './Checkbox';
 import Pagination from './Pagination';
 import KeywordCombobox from './KeywordCombobox';
@@ -1094,6 +1094,14 @@ const KEYWORDS_ALL = 0;
 const KEYWORDS_PAGE_SIZE = 15;
 const GROUP_TABLE_PAGE_SIZE = 10;
 
+// Exclusividade é calculada no backend sobre o vocabulário completo (Geral), independente do período da tabela
+const PPG_UNIQUENESS_COLUMNS = [
+    { key: 'distinct_keywords', label: 'Distintas', help: 'Palavras-chave normalizadas diferentes que o PPG usa.' },
+    { key: 'unique_keywords', label: 'Exclusivas', help: 'Palavras-chave distintas que aparecem em publicações de nenhum outro PPG.' },
+    { key: 'unique_pct', label: '% Exclusivas', help: 'Exclusivas ÷ distintas do PPG.' },
+    { key: 'system_unique_pct', label: '% do Sistema', help: 'Exclusivas ÷ total de palavras-chave distintas do sistema inteiro.' },
+];
+
 const PalavrasChave = ({ filters, refreshKey }) => {
 
     const [loading, setLoading] = useState(true);
@@ -1135,6 +1143,9 @@ const PalavrasChave = ({ filters, refreshKey }) => {
     const [selectedPpgLabel, setSelectedPpgLabel] = useState("");
     const [selectedYearForPpg, setSelectedYearForPpg] = useState("Geral");
     const [ppgViewMode, setPpgViewMode] = useState('table');
+    const [ppgSort, setPpgSort] = useState({ key: 'total_keywords', dir: 'desc' });
+    const [uniqueMetric, setUniqueMetric] = useState('unique_pct'); // métrica do ranking de exclusividade
+    const [uniqueLimit, setUniqueLimit] = useState(10);
     const [keywordsByYear, setKeywordsByYear] = useState([]);
     const [selectedYear, setSelectedYear] = useState("");
     const [yearViewMode, setYearViewMode] = useState('table');
@@ -1167,10 +1178,23 @@ const PalavrasChave = ({ filters, refreshKey }) => {
     const [yearPage, setYearPage] = useState(1);
     const ppgCurrentPage = Math.min(ppgPage, Math.max(1, Math.ceil(keywordsByPpg.length / GROUP_TABLE_PAGE_SIZE)));
     const yearCurrentPage = Math.min(yearPage, Math.max(1, Math.ceil(keywordsByYear.length / GROUP_TABLE_PAGE_SIZE)));
+    // Ordenação aplicada antes da paginação; sem coluna escolhida mantém a ordem do backend
+    const sortedKeywordsByPpg = useMemo(() => {
+        const factor = ppgSort.dir === 'asc' ? 1 : -1;
+        // Total de palavras-chave segue o período exibido na tabela; as demais métricas são "Geral"
+        const sortValue = (row) => (ppgSort.key === 'total_keywords'
+            ? row.years_data?.[selectedYearForPpg]?.total_keywords
+            : row[ppgSort.key]) ?? 0;
+        return [...keywordsByPpg].sort((a, b) => factor * (sortValue(a) - sortValue(b)));
+    }, [keywordsByPpg, ppgSort, selectedYearForPpg]);
     const ppgPageRows = useMemo(
-        () => keywordsByPpg.slice((ppgCurrentPage - 1) * GROUP_TABLE_PAGE_SIZE, ppgCurrentPage * GROUP_TABLE_PAGE_SIZE),
-        [keywordsByPpg, ppgCurrentPage]
+        () => sortedKeywordsByPpg.slice((ppgCurrentPage - 1) * GROUP_TABLE_PAGE_SIZE, ppgCurrentPage * GROUP_TABLE_PAGE_SIZE),
+        [sortedKeywordsByPpg, ppgCurrentPage]
     );
+    const togglePpgSort = (key) => {
+        setPpgSort(prev => ({ key, dir: prev.key === key && prev.dir === 'desc' ? 'asc' : 'desc' }));
+        setPpgPage(1);
+    };
     const yearPageRows = useMemo(
         () => keywordsByYear.slice((yearCurrentPage - 1) * GROUP_TABLE_PAGE_SIZE, yearCurrentPage * GROUP_TABLE_PAGE_SIZE),
         [keywordsByYear, yearCurrentPage]
@@ -1336,6 +1360,51 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                         />
                         <Bar dataKey="frequencia" name="Frequência" fill="#3b82f6" radius={[0, 4, 4, 0]} barSize={25}>
                             <LabelList dataKey="frequencia" position="right" fill="#1e40af" fontSize={12} fontWeight="bold" />
+                        </Bar>
+                    </BarChart>
+                </ResponsiveContainer>
+            </div>
+        );
+    };
+
+    const KeywordsUniquenessChart = () => {
+        const byPct = uniqueMetric === 'unique_pct';
+        const chartData = keywordsByPpg
+            .filter(r => (r.distinct_keywords ?? 0) > 0)
+            .sort((a, b) => (b[uniqueMetric] ?? 0) - (a[uniqueMetric] ?? 0))
+            .slice(0, uniqueLimit);
+
+        if (chartData.length === 0) {
+            return (
+                <div id="chart-keywords-ppg-uniqueness" data-testid="keywords-uniqueness-empty" className="p-12 w-full bg-white flex flex-col items-center justify-center text-gray-400 italic border-2 border-dashed border-gray-100 rounded-lg">
+                    <div className="text-lg">Sem dados de Palavras-chave</div>
+                    <div className="text-sm">Não foram encontrados PPGs com palavras-chave para este filtro.</div>
+                </div>
+            );
+        }
+
+        return (
+            <div id="chart-keywords-ppg-uniqueness" data-testid="keywords-uniqueness-chart" className="p-6 w-full bg-white" style={{ height: `${(chartData.length * 45) + 120}px` }}>
+                <ResponsiveContainer width="100%" height="100%">
+                    <BarChart layout="vertical" data={chartData} margin={{ top: 30, right: 80, left: 100, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={true} />
+                        <XAxis
+                            type="number"
+                            unit={byPct ? '%' : ''}
+                            label={{ value: byPct ? '% DE PALAVRAS-CHAVE EXCLUSIVAS DO PPG' : 'PALAVRAS-CHAVE EXCLUSIVAS', position: 'insideBottom', offset: -5, style: { fontSize: '11px', fontWeight: 'bold' } }}
+                        />
+                        <YAxis type="category" dataKey="label" width={140} tick={{ fontSize: 11, fill: '#666' }} />
+                        <Tooltip
+                            contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+                            cursor={{ fill: 'transparent' }}
+                            formatter={(value, name) => [byPct ? `${value}%` : value, name]}
+                            labelFormatter={(label, payload) => {
+                                const r = payload?.[0]?.payload;
+                                return r ? `${label} — ${r.unique_keywords} exclusivas de ${r.distinct_keywords} distintas (${r.system_unique_pct}% do vocabulário do sistema)` : label;
+                            }}
+                        />
+                        <Bar dataKey={uniqueMetric} name={byPct ? '% exclusivas' : 'Exclusivas'} fill="#10b981" radius={[0, 4, 4, 0]} barSize={25}>
+                            <LabelList dataKey={uniqueMetric} position="right" fill="#047857" fontSize={12} fontWeight="bold" formatter={(v) => (byPct ? `${v}%` : v)} />
                         </Bar>
                     </BarChart>
                 </ResponsiveContainer>
@@ -2009,8 +2078,47 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                 >
                                     <ChartIcon size={18} />
                                 </button>
+                                <button
+                                    onClick={() => setPpgViewMode('uniqueness')}
+                                    data-testid="ppg-view-uniqueness"
+                                    className={`p-1.5 rounded-md transition-colors flex items-center justify-center ${ppgViewMode === 'uniqueness' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+                                    title="Ver Exclusividade (palavras-chave únicas por PPG)"
+                                >
+                                    <UniqueIcon size={18} />
+                                </button>
                             </div>
                         </div>
+
+                        {ppgViewMode === 'uniqueness' && (
+                            <div className="flex flex-col gap-3">
+                                <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
+                                    <label htmlFor="ppg-unique-metric-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Ordenar por:</label>
+                                    <select
+                                        id="ppg-unique-metric-select"
+                                        value={uniqueMetric}
+                                        onChange={(e) => setUniqueMetric(e.target.value)}
+                                        className="block w-full sm:w-64 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                    >
+                                        <option value="unique_pct">% de exclusivas do PPG</option>
+                                        <option value="unique_keywords">Nº de exclusivas</option>
+                                    </select>
+                                </div>
+                                <div className="flex sm:items-center items-start gap-2 sm:flex-row flex-col">
+                                    <label htmlFor="ppg-unique-limit-select" className="text-sm text-gray-600 font-medium whitespace-nowrap min-w-[110px]">Exibir Top:</label>
+                                    <select
+                                        id="ppg-unique-limit-select"
+                                        value={uniqueLimit}
+                                        onChange={(e) => setUniqueLimit(Number(e.target.value))}
+                                        className="block w-full sm:w-24 pl-3 pr-10 py-1.5 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm border"
+                                    >
+                                        <option value={10}>10</option>
+                                        <option value={20}>20</option>
+                                        <option value={30}>30</option>
+                                        <option value={50}>50</option>
+                                    </select>
+                                </div>
+                            </div>
+                        )}
 
                         {ppgViewMode === 'chart' && (
                             <div className="flex flex-col gap-3">
@@ -2065,17 +2173,15 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                     </div>
                     <ActionButtons
                         onCsv={() => {
-                            const selectedData = keywordsByPpg.find(p => p.label === selectedPpgLabel);
-                            const periodData = selectedData?.years_data[selectedYearForPpg] || { top_keywords: [], total_publications: 0 };
                             exportToCSV([
-                                ['Universidade', 'PPG', 'Sigla', 'Período', 'Principais Palavras-chave', 'Total de Palavras-Chave', 'Total de Trabalhos'],
-                                ...keywordsByPpg.map(row => {
+                                ['Universidade', 'PPG', 'Sigla', 'Período', 'Principais Palavras-chave', 'Total de Palavras-Chave', 'Palavras-Chave Distintas (Geral)', 'Palavras-Chave Exclusivas (Geral)', '% Exclusivas do PPG (Geral)', '% do Vocabulário do Sistema (Geral)', 'Total de Trabalhos'],
+                                ...sortedKeywordsByPpg.map(row => {
                                     const rowPeriodData = row.years_data[selectedYearForPpg] || { top_keywords: [], total_publications: 0, total_keywords: 0 };
-                                    return [row.universidade, row.ppg, row.sigla || 'N/A', selectedYearForPpg, rowPeriodData.top_keywords.slice(0, ppgLimit).map(k => k.palavra).join("; "), rowPeriodData.total_keywords || 0, rowPeriodData.total_publications];
+                                    return [row.universidade, row.ppg, row.sigla || 'N/A', selectedYearForPpg, rowPeriodData.top_keywords.slice(0, ppgLimit).map(k => k.palavra).join("; "), rowPeriodData.total_keywords || 0, row.distinct_keywords ?? 0, row.unique_keywords ?? 0, row.unique_pct ?? 0, row.system_unique_pct ?? 0, rowPeriodData.total_publications];
                                 })
                             ], 'palavras_chave_por_ppg');
                         }}
-                        onImage={() => exportToImage(ppgViewMode === 'table' ? 'table-keywords-ppg-container' : 'chart-keywords-ppg', 'palavras_chave_por_ppg')}
+                        onImage={() => exportToImage(ppgViewMode === 'table' ? 'table-keywords-ppg-container' : ppgViewMode === 'uniqueness' ? 'chart-keywords-ppg-uniqueness' : 'chart-keywords-ppg', 'palavras_chave_por_ppg')}
                     />
                 </div>
 
@@ -2122,7 +2228,53 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                     <tr>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Universidade / PPG</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Palavras-Chave ({selectedYearForPpg})</th>
-                                        <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Total Palavras-Chave</th>
+                                        <th
+                                            aria-sort={ppgSort.key === 'total_keywords' ? (ppgSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                                            className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200"
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => togglePpgSort('total_keywords')}
+                                                data-testid="ppg-sort-total_keywords"
+                                                className="inline-flex items-center gap-1 uppercase hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                                            >
+                                                Total Palavras-Chave
+                                                {ppgSort.key === 'total_keywords' && (
+                                                    <span aria-hidden="true">{ppgSort.dir === 'asc' ? '▲' : '▼'}</span>
+                                                )}
+                                            </button>
+                                        </th>
+                                        {PPG_UNIQUENESS_COLUMNS.map((col, colIdx) => (
+                                            <th
+                                                key={col.key}
+                                                aria-sort={ppgSort.key === col.key ? (ppgSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                                                className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200"
+                                            >
+                                                <span className="relative inline-flex group">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => togglePpgSort(col.key)}
+                                                        data-testid={`ppg-sort-${col.key}`}
+                                                        aria-describedby={`ppg-help-${col.key}`}
+                                                        className="inline-flex items-center gap-1 uppercase hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                                                    >
+                                                        {col.label}
+                                                        <HelpIcon size={13} aria-hidden="true" data-testid={`ppg-help-icon-${col.key}`} className="shrink-0 text-gray-400 group-hover:text-blue-500 group-focus-within:text-blue-500" />
+                                                        {ppgSort.key === col.key && (
+                                                            <span aria-hidden="true">{ppgSort.dir === 'asc' ? '▲' : '▼'}</span>
+                                                        )}
+                                                    </button>
+                                                    <span
+                                                        id={`ppg-help-${col.key}`}
+                                                        role="tooltip"
+                                                        data-testid={`ppg-help-${col.key}`}
+                                                        className={`pointer-events-none absolute top-full z-20 mt-2 w-56 rounded-md bg-gray-900 px-3 py-2 text-xs font-normal normal-case leading-snug tracking-normal text-white shadow-lg opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 ${colIdx === PPG_UNIQUENESS_COLUMNS.length - 1 ? 'right-0' : 'left-1/2 -translate-x-1/2'}`}
+                                                    >
+                                                        {col.help}
+                                                    </span>
+                                                </span>
+                                            </th>
+                                        ))}
                                         <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider border border-gray-200">Total Trabalhos</th>
                                     </tr>
                                 </thead>
@@ -2140,7 +2292,19 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">
                                                     {periodData.total_keywords || 0}
                                                 </td>
-                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">
+                                                <td data-testid="ppg-distinct" className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">
+                                                    {row.distinct_keywords ?? '—'}
+                                                </td>
+                                                <td data-testid="ppg-unique" className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">
+                                                    {row.unique_keywords ?? '—'}
+                                                </td>
+                                                <td data-testid="ppg-unique-pct" className="px-6 py-4 whitespace-nowrap text-sm text-center font-semibold text-emerald-700 border border-gray-200">
+                                                    {row.unique_pct != null ? `${row.unique_pct}%` : '—'}
+                                                </td>
+                                                <td data-testid="ppg-system-unique-pct" className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">
+                                                    {row.system_unique_pct != null ? `${row.system_unique_pct}%` : '—'}
+                                                </td>
+                                                <td data-testid="ppg-total-publications" className="px-6 py-4 whitespace-nowrap text-sm text-center text-gray-500 border border-gray-200">
                                                     {periodData.total_publications}
                                                 </td>
                                             </tr>
@@ -2153,12 +2317,14 @@ const PalavrasChave = ({ filters, refreshKey }) => {
                     <div className="px-6 pb-6" data-testid="keywords-ppg-pagination">
                         <Pagination
                             currentPage={ppgCurrentPage}
-                            totalCount={keywordsByPpg.length}
+                            totalCount={sortedKeywordsByPpg.length}
                             pageSize={GROUP_TABLE_PAGE_SIZE}
                             onPageChange={setPpgPage}
                         />
                     </div>
                     </>
+                ) : ppgViewMode === 'uniqueness' ? (
+                    <KeywordsUniquenessChart />
                 ) : (
                     <KeywordsByPpgChart />
                 )}

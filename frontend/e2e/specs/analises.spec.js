@@ -334,6 +334,111 @@ test.describe('Análises (/analises)', () => {
     await expect(page.locator('label[for="year-table-limit-select"]')).toHaveText('Quantidade de palavras chave:');
   });
 
+  test('palavras-chave por PPG: colunas de exclusividade, ordenação antes da paginação e ranking', async ({ page }) => {
+    // 12 PPGs; PPG 1 é o menos exclusivo e PPG 12 o mais (ordem do backend = ordem de PPG)
+    const ppgs = Array.from({ length: 12 }, (_, i) => ({
+      label: `UNI - PPG ${String(i + 1).padStart(2, '0')}`,
+      universidade: 'UNI',
+      ppg: `PPG ${i + 1}`,
+      sigla: 'UNI',
+      distinct_keywords: 100,
+      unique_keywords: (i + 1) * 5,
+      unique_pct: (i + 1) * 5,
+      system_distinct_keywords: 1000,
+      system_unique_pct: (i + 1) * 0.5,
+      years_data: {
+        Geral: { top_keywords: [{ palavra: `kw-ppg-${i + 1}`, frequencia: 5 }], total_keywords: 1, total_publications: 1 },
+      },
+    }));
+
+    await page.route(
+      (url) => url.pathname.startsWith('/analytics/keywords'),
+      (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === '/analytics/keywords') return route.fulfill({ json: { keywords: [], total: 0 } });
+        if (pathname === '/analytics/keywords-by-ppg') return route.fulfill({ json: ppgs });
+        return route.fulfill({ json: [] });
+      }
+    );
+
+    await page.goto('/analises');
+    await page.getByTestId('aspect-palavras_chave').click();
+
+    const rows = page.getByTestId('keywords-ppg-row');
+    await expect(rows.first()).toContainText('PPG 01');
+    await expect(rows.first().getByTestId('ppg-total-publications')).toHaveText('1');
+    // Total de trabalhos é a última coluna
+    await expect(page.locator('[data-testid="keywords-ppg-table"] thead th').last()).toHaveText('Total Trabalhos');
+    await expect(rows.first().getByTestId('ppg-distinct')).toHaveText('100');
+    await expect(rows.first().getByTestId('ppg-unique')).toHaveText('5');
+    await expect(rows.first().getByTestId('ppg-unique-pct')).toHaveText('5%');
+    await expect(rows.first().getByTestId('ppg-system-unique-pct')).toHaveText('0.5%');
+
+    // Helper por coluna: só a explicação da coluna sob o mouse fica visível (opacity, não display)
+    const helpExclusivas = page.getByTestId('ppg-help-unique_keywords');
+    const helpDistintas = page.getByTestId('ppg-help-distinct_keywords');
+    await expect(helpExclusivas).toHaveCSS('opacity', '0');
+    for (const key of ['distinct_keywords', 'unique_keywords', 'unique_pct', 'system_unique_pct']) {
+      await expect(page.getByTestId(`ppg-help-icon-${key}`)).toBeVisible();
+    }
+    await expect(page.getByTestId('ppg-help-icon-total_keywords')).toHaveCount(0);
+    await page.getByTestId('ppg-sort-unique_keywords').hover();
+    await expect(helpExclusivas).toHaveCSS('opacity', '1');
+    await expect(helpExclusivas).toContainText('aparecem em publicações de nenhum outro PPG');
+    await expect(helpDistintas).toHaveCSS('opacity', '0');
+    await page.mouse.move(0, 0);
+    await expect(helpExclusivas).toHaveCSS('opacity', '0');
+
+    // Ordena por % exclusivas (desc): o ranking global vem antes da paginação
+    await page.getByTestId('ppg-sort-unique_pct').click();
+    await expect(rows.first()).toContainText('PPG 12');
+    await expect(rows).toHaveCount(10);
+    await page.getByTestId('keywords-ppg-pagination').getByTestId('pagination-next').click();
+    await expect(rows.first()).toContainText('PPG 02');
+    // Alternar a direção volta à página 1
+    await page.getByTestId('ppg-sort-unique_pct').click();
+    await expect(page.getByTestId('keywords-ppg-pagination').getByTestId('pagination-info')).toHaveText('Página 1 de 2');
+    await expect(rows.first()).toContainText('PPG 01');
+
+    // Ranking de exclusividade
+    await page.getByTestId('ppg-view-uniqueness').click();
+    await expect(page.getByTestId('keywords-uniqueness-chart')).toBeVisible();
+    await page.locator('#ppg-unique-metric-select').selectOption('unique_keywords');
+    await expect(page.getByTestId('keywords-uniqueness-chart')).toBeVisible();
+  });
+
+  test('palavras-chave por PPG: ordem padrão é por total de palavras-chave (não por trabalhos)', async ({ page }) => {
+    // total de trabalhos decrescente na ordem do backend; total de palavras-chave: B > C > A
+    const mk = (n, kws, pubs) => ({
+      label: `UNI - PPG ${n}`, universidade: 'UNI', ppg: `PPG ${n}`, sigla: 'UNI',
+      years_data: { Geral: { top_keywords: [{ palavra: `kw-${n}`, frequencia: 1 }], total_keywords: kws, total_publications: pubs } },
+    });
+    const ppgs = [mk('A', 10, 300), mk('B', 30, 200), mk('C', 20, 100)];
+
+    await page.route(
+      (url) => url.pathname.startsWith('/analytics/keywords'),
+      (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === '/analytics/keywords') return route.fulfill({ json: { keywords: [], total: 0 } });
+        if (pathname === '/analytics/keywords-by-ppg') return route.fulfill({ json: ppgs });
+        return route.fulfill({ json: [] });
+      }
+    );
+
+    await page.goto('/analises');
+    await page.getByTestId('aspect-palavras_chave').click();
+
+    const rows = page.getByTestId('keywords-ppg-row');
+    await expect(rows.nth(0)).toContainText('PPG B');
+    await expect(rows.nth(1)).toContainText('PPG C');
+    await expect(rows.nth(2)).toContainText('PPG A');
+    await expect(rows.nth(0).getByTestId('ppg-total-publications')).toHaveText('200');
+
+    // Clicar no cabeçalho inverte a direção
+    await page.getByTestId('ppg-sort-total_keywords').click();
+    await expect(rows.nth(0)).toContainText('PPG A');
+  });
+
   test('evolução temporal: agrupar por década troca linhas por barras, com aviso em década parcial', async ({ page }) => {
     const keywords = ['alfa', 'beta'].map((palavra, i) => ({ palavra, frequencia: 100 - i }));
     // 1998-2024: 1990s e 2020s incompletas; alfa = 1/ano, beta = 2/ano
