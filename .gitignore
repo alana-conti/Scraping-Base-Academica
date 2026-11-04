@@ -48,6 +48,8 @@ graphify-out/
 pdf_downloads/
 tmp/
 /scratch/
+# Estado local dos scripts de batch (generate/collect_ai_batch)
+last_batch_*.txt
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 # Playwright Test output (traces, videos, html report)
