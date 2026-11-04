@@ -9,6 +9,8 @@ por `json.loads(r.<coluna>)` direto.
 import json
 from typing import Dict, Iterable, List, Optional
 
+import numpy as np
+
 from . import settings
 from .client import get_collection
 
@@ -116,9 +118,13 @@ def upsert_vectors(
 
 
 def fetch_vectors(
-    engine: str, dataset: str, publication_ids: Iterable[int]
+    engine: str, dataset: str, publication_ids: Iterable[int], as_array: bool = False
 ) -> Dict[int, List[float]]:
-    """Busca vetores por ids no Chroma. Sem fallback (usar resolve_vectors)."""
+    """Busca vetores por ids no Chroma. Sem fallback (usar resolve_vectors).
+
+    as_array=True devolve np.ndarray float32 por id (sem criar ~N*D floats Python);
+    default mantém list[float] para os demais consumidores.
+    """
     publication_ids = [int(i) for i in publication_ids]
     if not publication_ids or not is_available():
         return {}
@@ -136,7 +142,11 @@ def fetch_vectors(
         for cid, emb in zip(res.get("ids", []), embs):
             pid = publication_id_from_chroma_id(cid)
             if pid is not None and emb is not None:
-                out[pid] = [float(x) for x in emb]
+                out[pid] = (
+                    np.asarray(emb, dtype=np.float32)
+                    if as_array
+                    else [float(x) for x in emb]
+                )
     return out
 
 
@@ -265,10 +275,12 @@ def resolve_vectors(
     dataset: str = "completo",
     engine: str = "ai",
     publication_ids: Optional[Iterable[int]] = None,
+    as_array: bool = False,
 ) -> Dict[int, List[float]]:
     """Dual-read em batch: Chroma primeiro, SQLite legado p/ ids faltantes.
 
     publication_ids=None → todos os vetores (união Chroma + SQLite).
+    as_array=True → valores como np.ndarray float32 (pipeline de topologia).
     """
     engine, dataset = settings.normalize(engine, dataset)
     wanted = set(int(i) for i in publication_ids) if publication_ids is not None else None
@@ -276,7 +288,7 @@ def resolve_vectors(
     chroma_vecs: Dict[int, List[float]] = {}
     if is_available():
         if wanted is not None:
-            chroma_vecs = fetch_vectors(engine, dataset, wanted)
+            chroma_vecs = fetch_vectors(engine, dataset, wanted, as_array=as_array)
         else:
             chroma_vecs = fetch_all(engine, dataset)
 
@@ -288,6 +300,10 @@ def resolve_vectors(
         legacy = _sqlite_fallback(db, engine, dataset, None)
         for pid, vec in legacy.items():
             chroma_vecs.setdefault(pid, vec)
+    if as_array:
+        for pid, vec in chroma_vecs.items():
+            if not isinstance(vec, np.ndarray):
+                chroma_vecs[pid] = np.asarray(vec, dtype=np.float32)
     return chroma_vecs
 
 

@@ -7,8 +7,8 @@ Roda o pipeline de `topology.service.get_topology_data` uma vez por combo
 - N linhas em `publication_topology_cache` (IPG = centralidade_global e
   demais métricas por publicação).
 
-Chama a função do service SEM o decorador `@topology_cached` (via
-`__wrapped__`): o writer precisa refletir o estado atual do banco, nunca um
+Chama `compute_topology_data_uncached` (sem nenhum dos caches de processo
+de `@topology_cached`): o writer precisa refletir o estado atual do banco, nunca um
 snapshot em cache no processo.
 
 Usado por `backend/scripts/build_topology_cache.py` (primeiro preenchimento)
@@ -22,7 +22,7 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from ..database import models
-from .service import get_topology_data
+from .service import get_topology_data, compute_topology_data_uncached
 
 DEFAULT_COMBOS: List[Tuple[str, str]] = [("ai", "completo"), ("tfidf", "completo")]
 _BULK_BATCH = 500
@@ -30,8 +30,7 @@ _BULK_BATCH = 500
 
 def _fresh_topology_data(db: Session, **kwargs) -> Dict[str, Any]:
     """Pipeline sempre fresco — ignora o TTLCache de processo."""
-    func = getattr(get_topology_data, "__wrapped__", get_topology_data)
-    return func(db, **kwargs)
+    return compute_topology_data_uncached(db, **kwargs)
 
 
 def _runs_query(

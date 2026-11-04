@@ -1,3 +1,6 @@
+import threading
+import time
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException, Query, status
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel
@@ -59,6 +62,7 @@ from .utils import citation_network_service
 from .topology import service as topology_service
 from .topology import cache_lookup
 from .utils.cache import (
+    ENABLE_CACHE,
     topology_cached,
     analytics_cached,
     invalidate_topology,
@@ -81,7 +85,47 @@ def sanitize_for_excel(text):
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]", "", text)
 
 
-app = FastAPI(title="Academic Scraper API")
+# Combinação padrão que a tela de Topologia abre (Analises.jsx: engine=ai, dataset=completo;
+# Topologia.jsx: k=10, threshold=mean). Aquecer evita que o 1º usuário pague ~6-9 s.
+TOPOLOGY_WARM_DEFAULTS = {"engine": "ai", "dataset": "completo", "k": 10, "threshold_method": "mean"}
+_topology_warm_lock = threading.Lock()
+
+
+def _topology_prewarm_enabled() -> bool:
+    if not ENABLE_CACHE or os.getenv("PYTEST_CURRENT_TEST"):
+        return False
+    return os.getenv("TOPOLOGY_PREWARM", "true").strip().lower() not in ("false", "0", "no", "off")
+
+
+def _run_topology_warm():
+    # Uma thread de aquecimento por vez; chamadas concorrentes ficam em espera e
+    # encontram o cache já preenchido (TTLCache) — não recomputam.
+    with _topology_warm_lock:
+        db = connection.SessionLocal()
+        try:
+            t0 = time.monotonic()
+            topology_service.get_topology_data(db, **TOPOLOGY_WARM_DEFAULTS)
+            print(f"[topology] cache aquecido em {time.monotonic() - t0:.1f}s")
+        except Exception as e:
+            print(f"[topology] pré-aquecimento falhou: {e}")
+        finally:
+            db.close()
+
+
+def warm_topology_cache_async():
+    """Dispara o aquecimento do cache de topologia em thread daemon (não bloqueia request/startup)."""
+    if not _topology_prewarm_enabled():
+        return
+    threading.Thread(target=_run_topology_warm, name="topology-warm", daemon=True).start()
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    warm_topology_cache_async()
+    yield
+
+
+app = FastAPI(title="Academic Scraper API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -2324,6 +2368,7 @@ def collect_embeddings_batch(
     # Invalida caches vetoriais — embeddings/coord mudaram
     try:
         invalidate_all()
+        warm_topology_cache_async()
     except Exception:
         pass
     return result
@@ -2343,6 +2388,7 @@ def process_ai_analytics(
     result = admin_tasks.calculate_ai_analytics(db, mode=mode)
     try:
         invalidate_all()
+        warm_topology_cache_async()
     except Exception:
         pass
     return result
@@ -2361,6 +2407,8 @@ def admin_cache_invalidate(domain: str = Query("all", pattern="^(all|topology|an
         invalidate_analytics()
     else:
         invalidate_all()
+    if domain in ("topology", "all"):
+        warm_topology_cache_async()
     return {"status": "invalidated", "domain": domain}
 
 

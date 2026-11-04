@@ -27,18 +27,46 @@ from .typology import classify_quadrants, get_typology_counts
 from .balancing import compare_observed_vs_balanced
 
 
-@topology_cached
-def get_topology_data(
+def _empty_topology() -> Dict[str, Any]:
+    return {
+        "metadata": [],
+        "vectors": np.array([]),
+        "global_centroid": np.array([]),
+        "centralities": np.array([]),
+        "percentiles": np.array([]),
+        "densities": np.array([]),
+        "integrations": np.array([]),
+        "homophilies": np.array([]),
+        "typologies": [],
+        "thresholds": {},
+    }
+
+
+def _similarity_to_own_group_centroid(
+    X: np.ndarray, labels: List[Any], centroids: Dict[Any, np.ndarray], fallback: np.ndarray
+) -> np.ndarray:
+    """Cosseno de cada doc ao centroide do próprio grupo (vetorizado por grupo)."""
+    out = np.array(fallback, dtype=float, copy=True)
+    by_label: Dict[Any, List[int]] = {}
+    for i, lab in enumerate(labels):
+        by_label.setdefault(lab, []).append(i)
+    for lab, idx in by_label.items():
+        if lab in centroids:
+            out[idx] = compute_cosine_similarity_to_centroid(X[idx], centroids[lab])
+    return out
+
+
+def _build_corpus(
     db: Session,
-    engine: str = "ai",
-    dataset: str = "completo",
-    k: int = 10,
-    threshold_method: str = "mean",
-    university: Optional[str] = None,
-    ppg: Optional[str] = None,
-) -> Dict[str, Any]:
-    """
-    Carrega embeddings e metadados, e calcula métricas topológicas para todas as publicações filtradas.
+    engine: str,
+    dataset: str,
+    university: Optional[str],
+    ppg: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    """Estágio A — independe de k e de threshold_method.
+
+    Carrega vetores (float32) + metadados e calcula o que só depende do corpus:
+    centroide/centralidade global, IPL por grupo, coesão por grupo e PCA 3D.
     """
     model_cls = (
         models.PublicationEmbeddingReduzido
@@ -75,6 +103,7 @@ def get_topology_data(
             dataset=dataset,
             engine=engine,
             publication_ids=[r.publication_id for r in results],
+            as_array=True,
         )
     except Exception as e:
         print(f"[chroma] resolve falhou, usando legado: {e}")
@@ -141,79 +170,97 @@ def get_topology_data(
             continue
 
     if not vectors:
-        return {
-            "metadata": [],
-            "vectors": np.array([]),
-            "global_centroid": np.array([]),
-            "centralities": np.array([]),
-            "percentiles": np.array([]),
-            "densities": np.array([]),
-            "integrations": np.array([]),
-            "homophilies": np.array([]),
-            "typologies": [],
-            "thresholds": {},
-        }
+        return None
 
-    X = np.array(vectors)
+    X = np.asarray(np.stack([np.asarray(v, dtype=np.float32) for v in vectors]))
+    del vectors, vec_map
 
     # 1. Centroide e Centralidade Global
     global_centroid = compute_global_centroid(X)
     centralities = compute_cosine_similarity_to_centroid(X, global_centroid)
     percentiles = compute_centrality_percentiles(centralities)
 
-    # 2. Vizinhança k-NN
-    knn_distances, knn_indices = build_knn_graph(X, k=k)
+    labels_ppg = [m["ppg_key"] for m in metadata]
+    labels_regiao = [m["regiao"] for m in metadata]
+    labels_capes = [m["nota_capes"] for m in metadata]
 
-    # 3. Densidade Local
-    densities = compute_local_density(knn_distances)
-
-    # 4. Integração e Homofilia por PPG
-    group_labels_ppg = [m["ppg_key"] for m in metadata]
-    group_labels_regiao = [m["regiao"] for m in metadata]
-    group_labels_capes = [m["nota_capes"] for m in metadata]
-
-    integrations_ppg, homophilies_ppg = compute_integration_and_homophily(
-        knn_indices, group_labels_ppg
+    # Centroides por grupo → Índices de Posição Local (IPLPPG, IPLRG, IPLNC)
+    ipl_ppg = _similarity_to_own_group_centroid(
+        X, labels_ppg, compute_group_centroids(X, labels_ppg), centralities
     )
-    integrations_regiao, homophilies_regiao = compute_integration_and_homophily(
-        knn_indices, group_labels_regiao
+    ipl_rg = _similarity_to_own_group_centroid(
+        X, labels_regiao, compute_group_centroids(X, labels_regiao), centralities
     )
-    integrations_capes, homophilies_capes = compute_integration_and_homophily(
-        knn_indices, group_labels_capes
+    ipl_nc = _similarity_to_own_group_centroid(
+        X, labels_capes, compute_group_centroids(X, labels_capes), centralities
     )
 
-    # Densidades Intragrupo e Intergrupo (Externa)
-    intragroup_densities_ppg = compute_intragroup_knn_density(X, group_labels_ppg, k=k)
-    intragroup_densities_reg = compute_intragroup_knn_density(X, group_labels_regiao, k=k)
-    intragroup_densities_capes = compute_intragroup_knn_density(X, group_labels_capes, k=k)
-    intergroup_densities_ppg = compute_intergroup_knn_density(knn_indices, knn_distances, group_labels_ppg)
-    intergroup_densities_reg = compute_intergroup_knn_density(knn_indices, knn_distances, group_labels_regiao)
-    intergroup_densities_capes = compute_intergroup_knn_density(knn_indices, knn_distances, group_labels_capes)
-    group_cohesion_ppg = compute_group_cohesion(X, group_labels_ppg)
-    group_cohesion_regiao = compute_group_cohesion(X, group_labels_regiao)
-    group_cohesion_capes = compute_group_cohesion(X, group_labels_capes)
-
-    # Centroides por Grupo para Índices de Posição Local (IPLPPG, IPLRG, IPLNC)
-    ppg_centroids = compute_group_centroids(X, group_labels_ppg)
-    regiao_centroids = compute_group_centroids(X, group_labels_regiao)
-    capes_centroids = compute_group_centroids(X, group_labels_capes)
-
-    # 5. Tipologia em 4 Quadrantes (Metodo: median ou mean)
-    typologies, thresholds = classify_quadrants(centralities, densities, method=threshold_method)
-
-    # 6. Projeção PCA 3D para mapas de espaço vetorial
+    # Projeção PCA 3D para mapas de espaço vetorial
     if X.shape[0] >= 3:
         try:
             from sklearn.decomposition import PCA
-            pca = PCA(n_components=3)
-            coords_3d = pca.fit_transform(X)
+            coords_3d = PCA(n_components=3).fit_transform(X)
         except Exception:
             coords_3d = np.zeros((X.shape[0], 3))
     else:
         coords_3d = np.zeros((X.shape[0], 3))
 
-    # Anexar métricas calculadas em cada dicionário de metadados
-    for i, item in enumerate(metadata):
+    return {
+        "X": X,
+        "metadata": metadata,
+        "labels_ppg": labels_ppg,
+        "labels_regiao": labels_regiao,
+        "labels_capes": labels_capes,
+        "global_centroid": global_centroid,
+        "centralities": centralities,
+        "percentiles": percentiles,
+        "ipl_ppg": ipl_ppg,
+        "ipl_rg": ipl_rg,
+        "ipl_nc": ipl_nc,
+        "cohesion_ppg": compute_group_cohesion(X, labels_ppg),
+        "cohesion_regiao": compute_group_cohesion(X, labels_regiao),
+        "cohesion_capes": compute_group_cohesion(X, labels_capes),
+        "coords_3d": coords_3d,
+    }
+
+
+def _compute_knn_stage(corpus: Dict[str, Any], k: int) -> Dict[str, Any]:
+    """Estágio B — depende de k (k-NN, densidades, integração/homofilia)."""
+    X = corpus["X"]
+    knn_distances, knn_indices = build_knn_graph(X, k=k)
+    densities = compute_local_density(knn_distances)
+
+    out: Dict[str, Any] = {"densities": densities}
+    for suffix, labels in (
+        ("ppg", corpus["labels_ppg"]),
+        ("rg", corpus["labels_regiao"]),
+        ("nc", corpus["labels_capes"]),
+    ):
+        integ, homo = compute_integration_and_homophily(knn_indices, labels)
+        out[f"integracao_{suffix}"] = integ
+        out[f"homofilia_{suffix}"] = homo
+        out[f"intragroup_{suffix}"] = compute_intragroup_knn_density(X, labels, k=k)
+        out[f"intergroup_{suffix}"] = compute_intergroup_knn_density(
+            knn_indices, knn_distances, labels
+        )
+    return out
+
+
+def _assemble_topology(
+    corpus: Dict[str, Any], knn: Dict[str, Any], threshold_method: str
+) -> Dict[str, Any]:
+    """Estágio C — depende de threshold_method (tipologia) e monta os metadados."""
+    X = corpus["X"]
+    centralities = corpus["centralities"]
+    percentiles = corpus["percentiles"]
+    densities = knn["densities"]
+    coords_3d = corpus["coords_3d"]
+
+    typologies, thresholds = classify_quadrants(centralities, densities, method=threshold_method)
+
+    metadata = []
+    for i, base in enumerate(corpus["metadata"]):
+        item = dict(base)  # cópia: o estágio A é compartilhado entre thresholds/k
         perc = float(percentiles[i])
         if perc >= 80.0:
             pos_zona = "nucleo"
@@ -225,61 +272,126 @@ def get_topology_data(
             pos_zona = "periferia"
             pos_label = "Periferia Global (Bottom 20%)"
 
-        v_i = X[i].reshape(1, -1)
         p_key = item["ppg_key"]
         r_key = item["regiao"]
         c_key = item["nota_capes"]
 
-        ipl_ppg = float(compute_cosine_similarity_to_centroid(v_i, ppg_centroids[p_key])[0]) if p_key in ppg_centroids else float(round(centralities[i], 6))
-        ipl_rg = float(compute_cosine_similarity_to_centroid(v_i, regiao_centroids[r_key])[0]) if r_key in regiao_centroids else float(round(centralities[i], 6))
-        ipl_nc = float(compute_cosine_similarity_to_centroid(v_i, capes_centroids[c_key])[0]) if c_key in capes_centroids else float(round(centralities[i], 6))
-
         item["centralidade_global"] = float(round(centralities[i], 6))
         item["ipg"] = float(round(centralities[i], 6))
-        item["ipl_ppg"] = float(round(ipl_ppg, 6))
-        item["ipl_rg"] = float(round(ipl_rg, 6))
-        item["ipl_nc"] = float(round(ipl_nc, 6))
+        item["ipl_ppg"] = float(round(corpus["ipl_ppg"][i], 6))
+        item["ipl_rg"] = float(round(corpus["ipl_rg"][i], 6))
+        item["ipl_nc"] = float(round(corpus["ipl_nc"][i], 6))
         item["posicao_global_zona"] = pos_zona
         item["posicao_global_label"] = pos_label
         item["centralidade_percentil"] = float(round(perc, 2))
         item["densidade_local"] = float(densities[i])
         item["densidade_global"] = float(densities[i])
-        item["densidade_intragrupo_ppg"] = _finite_or_none(intragroup_densities_ppg[i])
-        item["densidade_intragrupo_rg"] = _finite_or_none(intragroup_densities_reg[i])
-        item["densidade_intragrupo_nc"] = _finite_or_none(intragroup_densities_capes[i])
-        item["densidade_intergrupo_ppg"] = _finite_or_none(intergroup_densities_ppg[i])
-        item["densidade_intergrupo_rg"] = _finite_or_none(intergroup_densities_reg[i])
-        item["densidade_intergrupo_nc"] = _finite_or_none(intergroup_densities_capes[i])
-        item["integracao_ppg"] = float(integrations_ppg[i])
-        item["homofilia_ppg"] = float(homophilies_ppg[i])
-        item["integracao_rg"] = float(integrations_regiao[i])
-        item["homofilia_rg"] = float(homophilies_regiao[i])
-        item["integracao_nc"] = float(integrations_capes[i])
-        item["homofilia_nc"] = float(homophilies_capes[i])
+        item["densidade_intragrupo_ppg"] = _finite_or_none(knn["intragroup_ppg"][i])
+        item["densidade_intragrupo_rg"] = _finite_or_none(knn["intragroup_rg"][i])
+        item["densidade_intragrupo_nc"] = _finite_or_none(knn["intragroup_nc"][i])
+        item["densidade_intergrupo_ppg"] = _finite_or_none(knn["intergroup_ppg"][i])
+        item["densidade_intergrupo_rg"] = _finite_or_none(knn["intergroup_rg"][i])
+        item["densidade_intergrupo_nc"] = _finite_or_none(knn["intergroup_nc"][i])
+        item["integracao_ppg"] = float(knn["integracao_ppg"][i])
+        item["homofilia_ppg"] = float(knn["homofilia_ppg"][i])
+        item["integracao_rg"] = float(knn["integracao_rg"][i])
+        item["homofilia_rg"] = float(knn["homofilia_rg"][i])
+        item["integracao_nc"] = float(knn["integracao_nc"][i])
+        item["homofilia_nc"] = float(knn["homofilia_nc"][i])
         item["integracao"] = item["integracao_ppg"]
         item["homofilia"] = item["homofilia_ppg"]
-        item["coesao_ppg"] = _finite_or_none(group_cohesion_ppg.get(p_key))
-        item["coesao_rg"] = _finite_or_none(group_cohesion_regiao.get(r_key))
-        item["coesao_nc"] = _finite_or_none(group_cohesion_capes.get(c_key))
+        item["coesao_ppg"] = _finite_or_none(corpus["cohesion_ppg"].get(p_key))
+        item["coesao_rg"] = _finite_or_none(corpus["cohesion_regiao"].get(r_key))
+        item["coesao_nc"] = _finite_or_none(corpus["cohesion_capes"].get(c_key))
         item["tipologia_quadrante"] = typologies[i]
         item["coords_3d"] = [
             float(round(coords_3d[i, 0], 4)),
             float(round(coords_3d[i, 1], 4)),
             float(round(coords_3d[i, 2], 4)),
         ]
+        metadata.append(item)
 
     return {
         "metadata": metadata,
         "vectors": X,
-        "global_centroid": global_centroid,
+        "global_centroid": corpus["global_centroid"],
         "centralities": centralities,
         "percentiles": percentiles,
         "densities": densities,
-        "integrations": integrations_ppg,
-        "homophilies": homophilies_ppg,
+        "integrations": knn["integracao_ppg"],
+        "homophilies": knn["homofilia_ppg"],
         "typologies": typologies,
         "thresholds": thresholds,
     }
+
+
+# Estágios cacheados separadamente (chaves distintas em topology_cache):
+#   corpus: (engine, dataset, university, ppg)        — vetores + métricas k-independentes
+#   knn:    (… + k)                                   — k-NN/densidades
+#   dados:  (… + k + threshold_method) = get_topology_data
+# Assim trocar k não relê o Chroma/PCA e trocar mean/median não refaz o k-NN.
+@topology_cached
+def _get_corpus(
+    db: Session,
+    engine: str = "ai",
+    dataset: str = "completo",
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    return _build_corpus(db, engine, dataset, university, ppg)
+
+
+@topology_cached
+def _get_knn_stage(
+    db: Session,
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 10,
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    corpus = _get_corpus(db, engine=engine, dataset=dataset, university=university, ppg=ppg)
+    if corpus is None:
+        return None
+    return _compute_knn_stage(corpus, k)
+
+
+def compute_topology_data_uncached(
+    db: Session,
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 10,
+    threshold_method: str = "mean",
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Pipeline completo sempre fresco (ignora todos os caches de processo)."""
+    corpus = _build_corpus(db, engine, dataset, university, ppg)
+    if corpus is None:
+        return _empty_topology()
+    return _assemble_topology(corpus, _compute_knn_stage(corpus, k), threshold_method)
+
+
+@topology_cached
+def get_topology_data(
+    db: Session,
+    engine: str = "ai",
+    dataset: str = "completo",
+    k: int = 10,
+    threshold_method: str = "mean",
+    university: Optional[str] = None,
+    ppg: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Carrega embeddings e metadados, e calcula métricas topológicas para todas as publicações filtradas.
+    """
+    corpus = _get_corpus(db, engine=engine, dataset=dataset, university=university, ppg=ppg)
+    if corpus is None:
+        return _empty_topology()
+    knn = _get_knn_stage(
+        db, engine=engine, dataset=dataset, k=k, university=university, ppg=ppg
+    )
+    return _assemble_topology(corpus, knn, threshold_method)
 
 
 def _finite_or_none(value):
