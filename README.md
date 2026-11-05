@@ -90,8 +90,6 @@ Atualmente, o sistema conta com **28 scrapers** especializados configurados em `
 ├── docker-compose.yml        # Orquestra backend (8001) + frontend (5173:80) — parametrizado (VITE_API_URL, VITE_FRONTEND_URL, BACKEND_PORT, FRONTEND_PORT)
 ├── Makefile                  # Atalhos dev / build (prod bake) / prod (pull deploy) — ver seção Makefile
 ├── .dockerignore             # Otimiza contexto do backend (ignora DB + chroma_db)
-├── run_backend_local.bat     # Execução rápida do Backend no Windows (manual)
-├── run_frontend.bat          # Execução rápida do Frontend no Windows (manual)
 └── academic_data.db          # Banco de dados SQLite relacional (LFS, bind mount)
 ```
 
@@ -210,8 +208,6 @@ python -m spacy download pt_core_news_lg  # ou pt_core_news_sm para imagem leve
 
 # A partir da raiz:
 python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8001
-# ou no Windows:
-.\run_backend_local.bat
 ```
 API em `http://localhost:8001` (`/docs` para Swagger).
 
@@ -222,9 +218,6 @@ npm install
 npm run dev        # http://localhost:5173 (Vite)
 # ou
 npm run build && npm run preview  # preview da build de produção
-
-# A partir da raiz (Windows):
-.\run_frontend.bat
 ```
 
 > No modo manual o frontend lê `VITE_API_URL` de `.env` do Vite ou cai em `http://localhost:8001` (`frontend/src/services/api.js:3`). Crie `frontend/.env` com `VITE_API_URL=http://localhost:8001` se precisar sobrescrever.
