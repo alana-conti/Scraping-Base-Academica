@@ -15,7 +15,7 @@ autores de referências bibliográficas no projeto Scraping-Base-Academica.
 6. [Curadoria Manual (Frontend)](#curadoria-manual)
 7. [Endpoints da API](#endpoints-da-api)
 8. [Regras de Negócio](#regras-de-negócio)
-9. [Script de Migração](#script-de-migração)
+9. [Migração de Dados](#migração-de-dados)
 
 ---
 
@@ -506,23 +506,9 @@ com a lista de publicações que compartilham cada referência (via N:M).
 
 ---
 
-## Script de Migração
+## Migração de Dados
 
-O script `backend/scripts/migrate_cited_references.py` executa a migração
-de dados existentes:
-
-```bash
-python -m backend.scripts.migrate_cited_references
-```
-
-**O que faz:**
-1. Cria a tabela `publication_cited_references` se não existir
-2. Para cada `CitedReference` com `publication_id` não-nulo, insere vínculo
-   na tabela associativa
-3. Deduplica referências com mesmo `canonical_author_id` + título normalizado + ano
-4. Mantém a referência mais antiga (menor `id`), revincula todas as publicações,
-   remove as duplicatas
-
-**Pré-requisitos:**
-- Tabelas `publications`, `cited_references`, `canonical_authors` devem existir
-- Banco SQLite no caminho `academic_data.db` (raiz do projeto)
+O schema (`publication_cited_references`, `cited_reference_authors`) está no baseline
+do Alembic (`backend/alembic/versions/`). Os scripts avulsos `migrate_cited_references.py`
+e `migrate_multi_author.py` foram executados e removidos. Mudanças de schema futuras
+seguem o fluxo Alembic descrito no `AGENTS.md`.

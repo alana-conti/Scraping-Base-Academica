@@ -116,7 +116,7 @@ Atualizar `AUTHOR_DEDUPLICATION.md` e as docstrings para declarar:
   e afeta somente pendências do mesmo autor provisório; não cria aliases.
 
 **Implementado** — a política acima está declarada em
-`docs/AUTHOR_DEDUPLICATION.md`, na docstring de `resolve_author_entity()` e
+`docs/pipeline/AUTHOR_DEDUPLICATION.md`, na docstring de `resolve_author_entity()` e
 implementada no código.
 
 ### 2. Tornar aliases determinísticos e seguros

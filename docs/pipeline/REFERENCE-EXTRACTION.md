@@ -211,3 +211,8 @@ A função busca por:
 - `ReferenceExtractionLog` — Log de status da Fase 1 por publicação
 - `CanonicalAuthor` — Autor canônico (entidade única)
 - `AuthorAlias` — Variações de nome de um mesmo autor
+
+## Pendências
+
+- [ ] Testar o fluxo completo end-to-end (Fase 1 dispatch → collect → Fase 2 dispatch → collect)
+- [ ] Verificar o comportamento do Vision Fallback com o default `approved` de `CitedReference.validation_status`

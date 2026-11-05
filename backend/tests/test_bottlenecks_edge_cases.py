@@ -9,7 +9,7 @@ Este arquivo cobre lacunas não cobertas pelos 3 arquivos principais:
 Quando todos os bottlenecks §5.1 forem resolvidos, estes testes continuam úteis
 como regressão para filtros, headers e invalidação. Podem ser movidos para os
 arquivos principais ou mantidos isolados — são testes de borda de baixo custo
-(<4s). Ver docs/BOTTLENECKS.md §11 e docs/PLAN_QUICKWINS_3_4_6.md.
+(<4s). Ver docs/WIP/BOTTLENECKS.md.
 """
 import unittest
 import json

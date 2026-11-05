@@ -29,7 +29,7 @@ test.describe('Admin (/admin — UI mockada)', () => {
       r.fulfill({ json: { status: 'success', message: 'Lote iniciado (mock)', batch_id: 'batch_e2e_001', count: 2 } })
     );
     await page.goto('/admin');
-    // handleStartBatch usa window.confirm — aceitar o diálogo (padrão E2E, ver docs/E2E_TESTS.md)
+    // handleStartBatch usa window.confirm — aceitar o diálogo (padrão E2E, ver docs/dev/E2E_TESTS.md)
     page.on('dialog', (d) => d.accept());
     await page.getByTestId('admin-batch-start').click();
     await expect(page.getByText(/Lote iniciado/)).toBeVisible();

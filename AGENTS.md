@@ -293,7 +293,7 @@ python backend/tests/utils/test_citation_parser.py
 
 ### Frontend E2E (Playwright — obrigatório ao alterar telas)
 
-- **Stack**: `@playwright/test` (`frontend/playwright.config.js`, projetos `e2e` mockado + `smoke` real). Detalhes e padrões em `docs/E2E_TESTS.md`.
+- **Stack**: `@playwright/test` (`frontend/playwright.config.js`, projetos `e2e` mockado + `smoke` real). Detalhes e padrões em `docs/dev/E2E_TESTS.md`.
 - **Rule**: toda mudança em `frontend/src/pages/*` ou `frontend/src/components/*` que altere UI/fluxo **DEVE** criar ou atualizar o spec correspondente em `frontend/e2e/specs/` + `data-testid`. PR sem isso é incompleto (ver `.github/PULL_REQUEST_TEMPLATE.md`).
 - Admin (`/admin`) é só UI mockada — nunca executar scraping/batches OpenAI em teste.
 
