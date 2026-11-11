@@ -6,8 +6,7 @@ A plataforma reúne teses e dissertações de repositórios institucionais, orga
 
 🔗 **Acesso:** <https://academic-base.guivi.tech>
 
-> 📷 **Espaço para captura de tela** — visão geral da plataforma (`docs/img/visao-geral.png`)
-<!-- ![Visão geral da plataforma](docs/img/visao-geral.png) -->
+![Visão geral da plataforma](docs/img/visao-geral.png)
 
 ---
 

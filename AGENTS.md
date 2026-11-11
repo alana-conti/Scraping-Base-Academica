@@ -342,6 +342,7 @@ npm run test:e2e:smoke # backend real (uvicorn :8001 + DB seedado)
 - Bad: `Persistido IPG/topologia em banco com lookup por pagina, testes divididos e fixes de frontend` (long, 3 subjects in one)
 - Merges from `close-task` use `git merge --no-ff <branch> -m "<short subject>"`.
 - Inspect `git status` / `git diff` before committing; never commit secrets (`.env` is untracked).
+- **Assistentes de IA não são coautores**: nunca adicionar trailers `Co-Authored-By` (nem equivalentes) referenciando Claude ou qualquer outro assistente de IA em commits, merges ou descrições de PR. A autoria dos commits é somente de quem os fez.
 - **Nunca commitar nada no Git LFS**: não adicionar/alterar arquivos rastreados pelo LFS (`*.db`, `academic_data.db`, `chroma_db/**`) em commits. Bancos de dados (`academic_data.db`, `chroma_db/`, qualquer `*.db`) **não** entram em commits nem em push, a menos que o usuário peça explicitamente. Faça `git add` por arquivo (nunca `git add -A` / `git add .`) e confira `git status` antes de commitar.
 
 ---
