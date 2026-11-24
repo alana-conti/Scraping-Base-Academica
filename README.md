@@ -36,8 +36,7 @@ Na **página inicial** você navega por todo o acervo em formato de tabela, filt
 
 Cada registro leva ao PDF original, quando disponível.
 
-> 📷 **Espaço para captura de tela** — página inicial com busca e tabela (`docs/img/busca.png`)
-<!-- ![Busca e acervo](docs/img/busca.png) -->
+![Busca e acervo](docs/img/busca.png)
 
 ### Ver o panorama da produção
 A página **Análises** reúne sete visões sobre o conjunto filtrado:
@@ -52,17 +51,14 @@ A página **Análises** reúne sete visões sobre o conjunto filtrado:
 | **Referências** | Análise bibliométrica das citações extraídas dos PDFs. |
 | **Tópico Específico** | Filtro avançado e "cesta" de trabalhos para investigar um assunto a fundo. |
 
-> 📷 **Espaço para captura de tela** — aba Temática com clusters 3D (`docs/img/tematica.png`)
-<!-- ![Temática](docs/img/tematica.png) -->
+![Temática](docs/img/tematica.png)
 
-> 📷 **Espaço para captura de tela** — aba Topologia (`docs/img/topologia.png`)
-<!-- ![Topologia](docs/img/topologia.png) -->
+![Topologia](docs/img/topologia.png)
 
 ### Ver o que os trabalhos citam
 A página **Referências** mostra redes de citação (autores e obras citados em conjunto, com destaque para os autores e obras mais centrais), a distribuição por tipo de fonte (livros, artigos, capítulos, teses, anais) e uma lista pesquisável das referências, filtrável por autor citado, título, tipo e universidade.
 
-> 📷 **Espaço para captura de tela** — rede de citações (`docs/img/referencias.png`)
-<!-- ![Referências](docs/img/referencias.png) -->
+![Referências](docs/img/referencias.png)
 
 ### Entender como o texto é transformado em análise
 A página **Vetorização** mostra, passo a passo, como títulos, resumos e palavras-chave são limpos e convertidos em números, e permite comparar os dois métodos disponíveis (veja [Metodologia](#-metodologia-em-linguagem-simples)).
