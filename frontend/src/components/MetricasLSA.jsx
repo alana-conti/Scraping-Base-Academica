@@ -102,29 +102,19 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
     };
 
     useEffect(() => {
-        const fetchMetrics = async () => {
-            setLoadingIntra(true);
-            setLoadingInter(true);
-            try {
-                const intra = await getIntraClusterMetrics(filters.university, filters.ppg, engine, dataset, intraGroupBy);
-                setIntraData(intra);
-            } catch (error) {
-                console.error("Erro ao buscar métricas intra-cluster", error);
-            } finally {
-                setLoadingIntra(false);
-            }
-
-            try {
-                const inter = await getInterClusterMetrics(filters.university, filters.ppg, engine, dataset, interGroupBy);
-                setInterData(inter);
-            } catch (error) {
-                console.error("Erro ao buscar métricas inter-cluster", error);
-            } finally {
-                setLoadingInter(false);
-            }
-        };
-
-        fetchMetrics();
+        // intra e inter são independentes: em paralelo; `active` descarta resposta de motor/filtro antigo
+        let active = true;
+        setLoadingIntra(true);
+        setLoadingInter(true);
+        getIntraClusterMetrics(filters.university, filters.ppg, engine, dataset, intraGroupBy)
+            .then((intra) => active && setIntraData(intra))
+            .catch((error) => console.error("Erro ao buscar métricas intra-cluster", error))
+            .finally(() => active && setLoadingIntra(false));
+        getInterClusterMetrics(filters.university, filters.ppg, engine, dataset, interGroupBy)
+            .then((inter) => active && setInterData(inter))
+            .catch((error) => console.error("Erro ao buscar métricas inter-cluster", error))
+            .finally(() => active && setLoadingInter(false));
+        return () => { active = false; };
     }, [filters.university, filters.ppg, engine, dataset, interGroupBy, intraGroupBy]);
 
     // Atualiza a largura do grafo com base no container e ajusta a física
@@ -505,7 +495,7 @@ const MetricasLSA = ({ filters = {}, engine = 'tfidf', dataset = 'completo' }) =
     };
 
     return (
-        <div className="mt-8 space-y-6">
+        <div className="mt-8 space-y-6" data-testid="metricas-lsa">
             <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2 mb-6">
                 <Binary className="text-indigo-600" />
                 Métricas Algorítmicas LSA (Latent Semantic Analysis)

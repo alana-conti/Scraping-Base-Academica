@@ -30,7 +30,7 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
                 const data = await getThematicData(dataset, {
                     university: filters.university || undefined,
                     ppg: filters.ppg || undefined,
-                    engine,
+                    // engine fora: a resposta traz coordenadas TF-IDF e IA juntas, trocar motor não refaz o fetch
                     signal: controller.signal,
                 });
                 if (!controller.signal.aborted) setRawData(data);
@@ -43,7 +43,7 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
         };
         fetchData();
         return () => controller.abort();
-    }, [dataset, engine, filters.university, filters.ppg]);
+    }, [dataset, filters.university, filters.ppg]);
 
     // Buscar clusters quando o K muda, o modo muda, os filtros mudam, o motor muda ou o dataset muda
     useEffect(() => {
@@ -196,10 +196,11 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
         </button>
     );
 
-    if (loading) return <Spinner className="py-20" />;
+    // Spinner de tela cheia só no 1º carregamento: recarregar sem desmontar mantém MetricasLSA/Plotly montados
+    if (loading && rawData.length === 0) return <Spinner className="py-20" />;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6" data-testid="tematica-root">
             <Card title={
                 <div className="flex flex-col gap-4 w-full">
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between w-full gap-4">
@@ -316,7 +317,7 @@ const Tematica = ({ filters, engine = 'ai', dataset = 'completo' }) => {
                         )}
 
                         <div className="relative bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-inner h-[600px] flex items-center justify-center">
-                            {clusteringLoading && (
+                            {(clusteringLoading || loading) && (
                                 <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] z-10 flex items-center justify-center">
                                     <Spinner />
                                 </div>

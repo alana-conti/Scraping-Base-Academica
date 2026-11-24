@@ -30,6 +30,27 @@ test.describe('Análises (/analises)', () => {
     await expect(page.getByTestId('dataset-pares')).toHaveCount(0);
   });
 
+  test('Temática: trocar motor não refaz thematic-data nem duplica métricas', async ({ page }) => {
+    const calls = { thematic: 0, intra: 0, inter: 0 };
+    const point = { id: 1, titulo: 'Tese', universidade: 'FURB', programa: 'PPGDR', sigla: 'PPGDR', regiao: 'SUL', nota_capes: 5, tipo: 'Dissertação', similaridade: 0.5, similaridade_ia: 0.6, x: 0.1, y: 0.2, z: 0.3, x_ia: 0.1, y_ia: 0.2, z_ia: 0.3 };
+    await page.route('**/analytics/thematic-data*', (r) => { calls.thematic++; return r.fulfill({ json: [point] }); });
+    await page.route('**/analytics/metrics/intra-cluster*', (r) => { calls.intra++; return r.fulfill({ json: [] }); });
+    await page.route('**/analytics/metrics/inter-cluster*', (r) => { calls.inter++; return r.fulfill({ json: { nodes: [], links: [], matrix: [], labels: [] } }); });
+
+    await page.goto('/analises');
+    await page.getByTestId('aspect-tematica').click();
+    await expect(page.getByTestId('metricas-lsa')).toBeVisible();
+    await expect.poll(() => calls.inter).toBeGreaterThan(0);
+    await page.waitForTimeout(300); // StrictMode (dev) duplica efeitos na montagem: mede só o delta da troca
+    const before = { ...calls };
+
+    await page.getByTestId('engine-tfidf').click();
+    await expect.poll(() => calls.inter).toBe(before.inter + 1);
+    await page.waitForTimeout(300); // janela para um eventual fetch duplicado aparecer
+    expect(calls).toEqual({ thematic: before.thematic, intra: before.intra + 1, inter: before.inter + 1 });
+    await expect(page.getByTestId('tematica-root')).toBeVisible();
+  });
+
   test('filtro por universidade atualiza PPGs', async ({ page }) => {
     await page.goto('/analises');
     await page.getByTestId('filter-university').selectOption('FURB');
