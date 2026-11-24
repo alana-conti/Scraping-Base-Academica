@@ -86,4 +86,27 @@ test.describe('Dashboard (/) — Publicações', () => {
     await page.getByTestId('pagination-next').click();
     await expect(page.getByTestId('pagination-info')).toContainText('Página 2 de 3');
   });
+
+  test('registra a busca após o resultado, com modo e nº de resultados', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('pub-table')).toBeVisible();
+    const log = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/analytics/log-search'));
+    await page.getByTestId('search-input').fill('mobilidade');
+    await page.getByTestId('search-input').press('Enter');
+    const url = new URL((await log).url());
+    expect(url.searchParams.get('query')).toBe('mobilidade');
+    expect(url.searchParams.get('mode')).toBe('keyword');
+    expect(url.searchParams.get('result_count')).toBe('120');
+  });
+
+  test('busca semântica registra modo semantic', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('search-mode-semantic').click();
+    const log = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/analytics/log-search'));
+    await page.getByTestId('search-input').fill('sustentabilidade urbana');
+    await page.getByTestId('search-input').press('Enter');
+    const url = new URL((await log).url());
+    expect(url.searchParams.get('mode')).toBe('semantic');
+    expect(url.searchParams.get('result_count')).toBe('1');
+  });
 });

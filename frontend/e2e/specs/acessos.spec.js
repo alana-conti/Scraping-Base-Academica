@@ -30,4 +30,31 @@ test.describe('Acessos (/acessos — admin)', () => {
     await page.getByTestId('edit-user-modal').getByRole('button', { name: /salvar/i }).click();
     await put;
   });
+
+  test('admin vê uso diário e troca o período (GET usage-timeseries?days=7)', async ({ page }) => {
+    await loginAs(page, ADMIN_USER);
+    await mockApi(page);
+    await page.goto('/acessos');
+    await expect(page.getByTestId('usage-timeseries')).toBeVisible();
+    await expect(page.getByTestId('usage-total-buscas')).toHaveText('60');
+    const req = page.waitForRequest((r) => r.url().includes('/analytics/usage-timeseries') && r.url().includes('days=7'));
+    await page.getByTestId('usage-period-7').click();
+    await req;
+  });
+
+  test('admin vê buscas sem resultado', async ({ page }) => {
+    await loginAs(page, ADMIN_USER);
+    await mockApi(page);
+    await page.goto('/acessos');
+    await expect(page.getByTestId('zero-result-row')).toHaveCount(2);
+    await expect(page.getByTestId('zero-result-row').first()).toContainText('computação quântica');
+    await expect(page.getByTestId('zero-result-row').first()).toContainText('3×');
+  });
+
+  test('sem buscas vazias mostra estado vazio', async ({ page }) => {
+    await loginAs(page, ADMIN_USER);
+    await mockApi(page, { zeroResultSearches: [] });
+    await page.goto('/acessos');
+    await expect(page.getByTestId('zero-result-searches')).toContainText('Nenhuma busca sem resultado');
+  });
 });

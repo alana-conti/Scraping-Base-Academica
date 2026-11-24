@@ -2048,3 +2048,116 @@ def get_citations_analytics_summary(
         ],
     }
 
+
+
+# ---------------------------------------------------------------------------
+# Uso do sistema (painel de Acessos — admin)
+# ---------------------------------------------------------------------------
+
+SEARCH_MODES = {"keyword", "semantic"}
+
+
+def log_search(
+    db: Session,
+    query: str,
+    user_id: Optional[int] = None,
+    mode: Optional[str] = None,
+    result_count: Optional[int] = None,
+    filters: Optional[str] = None,
+) -> Optional[models.SearchLog]:
+    """Registra uma busca. Ignora termos com menos de 3 caracteres."""
+    import json
+
+    query = (query or "").strip()
+    if len(query) < 3:
+        return None
+
+    if mode not in SEARCH_MODES:
+        mode = None
+    if result_count is not None and result_count < 0:
+        result_count = None
+
+    clean_filters = None
+    if filters:
+        try:
+            parsed = json.loads(filters)
+            if isinstance(parsed, dict):
+                parsed = {k: v for k, v in parsed.items() if v not in (None, "")}
+                clean_filters = json.dumps(parsed, ensure_ascii=False) if parsed else None
+        except (TypeError, ValueError):
+            clean_filters = None
+
+    entry = models.SearchLog(
+        query=query[:500],
+        user_id=user_id,
+        mode=mode,
+        result_count=result_count,
+        filters=clean_filters,
+    )
+    db.add(entry)
+    db.commit()
+    return entry
+
+
+def get_usage_timeseries(db: Session, days: int = 30, now: Optional[datetime] = None) -> List[Dict]:
+    """Contagem diária de buscas, visualizações de PDF, análises e logins dos últimos `days` dias.
+
+    Retorna um item por dia (inclusive dias zerados), do mais antigo ao mais recente.
+    Logins usam users.last_login (só o último login de cada usuário é conhecido).
+    """
+    from datetime import timedelta
+    from sqlalchemy import func
+
+    days = max(1, min(int(days), 365))
+    today = (now or datetime.utcnow()).date()
+    start_day = today - timedelta(days=days - 1)
+    start_dt = datetime.combine(start_day, datetime.min.time())
+
+    def per_day(column):
+        day = func.date(column)
+        rows = (
+            db.query(day.label("day"), func.count().label("n"))
+            .filter(column >= start_dt)
+            .group_by(day)
+            .all()
+        )
+        return {str(r.day): r.n for r in rows}
+
+    searches = per_day(models.SearchLog.timestamp)
+    views = per_day(models.AccessLog.timestamp)
+    analyses = per_day(models.AnalysisLog.timestamp)
+    logins = per_day(models.User.last_login)
+
+    series = []
+    for i in range(days):
+        d = (start_day + timedelta(days=i)).isoformat()
+        series.append({
+            "date": d,
+            "buscas": searches.get(d, 0),
+            "visualizacoes": views.get(d, 0),
+            "analises": analyses.get(d, 0),
+            "logins": logins.get(d, 0),
+        })
+    return series
+
+
+def get_zero_result_searches(db: Session, limit: int = 10) -> List[Dict]:
+    """Termos buscados que voltaram sem nenhum resultado (lacunas do acervo)."""
+    from sqlalchemy import func
+
+    rows = (
+        db.query(
+            models.SearchLog.query,
+            func.count(models.SearchLog.id).label("count"),
+            func.max(models.SearchLog.timestamp).label("last"),
+        )
+        .filter(models.SearchLog.result_count == 0)
+        .group_by(models.SearchLog.query)
+        .order_by(func.count(models.SearchLog.id).desc(), func.max(models.SearchLog.timestamp).desc())
+        .limit(limit)
+        .all()
+    )
+    return [
+        {"term": r.query, "count": r.count, "last": r.last.isoformat() if r.last else None}
+        for r in rows
+    ]

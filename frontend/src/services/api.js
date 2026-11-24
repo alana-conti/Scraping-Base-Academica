@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { trackEvent } from './analytics';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001';
 
@@ -68,6 +69,7 @@ export const getAvailableScrapers = async () => {
 };
 
 export const downloadCSV = (type = 'all', filters = null, sortBy = 'id', order = 'asc', ids = null, search = null) => {
+    trackEvent('exportar', { formato: 'csv', origem: ids ? 'selecao' : 'listagem' });
     let url = `${API_URL}/export/csv?type=${type}&sort_by=${sortBy}&order=${order}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
     if (ids) {
@@ -79,6 +81,7 @@ export const downloadCSV = (type = 'all', filters = null, sortBy = 'id', order =
 };
 
 export const downloadExcel = (type = 'all', filters = null, sortBy = 'id', order = 'asc', ids = null, search = null) => {
+    trackEvent('exportar', { formato: 'excel', origem: ids ? 'selecao' : 'listagem' });
     let url = `${API_URL}/export/excel?type=${type}&sort_by=${sortBy}&order=${order}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
     if (ids) {
@@ -185,6 +188,7 @@ export const getPpgStatsByRegion = async () => {
 };
 
 export const getCustomTopicAnalytics = async (publicationIds) => {
+    trackEvent('analise_customizada', { publicacoes: publicationIds?.length || 0 });
     const response = await api.post('/analytics/custom-topic', {
         publication_ids: publicationIds
     });
@@ -202,6 +206,7 @@ export const getSavedPublications = async () => {
 
 export const savePublication = async (pubId) => {
     const response = await api.post('/users/me/saved-publications', { publication_id: pubId });
+    trackEvent('salvar_publicacao');
     return response.data;
 };
 
@@ -239,7 +244,8 @@ export const resetPassword = async (email, code, newPassword) => {
     return response.data;
 };
 
-export const trackPublicationView = async (pubId) => {
+export const trackPublicationView = async (pubId, origem = null) => {
+    trackEvent('abrir_pdf', origem ? { origem } : undefined);
     try {
         await api.post(`/publications/${pubId}/view`);
     } catch (error) {
@@ -252,14 +258,34 @@ export const getPopularSearches = async () => {
     return response.data;
 };
 
+export const getUsageTimeseries = async (days = 30) => {
+    const response = await api.get('/analytics/usage-timeseries', { params: { days } });
+    return response.data;
+};
+
+export const getZeroResultSearches = async (limit = 10) => {
+    const response = await api.get('/analytics/zero-result-searches', { params: { limit } });
+    return response.data;
+};
+
 export const getPopularPublications = async () => {
     const response = await api.get('/analytics/popular-publications');
     return response.data;
 };
 
-export const logSearch = async (query) => {
+// Log interno (termo + modo + nº de resultados + filtros). No Umami vai só o modo e se
+// houve resultado — o termo em si fica no banco próprio.
+export const logSearch = async (query, { mode = null, resultCount = null, filters = null } = {}) => {
+    trackEvent('busca', {
+        modo: mode || 'keyword',
+        ...(resultCount !== null ? { com_resultado: resultCount > 0 } : {}),
+    });
     try {
-        await api.post(`/analytics/log-search?query=${encodeURIComponent(query)}`);
+        const params = { query };
+        if (mode) params.mode = mode;
+        if (resultCount !== null && resultCount !== undefined) params.result_count = resultCount;
+        if (filters && Object.keys(filters).length > 0) params.filters = JSON.stringify(filters);
+        await api.post('/analytics/log-search', null, { params });
     } catch (error) {
         console.error('Failed to log search', error);
     }

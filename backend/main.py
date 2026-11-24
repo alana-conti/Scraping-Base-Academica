@@ -1488,18 +1488,41 @@ def analytics_custom_topic(
 @app.post("/analytics/log-search")
 def log_search(
     query: str = Query(...),
+    mode: Optional[str] = Query(None),
+    result_count: Optional[int] = Query(None),
+    filters: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: Optional[models.User] = Depends(get_current_user_optional),
 ):
-    if not query or len(query.strip()) < 3:
-        return {"message": "Query too short"}
-
-    new_search = models.SearchLog(
-        query=query.strip(), user_id=current_user.id if current_user else None
+    entry = crud.log_search(
+        db,
+        query,
+        user_id=current_user.id if current_user else None,
+        mode=mode,
+        result_count=result_count,
+        filters=filters,
     )
-    db.add(new_search)
-    db.commit()
+    if entry is None:
+        return {"message": "Query too short"}
     return {"message": "Search logged"}
+
+
+@app.get("/analytics/usage-timeseries")
+def get_usage_timeseries(
+    days: int = Query(30, ge=1, le=365),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
+    return crud.get_usage_timeseries(db, days)
+
+
+@app.get("/analytics/zero-result-searches")
+def get_zero_result_searches(
+    limit: int = Query(10, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
+    return crud.get_zero_result_searches(db, limit)
 
 
 @app.post("/publications/{pub_id}/view")

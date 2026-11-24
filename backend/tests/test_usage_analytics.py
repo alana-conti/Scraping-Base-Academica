@@ -1,0 +1,163 @@
+"""
+Uso do sistema (painel de Acessos): log de buscas enriquecido, série temporal diária
+e buscas sem resultado.
+
+Cobre crud.log_search / get_usage_timeseries / get_zero_result_searches e os
+endpoints POST /analytics/log-search, GET /analytics/usage-timeseries,
+GET /analytics/zero-result-searches.
+"""
+import json
+import unittest
+from datetime import datetime, timedelta
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from backend.auth import require_admin
+from backend.database import crud
+from backend.database.models import (
+    AccessLog, AnalysisLog, Base, Publication, SearchLog, User,
+)
+from backend.main import app, get_db
+
+NOW = datetime(2026, 11, 20, 15, 0, 0)
+
+
+class _DbCase(unittest.TestCase):
+    def setUp(self):
+        self.engine = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(bind=self.engine)
+        self.Session = sessionmaker(bind=self.engine)
+        self.db = self.Session()
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+        self.db.close()
+        self.engine.dispose()
+
+
+class TestLogSearch(_DbCase):
+    def test_grava_modo_resultados_e_filtros(self):
+        entry = crud.log_search(
+            self.db, "  educação  ", mode="semantic", result_count=12,
+            filters=json.dumps({"universidade": "FURB", "ppg": ""}),
+        )
+        self.assertIsNotNone(entry)
+        row = self.db.query(SearchLog).one()
+        self.assertEqual(row.query, "educação")
+        self.assertEqual(row.mode, "semantic")
+        self.assertEqual(row.result_count, 12)
+        self.assertEqual(json.loads(row.filters), {"universidade": "FURB"})
+
+    def test_termo_curto_nao_grava(self):
+        self.assertIsNone(crud.log_search(self.db, " ab "))
+        self.assertEqual(self.db.query(SearchLog).count(), 0)
+
+    def test_valores_invalidos_viram_null(self):
+        crud.log_search(self.db, "saúde", mode="hack", result_count=-1, filters="{nao json")
+        row = self.db.query(SearchLog).one()
+        self.assertIsNone(row.mode)
+        self.assertIsNone(row.result_count)
+        self.assertIsNone(row.filters)
+
+    def test_filtros_vazios_viram_null(self):
+        crud.log_search(self.db, "saúde", filters=json.dumps({"ppg": ""}))
+        self.assertIsNone(self.db.query(SearchLog).one().filters)
+
+
+class TestUsageTimeseries(_DbCase):
+    def setUp(self):
+        super().setUp()
+        pub = Publication(titulo="T", autor="A", fonte_url="http://t/1")
+        self.db.add(pub)
+        self.db.commit()
+        today = NOW
+        yesterday = NOW - timedelta(days=1)
+        old = NOW - timedelta(days=40)
+        self.db.add_all([
+            SearchLog(query="a1", timestamp=today),
+            SearchLog(query="a2", timestamp=today),
+            SearchLog(query="a3", timestamp=yesterday),
+            SearchLog(query="velho", timestamp=old),
+            AccessLog(publication_id=pub.id, timestamp=today),
+            AnalysisLog(publication_id=pub.id, timestamp=yesterday),
+            User(username="u", hashed_password="x", ocupacao="o", nivel_escolaridade="n", last_login=today),
+            User(username="v", hashed_password="x", ocupacao="o", nivel_escolaridade="n", last_login=None),
+        ])
+        self.db.commit()
+
+    def test_um_item_por_dia_com_zeros(self):
+        series = crud.get_usage_timeseries(self.db, days=7, now=NOW)
+        self.assertEqual(len(series), 7)
+        self.assertEqual(series[0]["date"], "2026-11-14")
+        self.assertEqual(series[-1]["date"], "2026-11-20")
+        self.assertEqual(series[0]["buscas"], 0)
+
+    def test_contagens_por_dia(self):
+        by_date = {d["date"]: d for d in crud.get_usage_timeseries(self.db, days=7, now=NOW)}
+        self.assertEqual(by_date["2026-11-20"], {
+            "date": "2026-11-20", "buscas": 2, "visualizacoes": 1, "analises": 0, "logins": 1,
+        })
+        self.assertEqual(by_date["2026-11-19"]["buscas"], 1)
+        self.assertEqual(by_date["2026-11-19"]["analises"], 1)
+
+    def test_fora_da_janela_nao_conta(self):
+        total = sum(d["buscas"] for d in crud.get_usage_timeseries(self.db, days=30, now=NOW))
+        self.assertEqual(total, 3)
+
+
+class TestZeroResultSearches(_DbCase):
+    def test_agrupa_e_ordena_por_frequencia(self):
+        for q, n in [("quântica", 0), ("quântica", 0), ("educação", 5), ("xyz abc", 0), ("antigo", None)]:
+            crud.log_search(self.db, q, result_count=n)
+        result = crud.get_zero_result_searches(self.db)
+        self.assertEqual([r["term"] for r in result], ["quântica", "xyz abc"])
+        self.assertEqual(result[0]["count"], 2)
+
+
+class TestUsageEndpoints(_DbCase):
+    def setUp(self):
+        super().setUp()
+
+        def override_get_db():
+            yield self.db
+
+        app.dependency_overrides[get_db] = override_get_db
+        self.client = TestClient(app)
+
+    def test_log_search_aceita_parametros_novos(self):
+        r = self.client.post("/analytics/log-search", params={
+            "query": "inteligência artificial", "mode": "keyword", "result_count": 0,
+            "filters": json.dumps({"universidade": "FURB"}),
+        })
+        self.assertEqual(r.status_code, 200)
+        row = self.db.query(SearchLog).one()
+        self.assertEqual((row.mode, row.result_count), ("keyword", 0))
+
+    def test_log_search_compat_so_query(self):
+        r = self.client.post("/analytics/log-search", params={"query": "educação"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNone(self.db.query(SearchLog).one().result_count)
+
+    def test_endpoints_admin_exigem_auth(self):
+        self.assertEqual(self.client.get("/analytics/usage-timeseries").status_code, 401)
+        self.assertEqual(self.client.get("/analytics/zero-result-searches").status_code, 401)
+
+    def test_endpoints_admin(self):
+        app.dependency_overrides[require_admin] = lambda: User(username="adm", role="admin")
+        crud.log_search(self.db, "sem nada", result_count=0)
+        r = self.client.get("/analytics/usage-timeseries", params={"days": 3})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.json()), 3)
+        r = self.client.get("/analytics/zero-result-searches")
+        self.assertEqual(r.json()[0]["term"], "sem nada")
+
+
+if __name__ == "__main__":
+    unittest.main()

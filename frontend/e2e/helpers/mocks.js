@@ -22,6 +22,8 @@ const F = {
   ppgTypes: () => fx('ppg-types.json'),
   popularSearches: () => fx('popular-searches.json'),
   popularPublications: () => fx('popular-publications.json'),
+  usageTimeseries: () => fx('usage-timeseries.json'),
+  zeroResultSearches: () => fx('zero-result-searches.json'),
   batchStatus: () => fx('batch-status.json'),
   batchJobs: () => fx('batch-jobs.json'),
   conflicts: () => fx('conflicts.json'),
@@ -54,6 +56,8 @@ export async function mockApi(page, overrides = {}) {
   await page.route('**/users/me/saved-analyses/*', (r) => r.fulfill({ json: { status: 'success' } }));
   await page.route('**/analytics/popular-searches', (r) => r.fulfill({ json: get('popularSearches', F.popularSearches) }));
   await page.route('**/analytics/popular-publications', (r) => r.fulfill({ json: get('popularPublications', F.popularPublications) }));
+  await page.route('**/analytics/usage-timeseries*', (r) => r.fulfill({ json: get('usageTimeseries', F.usageTimeseries) }));
+  await page.route('**/analytics/zero-result-searches*', (r) => r.fulfill({ json: get('zeroResultSearches', F.zeroResultSearches) }));
   await page.route('**/users', (r) =>
     r.request().method() === 'GET' ? r.fulfill({ json: get('users', () => fx('users.json')) }) : r.fulfill({ json: { status: 'success' } })
   );

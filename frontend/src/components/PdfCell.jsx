@@ -10,8 +10,8 @@ const PdfCell = ({ link_pdf, caminho_local, pub_id }) => {
     const containerRef = useRef(null);
     const dropdownRef = useRef(null);
 
-    const handleTrack = () => {
-        trackPublicationView(pub_id);
+    const handleTrack = (origem) => {
+        trackPublicationView(pub_id, origem);
         setTimeout(() => setIsOpen(false), 0);
     };
 
@@ -106,7 +106,8 @@ const PdfCell = ({ link_pdf, caminho_local, pub_id }) => {
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="group flex items-center px-4 py-2 text-xs text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
-                                    onClick={handleTrack}
+                                    data-testid="pdf-link-site"
+                                    onClick={() => handleTrack('site')}
                                 >
                                     <FileText size={14} className="mr-3 text-indigo-400 group-hover:text-indigo-600" />
                                     <span className={webLinks.length > 1 ? "font-bold" : ""}>
@@ -130,7 +131,8 @@ const PdfCell = ({ link_pdf, caminho_local, pub_id }) => {
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="group flex items-center px-4 py-2 text-xs text-gray-700 hover:bg-red-50 hover:text-red-700 transition-colors"
-                                        onClick={handleTrack}
+                                        data-testid="pdf-link-local"
+                                        onClick={() => handleTrack('local')}
                                     >
                                         <FileText size={14} className="mr-3 text-red-400 group-hover:text-red-600" />
                                         <span className={localLinks.length > 1 ? "font-bold" : ""}>
@@ -151,6 +153,7 @@ const PdfCell = ({ link_pdf, caminho_local, pub_id }) => {
     return (
         <div className="flex justify-center relative" ref={containerRef} onClick={(e) => e.stopPropagation()}>
             <button 
+                data-testid="pdf-cell-toggle"
                 onClick={toggleOpen}
                 className={`p-2 rounded-lg transition-all border shadow-sm flex items-center gap-1 group ${
                     isOpen ? 'ring-2 ring-red-200 bg-red-100 border-red-200' : 'bg-white hover:bg-gray-50 border-gray-200'

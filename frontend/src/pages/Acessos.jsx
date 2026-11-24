@@ -5,9 +5,22 @@ import NavBar from '../components/NavBar';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Spinner from '../components/Spinner';
-import { api, updateUser, getPopularSearches, getPopularPublications } from '../services/api';
-import { Trash2, Edit2, X, Users, UserCheck, Activity, Shield, Search, Star, ExternalLink, BookmarkCheck } from 'lucide-react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
+import { api, updateUser, getPopularSearches, getPopularPublications, getUsageTimeseries, getZeroResultSearches } from '../services/api';
+import { Trash2, Edit2, X, Users, UserCheck, Activity, Shield, Search, Star, ExternalLink, BookmarkCheck, TrendingUp, SearchX } from 'lucide-react';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList, LineChart, Line } from 'recharts';
+
+const USAGE_SERIES = [
+    { key: 'buscas', label: 'Buscas', color: '#4f46e5' },
+    { key: 'visualizacoes', label: 'PDFs abertos', color: '#10b981' },
+    { key: 'analises', label: 'Publicações analisadas', color: '#f59e0b' },
+    { key: 'logins', label: 'Último login', color: '#8b5cf6' },
+];
+const USAGE_PERIODS = [7, 30, 90];
+
+const formatDay = (iso) => {
+    const [, m, d] = iso.split('-');
+    return `${d}/${m}`;
+};
 
 const COLORS = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4'];
 
@@ -182,6 +195,11 @@ const Acessos = () => {
     const [loadingAnalytics, setLoadingAnalytics] = useState(false);
     const [analyticsError, setAnalyticsError] = useState(null);
 
+    const [usageDays, setUsageDays] = useState(30);
+    const [usageSeries, setUsageSeries] = useState([]);
+    const [loadingUsage, setLoadingUsage] = useState(false);
+    const [zeroResultSearches, setZeroResultSearches] = useState([]);
+
     const fetchUsers = async () => {
         try {
             const response = await api.get('/users');
@@ -215,8 +233,29 @@ const Acessos = () => {
         if (user && user.role === 'admin') {
             fetchUsers();
             fetchAnalytics();
+            getZeroResultSearches()
+                .then(data => setZeroResultSearches(Array.isArray(data) ? data : []))
+                .catch(error => console.error('Failed to fetch zero-result searches', error));
         }
     }, [user]);
+
+    useEffect(() => {
+        if (!user || user.role !== 'admin') return;
+        let cancelled = false;
+        setLoadingUsage(true);
+        getUsageTimeseries(usageDays)
+            .then(data => { if (!cancelled) setUsageSeries(Array.isArray(data) ? data : []); })
+            .catch(error => console.error('Failed to fetch usage timeseries', error))
+            .finally(() => { if (!cancelled) setLoadingUsage(false); });
+        return () => { cancelled = true; };
+    }, [user, usageDays]);
+
+    const usageTotals = useMemo(() => (
+        USAGE_SERIES.reduce((acc, s) => {
+            acc[s.key] = usageSeries.reduce((sum, d) => sum + (d[s.key] || 0), 0);
+            return acc;
+        }, {})
+    ), [usageSeries]);
 
     const handleDelete = async (id) => {
         if (!window.confirm("Tem certeza que deseja excluir este usuário?")) return;
@@ -315,6 +354,69 @@ const Acessos = () => {
                                 <StatCard title="Leitores Comuns" value={stats.leitores} icon={UserCheck} colorClass="bg-orange-50 text-orange-600" />
                             </div>
                         )}
+
+
+                        <div className="px-4 sm:px-0">
+                            <Card title={
+                                <div className="flex items-center gap-2">
+                                    <TrendingUp size={18} className="text-indigo-600" />
+                                    <span>Uso Diário</span>
+                                </div>
+                            } headerExtra={
+                                    <div className="flex gap-1" role="group" aria-label="Período">
+                                        {USAGE_PERIODS.map(d => (
+                                            <button
+                                                key={d}
+                                                type="button"
+                                                data-testid={`usage-period-${d}`}
+                                                onClick={() => setUsageDays(d)}
+                                                className={`text-xs px-2.5 py-1 rounded-md font-medium transition-colors ${usageDays === d ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                                            >
+                                                {d}d
+                                            </button>
+                                        ))}
+                                    </div>
+                            }>
+                                <div data-testid="usage-timeseries">
+                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                                        {USAGE_SERIES.map(s => (
+                                            <div key={s.key} className="rounded-lg bg-gray-50 px-3 py-2">
+                                                <p className="text-[11px] text-gray-500 flex items-center gap-1.5">
+                                                    <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: s.color }} />
+                                                    {s.label}
+                                                </p>
+                                                <p data-testid={`usage-total-${s.key}`} className="text-lg font-bold text-gray-900">{usageTotals[s.key] ?? 0}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    {loadingUsage ? (
+                                        <div className="h-64 flex items-center justify-center">
+                                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+                                        </div>
+                                    ) : (
+                                        <div className="h-64">
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <LineChart data={usageSeries} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+                                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                                                    <XAxis dataKey="date" tickFormatter={formatDay} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={16} />
+                                                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} width={36} />
+                                                    <RechartsTooltip
+                                                        labelFormatter={formatDay}
+                                                        contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                                                    />
+                                                    {USAGE_SERIES.map(s => (
+                                                        <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false} />
+                                                    ))}
+                                                </LineChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    )}
+                                    <p className="text-[11px] text-gray-400 mt-2">
+                                        Visitantes, páginas e origem do tráfego ficam no Umami. "Último login" conta só o login mais recente de cada usuário.
+                                    </p>
+                                </div>
+                            </Card>
+                        </div>
 
                         {stats && (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 px-4 sm:px-0">
@@ -443,6 +545,39 @@ const Acessos = () => {
                                                 </div>
                                             </div>
                                         ))
+                                    )}
+                                </div>
+                            </Card>
+                        </div>
+
+                        <div className="px-4 sm:px-0">
+                            <Card title={
+                                <div className="flex items-center gap-2">
+                                    <SearchX size={18} className="text-red-500" />
+                                    <span>Buscas sem Resultado</span>
+                                </div>
+                            }>
+                                <div data-testid="zero-result-searches">
+                                    {zeroResultSearches.length === 0 ? (
+                                        <p className="text-sm text-gray-400 italic py-4 text-center">
+                                            Nenhuma busca sem resultado registrada.
+                                        </p>
+                                    ) : (
+                                        <>
+                                            <p className="text-xs text-gray-500 mb-3">
+                                                Termos que os usuários procuraram e o acervo não atendeu — candidatos a novas coletas.
+                                            </p>
+                                            <ul className="divide-y divide-gray-100">
+                                                {zeroResultSearches.map(item => (
+                                                    <li key={item.term} data-testid="zero-result-row" className="flex items-center justify-between py-2 text-sm">
+                                                        <span className="text-gray-800 truncate pr-4" title={item.term}>{item.term}</span>
+                                                        <span className="shrink-0 text-xs font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded">
+                                                            {item.count}×
+                                                        </span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </>
                                     )}
                                 </div>
                             </Card>

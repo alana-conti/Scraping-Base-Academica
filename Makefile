@@ -27,6 +27,10 @@ PLATFORM           ?= linux/amd64
 # Domínios de produção (Vite injeta em build-time; backend lê em runtime p/ CORS/logs)
 PROD_VITE_API_URL       ?= https://api.academic-base.guivi.tech
 PROD_VITE_FRONTEND_URL  ?= https://academic-base.guivi.tech
+# Umami Cloud (analytics de tráfego): ID do site em cloud.umami.is > Settings > Websites.
+# Não é segredo (vai no JS público). Vazio = tracking desligado. Dev nunca envia.
+PROD_UMAMI_WEBSITE_ID   ?= cbc33a7a-d5da-4dfc-88f4-557dac4fdd23
+PROD_UMAMI_DOMAINS      ?= academic-base.guivi.tech
 
 # Defaults de desenvolvimento
 DEV_VITE_API_URL       ?= http://localhost:8001
@@ -41,7 +45,7 @@ COMPOSE_FILE   ?= docker-compose.yml
 
 # Env prefixes — reutilizados nos recipes para não duplicar strings
 DEV_ENV  := VITE_API_URL=$(DEV_VITE_API_URL) VITE_FRONTEND_URL=$(DEV_VITE_FRONTEND_URL) BACKEND_PORT=$(BACKEND_PORT) FRONTEND_PORT=$(FRONTEND_PORT)
-PROD_ENV := VITE_API_URL=$(PROD_VITE_API_URL) VITE_FRONTEND_URL=$(PROD_VITE_FRONTEND_URL) BACKEND_PORT=$(BACKEND_PORT) FRONTEND_PORT=$(FRONTEND_PORT)
+PROD_ENV := VITE_API_URL=$(PROD_VITE_API_URL) VITE_FRONTEND_URL=$(PROD_VITE_FRONTEND_URL) VITE_UMAMI_WEBSITE_ID=$(PROD_UMAMI_WEBSITE_ID) VITE_UMAMI_DOMAINS=$(PROD_UMAMI_DOMAINS) BACKEND_PORT=$(BACKEND_PORT) FRONTEND_PORT=$(FRONTEND_PORT)
 
 .DEFAULT_GOAL := help
 
@@ -138,6 +142,7 @@ build: check-env ## Builda imagens de PRODUÇÃO (Vite bake, $(PLATFORM)) + push
 	@echo ">> BUILD produção [$(PLATFORM)]"
 	@echo "   VITE_API_URL=$(PROD_VITE_API_URL)"
 	@echo "   VITE_FRONTEND_URL=$(PROD_VITE_FRONTEND_URL)"
+	@echo "   UMAMI_WEBSITE_ID=$(if $(PROD_UMAMI_WEBSITE_ID),$(PROD_UMAMI_WEBSITE_ID),(vazio — tracking desligado))"
 	@echo "   images: $(BACKEND_IMAGE):$(TAG), $(FRONTEND_IMAGE):$(TAG)"
 	@docker buildx version >/dev/null 2>&1 || (echo "ERRO: docker buildx não encontrado" && exit 1)
 	BUILDKIT_INLINE_CACHE=1 DOCKER_DEFAULT_PLATFORM=$(PLATFORM) $(PROD_ENV) $(COMPOSE) build $(if $(FRESH),--no-cache)

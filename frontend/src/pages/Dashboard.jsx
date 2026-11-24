@@ -52,6 +52,8 @@ const Dashboard = () => {
 
     // Guarda anti-corrida: paginações rápidas não podem aplicar resposta fora de ordem
     const requestIdRef = useRef(0);
+    // Busca submetida aguardando o resultado para ser registrada (com nº de resultados)
+    const pendingSearchLogRef = useRef(null);
 
     // Stats são totais globais (GET /stats sem params) — busca 1× no mount.
     // Trocar página/ordenar/filtrar não muda os totais, então não refetcha.
@@ -114,6 +116,16 @@ const Dashboard = () => {
             setPublications(data);
             setTotalCount(total);
 
+            const pendingTerm = pendingSearchLogRef.current;
+            if (pendingTerm) {
+                pendingSearchLogRef.current = null;
+                logSearch(pendingTerm, {
+                    mode: isSemantic ? 'semantic' : 'keyword',
+                    resultCount: typeof total === 'number' ? total : null,
+                    filters: activeFilters,
+                });
+            }
+
         } catch (error) {
             console.error("Failed to fetch data", error);
         } finally {
@@ -134,11 +146,9 @@ const Dashboard = () => {
     }, [currentPage, activeTab, sortConfig, filters, searchMode]);
 
     const handleSearchSubmit = () => {
+        pendingSearchLogRef.current = searchTerm.trim().length >= 3 ? searchTerm.trim() : null;
         setCurrentPage(1);
         fetchPublications();
-        if (searchTerm.trim().length >= 3) {
-            logSearch(searchTerm);
-        }
     };
 
     const handleSearchKeyDown = (e) => {
@@ -245,6 +255,7 @@ const Dashboard = () => {
                 const isSaved = savedPublicationIds.includes(row.id);
                 return (
                     <button
+                        data-testid="save-publication-button"
                         onClick={(e) => { e.stopPropagation(); handleToggleSave(row.id); }}
                         className={`p-1.5 rounded-full transition-colors ${isSaved ? 'text-indigo-600 bg-indigo-50' : 'text-gray-400 hover:text-indigo-600 hover:bg-gray-100'}`}
                         title={isSaved ? "Remover da Biblioteca Pessoal" : "Adicionar à Biblioteca Pessoal"}

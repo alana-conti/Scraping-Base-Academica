@@ -244,6 +244,9 @@ class SearchLog(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     query = Column(String, nullable=False)
     timestamp = Column(DateTime, default=datetime.utcnow)
+    mode = Column(String, nullable=True)  # "keyword" | "semantic"
+    result_count = Column(Integer, nullable=True)
+    filters = Column(Text, nullable=True)  # JSON dos filtros ativos
 
     user = relationship("User")
 

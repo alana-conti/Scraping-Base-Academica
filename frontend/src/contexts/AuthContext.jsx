@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { api, forgotPassword as apiForgotPassword, resetPassword as apiResetPassword } from '../services/api';
+import { trackEvent } from '../services/analytics';
 
 export const AuthContext = createContext();
 
@@ -34,11 +35,13 @@ export const AuthProvider = ({ children }) => {
         localStorage.setItem('token', access_token);
         localStorage.setItem('user', JSON.stringify(userData));
         setUser(userData);
+        trackEvent('login');
         return userData;
     };
 
     const register = async (userData) => {
         await api.post('/register', userData);
+        trackEvent('cadastro', userData.ocupacao ? { ocupacao: userData.ocupacao } : undefined);
         // After register, automatically login
         return login(userData.username, userData.password);
     };
