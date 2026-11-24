@@ -69,14 +69,14 @@ Key targets: `dev` = build local dev; `build` = bake prod + push; `prod` = pull 
 - SQLite file: `academic_data.db` (project root, ~114 MB)
 - Dense vectors live in `./chroma_db` (ChromaDB, ~575 MB) — not in SQLite
 - Tables auto-created on backend startup via `models.Base.metadata.create_all()`
-- Managed with Git LFS
+- Managed with Git LFS — **dev only**. Production runs on **PostgreSQL** (`DATABASE_URL`); the LFS `academic_data.db` does **not** update production, so committing it never deploys anything.
 
 #### Alembic (schema changes — mandatory workflow)
 
 - Every database schema change **must** be a new Alembic revision in `backend/alembic/versions/`. No ad-hoc `ALTER TABLE`, no new `migrate_*.py` scripts, no logic in import-time helpers.
 - Every revision **must** have a working `downgrade()`. Validate the round-trip during development and again before deploy:
   `make db-scratch` (or `DATABASE_URL="sqlite:///./academic_data.scratch.db"`, never the real ~114 MB file) → `upgrade head` → `downgrade base` → `upgrade head` → `current` shows head.
-- Before deploy: `make migrate-check` must pass (single head, DB stamped) and `make migrate-diff` must report no *new* drift beyond the known ones documented in the baseline revision. Commit `models.py` and the revision file; the resulting `academic_data.db` is committed **only if the user explicitly asks** (see `## Commits` — no LFS commits by default).
+- Before deploy: `make migrate-check` must pass (single head, DB stamped) and `make migrate-diff` must report no *new* drift beyond the known ones documented in the baseline revision. Commit `models.py` and the revision file; the resulting `academic_data.db` is committed **only if the user explicitly asks** (see `## Commits` — no LFS commits by default). The production Postgres does not receive schema via LFS: a new revision must reach it before the code that depends on it is deployed.
 - **Never run `upgrade` in production.** `_ensure_openalex_schema` in `main.py` is FROZEN (do not extend).
 - Prefer the Makefile wrappers: `make migrate` (upgrade local), `make migrate-new MSG="..."` (new autogenerate revision), `make migrate-check`, `make migrate-diff`, `make db-scratch`. If `make` is unavailable, use the Alembic CLI directly from the project root: `.venv/bin/alembic -c backend/alembic.ini <upgrade|downgrade|current|heads|check|revision>`. Config: `backend/alembic.ini`, `backend/alembic/env.py` (`render_batch=True` for SQLite).
 
@@ -337,6 +337,7 @@ npm run test:e2e:smoke # backend real (uvicorn :8001 + DB seedado)
 
 ## Commits
 
+- ⚠️ **Arquivos LFS NUNCA entram em commit, a menos que o usuário peça explicitamente** (`*.db`, `academic_data.db`, `chroma_db/**`). Vale também quando o pedido é "commitar tudo" / "commitar a árvore de trabalho": `.db` e `chroma_db/` modificados ficam fora. Antes de todo commit, `git diff --cached --name-only | grep -E '\.db$|chroma_db/'` deve sair vazio. Produção usa Postgres — commitar o `.db` não atualiza nada lá.
 - Keep subjects short and objective: max ~72 chars, Portuguese, one subject per commit, no fluff.
 - Good: `Adiciona filtro server-side em thematic-data`, `Corrige lockfile do frontend`
 - Bad: `Persistido IPG/topologia em banco com lookup por pagina, testes divididos e fixes de frontend` (long, 3 subjects in one)

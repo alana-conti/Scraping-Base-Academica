@@ -36,7 +36,7 @@ O sistema utiliza variáveis de ambiente via `.env` (carregado tanto no modo man
    OPENALEX_API_KEY=sua_chave_openalex_aqui
 
    # Opcional: override do banco (Docker usa default sqlite:////app/academic_data.db)
-   # Para Postgres futuro: DATABASE_URL=postgresql+psycopg2://user:pass@db:5432/app
+   # Produção usa Postgres: DATABASE_URL=postgresql+psycopg2://user:pass@host:5432/app
 
    # Opcional: só usado no build do frontend (ver docker-compose.yml)
    # VITE_API_URL=http://localhost:8000
@@ -49,6 +49,8 @@ O sistema utiliza variáveis de ambiente via `.env` (carregado tanto no modo man
 ## 3. Opção A — Via Docker (recomendado)
 
 Sobe API + SPA com um comando. O banco `academic_data.db` (~114 MB, Git LFS) e os vetores `./chroma_db` (~575 MB, Git LFS) são montados via **bind mount** — host e container compartilham os mesmos arquivos.
+
+> ⚠️ O `academic_data.db` do LFS é só para **desenvolvimento**. Produção roda em **Postgres** e não é atualizada pelo LFS. Nunca commitar `*.db` / `chroma_db/` sem pedido explícito.
 
 ```bash
 # 1. Configure o .env

@@ -76,8 +76,8 @@ jobs:
       # Mantém fonte única: deploy manual e via CD executam o mesmo target.
       # Pré-requisitos no servidor: `make`, `docker compose`, .env e
       # academic_data.db presentes (ambos fora do git).
-      # O schema chega via academic_data.db commitado (LFS) — nunca rodar
-      # migrations em produção (ver AGENTS.md).
+      # Produção usa Postgres: o academic_data.db do LFS NÃO atualiza o banco
+      # de produção (ver AGENTS.md > Database).
       - name: Deploy no servidor via SSH
         uses: appleboy/ssh-action@v1
         with:

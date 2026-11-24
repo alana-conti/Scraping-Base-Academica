@@ -211,7 +211,8 @@ prod-restart: check-env ## Reinicia stack PROD (pull + up -d --force-recreate)
 prod-update: prod-restart ## Alias p/ prod-restart (pull + recreate)
 
 # ---------------------------------------------------------------------------
-# DB — Alembic (fluxo de DEV; prod recebe schema via academic_data.db do LFS)
+# DB — Alembic (fluxo de DEV no academic_data.db local; produção é Postgres e
+# NÃO é atualizada pelo LFS — nunca commitar o .db sem pedido explícito)
 # Nunca rodar upgrade em produção.
 # ---------------------------------------------------------------------------
 .PHONY: migrate migrate-new migrate-check migrate-diff db-scratch
