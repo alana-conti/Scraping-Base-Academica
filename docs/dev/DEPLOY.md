@@ -36,7 +36,6 @@ O sistema utiliza variáveis de ambiente via `.env` (carregado tanto no modo man
    OPENALEX_API_KEY=sua_chave_openalex_aqui
 
    # Opcional: override do banco (Docker usa default sqlite:////app/academic_data.db)
-   # Produção usa Postgres: DATABASE_URL=postgresql+psycopg2://user:pass@host:5432/app
 
    # Opcional: só usado no build do frontend (ver docker-compose.yml)
    # VITE_API_URL=http://localhost:8000
@@ -50,7 +49,7 @@ O sistema utiliza variáveis de ambiente via `.env` (carregado tanto no modo man
 
 Sobe API + SPA com um comando. O banco `academic_data.db` (~114 MB, Git LFS) e os vetores `./chroma_db` (~575 MB, Git LFS) são montados via **bind mount** — host e container compartilham os mesmos arquivos.
 
-> ⚠️ O `academic_data.db` do LFS é só para **desenvolvimento**. Produção roda em **Postgres** e não é atualizada pelo LFS. Nunca commitar `*.db` / `chroma_db/` sem pedido explícito.
+> ⚠️ O `academic_data.db` do LFS é só para **desenvolvimento**. Produção usa o próprio `academic_data.db` do servidor (com usuários e logs reais), que nunca é atualizado pelo LFS. Nunca commitar `*.db` / `chroma_db/` sem pedido explícito.
 
 ```bash
 # 1. Configure o .env
@@ -178,4 +177,4 @@ Overrides: `make build TAG=v1.2`, `BACKEND_PORT=8001 FRONTEND_PORT=5173 make dev
 
 ## 6. Migrações de banco
 
-Toda mudança de schema é uma revisão Alembic (`backend/alembic/versions/`). O fluxo obrigatório (validação em banco scratch, `make migrate-check`, `make migrate-diff`) está descrito em [AGENTS.md](../../AGENTS.md#alembic-schema-changes--mandatory-workflow).
+Toda mudança de schema é uma revisão Alembic (`backend/alembic/versions/`). O backend roda `alembic upgrade head` ao iniciar (`command` no `docker-compose.yml`), então o deploy aplica as revisões pendentes; se falhar, o container não sobe e a CD falha no health check. O fluxo obrigatório (validação em banco scratch, `make migrate-check`, `make migrate-diff`) está descrito em [AGENTS.md](../../AGENTS.md#alembic-schema-changes--mandatory-workflow).

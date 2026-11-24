@@ -211,9 +211,9 @@ prod-restart: check-env ## Reinicia stack PROD (pull + up -d --force-recreate)
 prod-update: prod-restart ## Alias p/ prod-restart (pull + recreate)
 
 # ---------------------------------------------------------------------------
-# DB — Alembic (fluxo de DEV no academic_data.db local; produção é Postgres e
-# NÃO é atualizada pelo LFS — nunca commitar o .db sem pedido explícito)
-# Nunca rodar upgrade em produção.
+# DB — Alembic (fluxo de DEV no academic_data.db local). Produção usa o próprio
+# academic_data.db do servidor (NÃO vem do LFS — nunca commitar o .db sem pedido
+# explícito) e roda `alembic upgrade head` no start do backend (docker-compose.yml).
 # ---------------------------------------------------------------------------
 .PHONY: migrate migrate-new migrate-check migrate-diff db-scratch
 

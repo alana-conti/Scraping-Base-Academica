@@ -76,8 +76,10 @@ jobs:
       # Mantém fonte única: deploy manual e via CD executam o mesmo target.
       # Pré-requisitos no servidor: `make`, `docker compose`, .env e
       # academic_data.db presentes (ambos fora do git).
-      # Produção usa Postgres: o academic_data.db do LFS NÃO atualiza o banco
-      # de produção (ver AGENTS.md > Database).
+      # Banco de produção = academic_data.db (SQLite) do servidor, com dados próprios
+      # (usuários, logs); nunca vem do LFS. O schema é atualizado pelo
+      # `alembic upgrade head` no start do backend (docker-compose.yml); se falhar,
+      # o container não fica saudável e este passo falha.
       - name: Deploy no servidor via SSH
         uses: appleboy/ssh-action@v1
         with:
@@ -92,3 +94,12 @@ jobs:
             cd "$PROJECT_DIR"
             git pull origin main
             make prod
+            # Espera o backend ficar saudável (inclui o alembic upgrade no start).
+            for i in $(seq 1 36); do
+              status=$(docker inspect -f '{{.State.Health.Status}}' scraping-backend 2>/dev/null || echo missing)
+              [ "$status" = "healthy" ] && echo "backend healthy" && exit 0
+              sleep 5
+            done
+            echo "backend não ficou saudável (status: $status)"
+            docker logs --tail 80 scraping-backend
+            exit 1

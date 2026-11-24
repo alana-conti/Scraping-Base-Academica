@@ -29,7 +29,9 @@ services:
       - ./chroma_db:/app/chroma_db
       - ./Informações PPGs.xlsx:/app/Informações PPGs.xlsx:ro
     restart: unless-stopped
-    command: uvicorn backend.main:app --host 0.0.0.0 --port 8001
+    # Aplica as revisões Alembic pendentes antes de subir a API (dev e produção).
+    # Se a migration falhar, o container não sobe e a CD acusa (health check no deploy).
+    command: sh -c "alembic -c backend/alembic.ini upgrade head && exec uvicorn backend.main:app --host 0.0.0.0 --port 8001"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8001/"]
       interval: 30s
