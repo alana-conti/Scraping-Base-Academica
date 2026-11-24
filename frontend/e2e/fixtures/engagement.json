@@ -1,0 +1,15 @@
+{
+  "days": 30,
+  "sessions": 40,
+  "logged_sessions": 10,
+  "anonymous_sessions": 30,
+  "search_sessions": 20,
+  "search_to_pdf_sessions": 5,
+  "analyses": [
+    { "aspecto": "tematica", "count": 12 },
+    { "aspecto": "amostra", "count": 9 },
+    { "aspecto": "topologia", "count": 3 }
+  ],
+  "engines": [{ "motor": "tfidf", "count": 4 }],
+  "datasets": [{ "dataset": "reduzido", "count": 2 }]
+}

@@ -275,6 +275,20 @@ class AnalysisLog(Base):
     publication = relationship("Publication")
 
 
+class UsageEvent(Base):
+    """Evento de uso (com ou sem login). session_id é aleatório por aba (sessionStorage),
+    não persiste entre visitas e não identifica a pessoa."""
+
+    __tablename__ = "usage_events"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event = Column(String(40), nullable=False, index=True)
+    session_id = Column(String(64), nullable=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    props = Column(Text, nullable=True)  # JSON pequeno (aspecto, motor, modo...)
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
+
+
 class CitedReference(Base):
     __tablename__ = "cited_references"
 

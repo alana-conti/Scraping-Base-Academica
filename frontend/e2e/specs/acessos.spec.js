@@ -57,4 +57,54 @@ test.describe('Acessos (/acessos — admin)', () => {
     await page.goto('/acessos');
     await expect(page.getByTestId('zero-result-searches')).toContainText('Nenhuma busca sem resultado');
   });
+
+  test('admin vê sessões, análises abertas e interesse no acervo', async ({ page }) => {
+    await loginAs(page, ADMIN_USER);
+    await mockApi(page);
+    await page.goto('/acessos');
+    await expect(page.getByTestId('engagement-sessions')).toHaveText('40');
+    await expect(page.getByTestId('engagement-anonymous')).toHaveText('75%');
+    await expect(page.getByTestId('engagement-conversion')).toHaveText('25%');
+    await expect(page.getByTestId('engagement-aspect-row')).toHaveCount(3);
+    await expect(page.getByTestId('engagement-aspect-row').first()).toContainText('Temática');
+    await expect(page.getByTestId('interest-university-row').first()).toContainText('FURB');
+    await expect(page.getByTestId('interest-ppg-row')).toHaveCount(3);
+    await expect(page.getByTestId('interest-ppg-row').first()).toContainText('Educação');
+  });
+
+  test('admin vê qualidade da busca (modo, tendência, perfil, filtros)', async ({ page }) => {
+    await loginAs(page, ADMIN_USER);
+    await mockApi(page);
+    await page.goto('/acessos');
+    const modes = page.getByTestId('search-mode-row');
+    await expect(modes.first()).toContainText('Simples');
+    await expect(modes.first()).toContainText('10% sem resultado');
+    await expect(page.getByTestId('trending-term-row').first()).toContainText('inteligência artificial');
+    await expect(page.getByTestId('search-profile-row').first()).toContainText('Sem login');
+    await expect(page.getByTestId('search-filter-row')).toContainText('universidade: FURB');
+  });
+
+  test('trocar período recarrega os painéis com o mesmo days', async ({ page }) => {
+    await loginAs(page, ADMIN_USER);
+    await mockApi(page);
+    await page.goto('/acessos');
+    await expect(page.getByTestId('engagement-summary')).toBeVisible();
+    const reqs = ['engagement', 'search-insights', 'collection-interest'].map((p) =>
+      page.waitForRequest((r) => r.url().includes(`/analytics/${p}`) && r.url().includes('days=90'))
+    );
+    await page.getByTestId('usage-period-90').click();
+    await Promise.all(reqs);
+  });
+
+  test('painéis vazios mostram estado vazio', async ({ page }) => {
+    await loginAs(page, ADMIN_USER);
+    await mockApi(page, {
+      engagement: { days: 30, sessions: 0, logged_sessions: 0, anonymous_sessions: 0, search_sessions: 0, search_to_pdf_sessions: 0, analyses: [], engines: [], datasets: [] },
+      collectionInterest: { days: 30, universities: [], ppgs: [] },
+    });
+    await page.goto('/acessos');
+    await expect(page.getByTestId('engagement-conversion')).toHaveText('0%');
+    await expect(page.getByTestId('engagement-summary')).toContainText('Nenhuma análise aberta');
+    await expect(page.getByTestId('collection-interest')).toContainText('Sem interações no período');
+  });
 });

@@ -1,0 +1,16 @@
+{
+  "days": 30,
+  "modes": [
+    { "mode": "keyword", "count": 50, "zero": 5 },
+    { "mode": "semantic", "count": 10, "zero": 0 }
+  ],
+  "trending": [
+    { "term": "inteligência artificial", "count": 8, "previous": 2 },
+    { "term": "educação", "count": 5, "previous": 7 }
+  ],
+  "filters": [{ "filter": "universidade: FURB", "count": 6 }],
+  "by_profile": [
+    { "perfil": "Sem login", "count": 40, "top_terms": ["educação", "saúde"] },
+    { "perfil": "estudante", "count": 20, "top_terms": ["inteligência artificial"] }
+  ]
+}

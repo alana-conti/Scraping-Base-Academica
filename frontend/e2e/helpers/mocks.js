@@ -24,6 +24,9 @@ const F = {
   popularPublications: () => fx('popular-publications.json'),
   usageTimeseries: () => fx('usage-timeseries.json'),
   zeroResultSearches: () => fx('zero-result-searches.json'),
+  engagement: () => fx('engagement.json'),
+  searchInsights: () => fx('search-insights.json'),
+  collectionInterest: () => fx('collection-interest.json'),
   batchStatus: () => fx('batch-status.json'),
   batchJobs: () => fx('batch-jobs.json'),
   conflicts: () => fx('conflicts.json'),
@@ -58,6 +61,9 @@ export async function mockApi(page, overrides = {}) {
   await page.route('**/analytics/popular-publications', (r) => r.fulfill({ json: get('popularPublications', F.popularPublications) }));
   await page.route('**/analytics/usage-timeseries*', (r) => r.fulfill({ json: get('usageTimeseries', F.usageTimeseries) }));
   await page.route('**/analytics/zero-result-searches*', (r) => r.fulfill({ json: get('zeroResultSearches', F.zeroResultSearches) }));
+  await page.route('**/analytics/engagement*', (r) => r.fulfill({ json: get('engagement', F.engagement) }));
+  await page.route('**/analytics/search-insights*', (r) => r.fulfill({ json: get('searchInsights', F.searchInsights) }));
+  await page.route('**/analytics/collection-interest*', (r) => r.fulfill({ json: get('collectionInterest', F.collectionInterest) }));
   await page.route('**/users', (r) =>
     r.request().method() === 'GET' ? r.fulfill({ json: get('users', () => fx('users.json')) }) : r.fulfill({ json: { status: 'success' } })
   );
@@ -86,6 +92,7 @@ export async function mockApi(page, overrides = {}) {
     '**/api/citations/authors/merge',
     '**/api/batch-jobs/check-status*',
     '**/analytics/log-search*',
+    '**/analytics/event',
   ]) {
     await page.route(path, (r) => {
       if (path === '**/token') {

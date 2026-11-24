@@ -10,7 +10,7 @@ import CitationsAnalysis from '../components/CitationsAnalysis';
 import Topologia from '../components/Topologia';
 import DashboardHeader from '../components/DashboardHeader';
 import GlobalFilters from '../components/GlobalFilters';
-import { getAnalysisTrackingStats, getUniversities, getPpgTypesStats } from '../services/api';
+import { getAnalysisTrackingStats, getUniversities, getPpgTypesStats, logEvent } from '../services/api';
 import { Tag, Database, ClipboardList, LayoutDashboard, Target, Share2, Sparkles, BookOpen, Layers, Compass } from 'lucide-react';
 
 const Analises = () => {
@@ -27,6 +27,20 @@ const Analises = () => {
     const [refreshKey, setRefreshKey] = useState(0);
     const [engine, setEngine] = useState('ai'); // 'ai' ou 'tfidf'
     const [dataset, setDataset] = useState('completo'); // 'completo' ou 'reduzido'
+
+    // Qual grupo de análise é aberto (com ou sem login) — aba interna, o Umami só vê /analises
+    useEffect(() => {
+        logEvent('analise', { aspecto: selectedAspect });
+    }, [selectedAspect]);
+
+    const chooseEngine = (motor) => {
+        setEngine(motor);
+        logEvent('analise_config', { aspecto: selectedAspect, motor });
+    };
+    const chooseDataset = (value) => {
+        setDataset(value);
+        logEvent('analise_config', { aspecto: selectedAspect, dataset: value });
+    };
 
     // Sincroniza dataset quando altera o motor de análise
     useEffect(() => {
@@ -269,7 +283,7 @@ const Analises = () => {
                                     <div className="flex bg-gray-50 p-1 rounded-xl gap-1 w-full mt-auto border border-gray-100">
                                         <button
                                             data-testid="engine-ai"
-                                            onClick={() => setEngine('ai')}
+                                            onClick={() => chooseEngine('ai')}
                                             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${engine === 'ai' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                         >
                                             <Sparkles size={12} />
@@ -277,7 +291,7 @@ const Analises = () => {
                                         </button>
                                         <button
                                             data-testid="engine-tfidf"
-                                            onClick={() => setEngine('tfidf')}
+                                            onClick={() => chooseEngine('tfidf')}
                                             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${engine === 'tfidf' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                         >
                                             <Database size={12} />
@@ -305,7 +319,7 @@ const Analises = () => {
                                     <div className="flex bg-gray-50 p-1 rounded-xl gap-1 w-full mt-auto border border-gray-100">
                                         <button
                                             data-testid="dataset-completo"
-                                            onClick={() => setDataset('completo')}
+                                            onClick={() => chooseDataset('completo')}
                                             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'completo' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                         >
                                             <BookOpen size={12} />
@@ -313,7 +327,7 @@ const Analises = () => {
                                         </button>
                                         <button
                                             data-testid="dataset-reduzido"
-                                            onClick={() => setDataset('reduzido')}
+                                            onClick={() => chooseDataset('reduzido')}
                                             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'reduzido' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                         >
                                             <Tag size={12} />
@@ -322,7 +336,7 @@ const Analises = () => {
                                         {engine === 'tfidf' && (
                                             <button
                                                 data-testid="dataset-pares"
-                                                onClick={() => setDataset('pares')}
+                                                onClick={() => chooseDataset('pares')}
                                                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${dataset === 'pares' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-100' : 'text-gray-400 hover:text-gray-900 hover:bg-gray-100/50'}`}
                                             >
                                                 <Layers size={12} />

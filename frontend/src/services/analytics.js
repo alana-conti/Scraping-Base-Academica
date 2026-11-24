@@ -31,3 +31,21 @@ export const trackEvent = (name, data) => {
         // analytics nunca pode quebrar a UI
     }
 };
+
+// ID aleatório por aba (sessionStorage): agrupa eventos da mesma visita sem cookie e sem
+// identificar a pessoa — some ao fechar a aba.
+const SESSION_KEY = 'usage_session_id';
+export const getSessionId = () => {
+    try {
+        let sid = sessionStorage.getItem(SESSION_KEY);
+        if (!sid) {
+            sid = typeof crypto !== 'undefined' && crypto.randomUUID
+                ? crypto.randomUUID()
+                : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+            sessionStorage.setItem(SESSION_KEY, sid);
+        }
+        return sid;
+    } catch {
+        return null;
+    }
+};

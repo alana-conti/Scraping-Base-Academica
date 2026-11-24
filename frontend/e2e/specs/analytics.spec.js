@@ -86,4 +86,36 @@ test.describe('Analytics (eventos Umami)', () => {
     await page.getByTestId('save-publication-button').first().click();
     await expect.poll(() => eventNamed(page, 'salvar_publicacao')).toBeTruthy();
   });
+
+  test('eventos vão também ao log interno com a mesma sessão anônima', async ({ page }) => {
+    const posted = [];
+    await page.route('**/analytics/event', (r) => {
+      posted.push(r.request().postDataJSON());
+      return r.fulfill({ json: { message: 'ok' } });
+    });
+    await page.goto('/analises');
+    await expect(page.getByTestId('analises-aspects')).toBeVisible();
+    await page.getByTestId('aspect-tematica').click();
+    await expect.poll(() => posted.filter((e) => e.event === 'analise').map((e) => e.props.aspecto))
+      .toEqual(expect.arrayContaining(['amostra', 'tematica']));
+
+    const sids = new Set(posted.map((e) => e.session_id));
+    expect(sids.size).toBe(1);
+    expect([...sids][0]).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+    // Umami recebe o mesmo evento
+    expect((await events(page)).some((e) => e.name === 'analise' && e.data.aspecto === 'tematica')).toBe(true);
+  });
+
+  test('trocar motor da análise registra analise_config', async ({ page }) => {
+    const posted = [];
+    await page.route('**/analytics/event', (r) => {
+      posted.push(r.request().postDataJSON());
+      return r.fulfill({ json: { message: 'ok' } });
+    });
+    await page.goto('/analises');
+    await page.getByTestId('aspect-tematica').click();
+    await page.getByTestId('engine-tfidf').click();
+    await expect.poll(() => posted.find((e) => e.event === 'analise_config')?.props)
+      .toEqual({ aspecto: 'tematica', motor: 'tfidf' });
+  });
 });

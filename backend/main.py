@@ -1525,6 +1525,57 @@ def get_zero_result_searches(
     return crud.get_zero_result_searches(db, limit)
 
 
+class UsageEventRequest(BaseModel):
+    event: str
+    session_id: Optional[str] = None
+    props: Optional[Dict[str, Any]] = None
+
+
+@app.post("/analytics/event")
+def log_usage_event(
+    payload: UsageEventRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    entry = crud.log_event(
+        db,
+        payload.event,
+        session_id=payload.session_id,
+        user_id=current_user.id if current_user else None,
+        props=payload.props,
+    )
+    if entry is None:
+        raise HTTPException(status_code=400, detail="Evento desconhecido")
+    return {"message": "Event logged"}
+
+
+@app.get("/analytics/engagement")
+def get_engagement(
+    days: int = Query(30, ge=1, le=365),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
+    return crud.get_engagement_summary(db, days)
+
+
+@app.get("/analytics/search-insights")
+def get_search_insights(
+    days: int = Query(30, ge=1, le=365),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
+    return crud.get_search_insights(db, days)
+
+
+@app.get("/analytics/collection-interest")
+def get_collection_interest(
+    days: int = Query(30, ge=1, le=365),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_admin),
+):
+    return crud.get_collection_interest(db, days)
+
+
 @app.post("/publications/{pub_id}/view")
 def track_publication_view(
     pub_id: int,

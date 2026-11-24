@@ -5,17 +5,54 @@ import NavBar from '../components/NavBar';
 import Card from '../components/Card';
 import Button from '../components/Button';
 import Spinner from '../components/Spinner';
-import { api, updateUser, getPopularSearches, getPopularPublications, getUsageTimeseries, getZeroResultSearches } from '../services/api';
-import { Trash2, Edit2, X, Users, UserCheck, Activity, Shield, Search, Star, ExternalLink, BookmarkCheck, TrendingUp, SearchX } from 'lucide-react';
+import { api, updateUser, getPopularSearches, getPopularPublications, getUsageTimeseries, getZeroResultSearches, getEngagement, getSearchInsights, getCollectionInterest } from '../services/api';
+import { Trash2, Edit2, X, Users, UserCheck, Activity, Shield, Search, Star, ExternalLink, BookmarkCheck, TrendingUp, SearchX, MousePointerClick, Building2, ArrowUp, ArrowDown } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList, LineChart, Line } from 'recharts';
 
 const USAGE_SERIES = [
+    { key: 'sessoes', label: 'Sessões', color: '#0ea5e9' },
     { key: 'buscas', label: 'Buscas', color: '#4f46e5' },
     { key: 'visualizacoes', label: 'PDFs abertos', color: '#10b981' },
     { key: 'analises', label: 'Publicações analisadas', color: '#f59e0b' },
-    { key: 'logins', label: 'Último login', color: '#8b5cf6' },
+    { key: 'logins', label: 'Logins', color: '#8b5cf6' },
 ];
 const USAGE_PERIODS = [7, 30, 90];
+
+const ASPECT_LABELS = {
+    amostra: 'Amostra',
+    dados_ppgs: 'Dados por PPG',
+    palavras_chave: 'Palavras-chave',
+    tematica: 'Temática',
+    topologia: 'Topologia',
+    referencias: 'Referências',
+    topico_especifico: 'Tópico Específico',
+};
+const MODE_LABELS = { keyword: 'Simples', semantic: 'Semântica (IA)', desconhecido: 'Sem registro' };
+
+const pct = (part, total) => (total ? Math.round((part / total) * 100) : 0);
+
+// Lista ranqueada simples: rótulo à esquerda, valor/selos à direita.
+const RankList = ({ items, testId, empty, render }) => (
+    items.length === 0 ? (
+        <p className="text-sm text-gray-400 italic py-3">{empty}</p>
+    ) : (
+        <ul className="divide-y divide-gray-100">
+            {items.map((item, idx) => (
+                <li key={idx} data-testid={testId} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    {render(item)}
+                </li>
+            ))}
+        </ul>
+    )
+);
+
+const InterestBadges = ({ item }) => (
+    <span className="shrink-0 flex items-center gap-1 text-[10px] font-bold">
+        <span className="text-green-600 bg-green-50 px-1.5 py-0.5 rounded" title="PDFs abertos">{item.views}</span>
+        <span className="text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded" title="Salvamentos">{item.saves}</span>
+        <span className="text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded" title="Publicações analisadas">{item.analyses}</span>
+    </span>
+);
 
 const formatDay = (iso) => {
     const [, m, d] = iso.split('-');
@@ -199,6 +236,9 @@ const Acessos = () => {
     const [usageSeries, setUsageSeries] = useState([]);
     const [loadingUsage, setLoadingUsage] = useState(false);
     const [zeroResultSearches, setZeroResultSearches] = useState([]);
+    const [engagement, setEngagement] = useState(null);
+    const [searchInsights, setSearchInsights] = useState(null);
+    const [collectionInterest, setCollectionInterest] = useState(null);
 
     const fetchUsers = async () => {
         try {
@@ -247,6 +287,13 @@ const Acessos = () => {
             .then(data => { if (!cancelled) setUsageSeries(Array.isArray(data) ? data : []); })
             .catch(error => console.error('Failed to fetch usage timeseries', error))
             .finally(() => { if (!cancelled) setLoadingUsage(false); });
+        // Os demais painéis seguem o mesmo período do "Uso Diário"
+        [[getEngagement, setEngagement], [getSearchInsights, setSearchInsights], [getCollectionInterest, setCollectionInterest]]
+            .forEach(([fetcher, setter]) => {
+                fetcher(usageDays)
+                    .then(data => { if (!cancelled) setter(data); })
+                    .catch(error => console.error('Failed to fetch usage panel', error));
+            });
         return () => { cancelled = true; };
     }, [user, usageDays]);
 
@@ -378,7 +425,7 @@ const Acessos = () => {
                                     </div>
                             }>
                                 <div data-testid="usage-timeseries">
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
                                         {USAGE_SERIES.map(s => (
                                             <div key={s.key} className="rounded-lg bg-gray-50 px-3 py-2">
                                                 <p className="text-[11px] text-gray-500 flex items-center gap-1.5">
@@ -412,8 +459,198 @@ const Acessos = () => {
                                         </div>
                                     )}
                                     <p className="text-[11px] text-gray-400 mt-2">
-                                        Visitantes, páginas e origem do tráfego ficam no Umami. "Último login" conta só o login mais recente de cada usuário.
+                                        Sessão = uma aba aberta no sistema, com ou sem login (sem cookie). Visitantes únicos, origem e dispositivos ficam no Umami.
                                     </p>
+                                </div>
+                            </Card>
+                        </div>
+
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 px-4 sm:px-0">
+                            <Card title={
+                                <div className="flex items-center gap-2">
+                                    <MousePointerClick size={18} className="text-sky-600" />
+                                    <span>Sessões e Análises ({usageDays}d)</span>
+                                </div>
+                            }>
+                                <div data-testid="engagement-summary">
+                                    {!engagement ? (
+                                        <Spinner className="py-6" />
+                                    ) : (
+                                        <>
+                                            <div className="grid grid-cols-3 gap-3 mb-4">
+                                                <div className="rounded-lg bg-gray-50 px-3 py-2">
+                                                    <p className="text-[11px] text-gray-500">Sessões</p>
+                                                    <p data-testid="engagement-sessions" className="text-lg font-bold text-gray-900">{engagement.sessions}</p>
+                                                </div>
+                                                <div className="rounded-lg bg-gray-50 px-3 py-2">
+                                                    <p className="text-[11px] text-gray-500">Sem login</p>
+                                                    <p data-testid="engagement-anonymous" className="text-lg font-bold text-gray-900">
+                                                        {pct(engagement.anonymous_sessions, engagement.sessions)}%
+                                                    </p>
+                                                </div>
+                                                <div className="rounded-lg bg-gray-50 px-3 py-2" title="Sessões com busca em que um PDF foi aberto depois da busca">
+                                                    <p className="text-[11px] text-gray-500">Busca → PDF aberto</p>
+                                                    <p data-testid="engagement-conversion" className="text-lg font-bold text-gray-900">
+                                                        {pct(engagement.search_to_pdf_sessions, engagement.search_sessions)}%
+                                                    </p>
+                                                    <p className="text-[10px] text-gray-400">{engagement.search_to_pdf_sessions} de {engagement.search_sessions} sessões</p>
+                                                </div>
+                                            </div>
+                                            <p className="text-xs font-semibold text-gray-600 mb-1">Grupos de análise abertos</p>
+                                            <RankList
+                                                items={engagement.analyses}
+                                                testId="engagement-aspect-row"
+                                                empty="Nenhuma análise aberta no período."
+                                                render={(a) => (
+                                                    <>
+                                                        <span className="text-gray-800">{ASPECT_LABELS[a.aspecto] || a.aspecto}</span>
+                                                        <span className="shrink-0 text-xs font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">{a.count}</span>
+                                                    </>
+                                                )}
+                                            />
+                                            {(engagement.engines.length > 0 || engagement.datasets.length > 0) && (
+                                                <p className="text-[11px] text-gray-500 mt-3">
+                                                    Trocas de configuração —{' '}
+                                                    {[...engagement.engines.map(e => `motor ${e.motor === 'ai' ? 'IA' : e.motor.toUpperCase()}: ${e.count}`),
+                                                      ...engagement.datasets.map(d => `base ${d.dataset}: ${d.count}`)].join(' · ')}
+                                                </p>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                            </Card>
+
+                            <Card title={
+                                <div className="flex items-center gap-2">
+                                    <Building2 size={18} className="text-emerald-600" />
+                                    <span>Interesse no Acervo ({usageDays}d)</span>
+                                </div>
+                            }>
+                                <div data-testid="collection-interest">
+                                    {!collectionInterest ? (
+                                        <Spinner className="py-6" />
+                                    ) : (
+                                        <>
+                                            <p className="text-[11px] text-gray-500 mb-2">
+                                                PDFs abertos · salvamentos · publicações analisadas
+                                            </p>
+                                            <p className="text-xs font-semibold text-gray-600 mb-1">Universidades</p>
+                                            <RankList
+                                                items={collectionInterest.universities.slice(0, 5)}
+                                                testId="interest-university-row"
+                                                empty="Sem interações no período."
+                                                render={(u) => (
+                                                    <>
+                                                        <span className="text-gray-800 truncate" title={u.universidade}>{u.universidade}</span>
+                                                        <InterestBadges item={u} />
+                                                    </>
+                                                )}
+                                            />
+                                            <p className="text-xs font-semibold text-gray-600 mt-4 mb-1">Programas (PPGs)</p>
+                                            <RankList
+                                                items={collectionInterest.ppgs}
+                                                testId="interest-ppg-row"
+                                                empty="Sem interações no período."
+                                                render={(p) => (
+                                                    <>
+                                                        <span className="text-gray-800 truncate" title={`${p.ppg} — ${p.universidade}`}>
+                                                            {p.ppg.replace(/^Programa de P[óo]s-?gradua[çc][ãa]o (em |de )?/i, '')} <span className="text-gray-400 text-xs">· {p.universidade}</span>
+                                                        </span>
+                                                        <InterestBadges item={p} />
+                                                    </>
+                                                )}
+                                            />
+                                        </>
+                                    )}
+                                </div>
+                            </Card>
+                        </div>
+
+                        <div className="px-4 sm:px-0">
+                            <Card title={
+                                <div className="flex items-center gap-2">
+                                    <Search size={18} className="text-indigo-600" />
+                                    <span>Qualidade da Busca ({usageDays}d)</span>
+                                </div>
+                            }>
+                                <div data-testid="search-insights">
+                                    {!searchInsights ? (
+                                        <Spinner className="py-6" />
+                                    ) : (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            <div>
+                                                <p className="text-xs font-semibold text-gray-600 mb-1">Modo de busca</p>
+                                                <RankList
+                                                    items={searchInsights.modes}
+                                                    testId="search-mode-row"
+                                                    empty="Nenhuma busca no período."
+                                                    render={(m) => (
+                                                        <>
+                                                            <span className="text-gray-800">{MODE_LABELS[m.mode] || m.mode}</span>
+                                                            <span className="shrink-0 text-xs text-gray-500">
+                                                                <strong className="text-gray-900">{m.count}</strong> buscas ·{' '}
+                                                                <span className={m.zero ? 'text-red-600 font-semibold' : ''}>{pct(m.zero, m.count)}% sem resultado</span>
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                />
+                                                <p className="text-xs font-semibold text-gray-600 mt-4 mb-1">Termos em alta (vs. período anterior)</p>
+                                                <RankList
+                                                    items={searchInsights.trending}
+                                                    testId="trending-term-row"
+                                                    empty="Nenhuma busca no período."
+                                                    render={(t) => {
+                                                        const delta = t.count - t.previous;
+                                                        return (
+                                                            <>
+                                                                <span className="text-gray-800 truncate" title={t.term}>{t.term}</span>
+                                                                <span className="shrink-0 flex items-center gap-1 text-xs">
+                                                                    <strong className="text-gray-900">{t.count}</strong>
+                                                                    {delta !== 0 && (
+                                                                        <span className={`flex items-center ${delta > 0 ? 'text-green-600' : 'text-red-500'}`}>
+                                                                            {delta > 0 ? <ArrowUp size={12} /> : <ArrowDown size={12} />}{Math.abs(delta)}
+                                                                        </span>
+                                                                    )}
+                                                                </span>
+                                                            </>
+                                                        );
+                                                    }}
+                                                />
+                                            </div>
+                                            <div>
+                                                <p className="text-xs font-semibold text-gray-600 mb-1">Quem busca (por ocupação)</p>
+                                                <RankList
+                                                    items={searchInsights.by_profile}
+                                                    testId="search-profile-row"
+                                                    empty="Nenhuma busca no período."
+                                                    render={(p) => (
+                                                        <>
+                                                            <span className="text-gray-800 min-w-0">
+                                                                <span className="block">{p.perfil}</span>
+                                                                <span className="block text-[11px] text-gray-400 truncate" title={p.top_terms.join(', ')}>
+                                                                    {p.top_terms.join(', ')}
+                                                                </span>
+                                                            </span>
+                                                            <span className="shrink-0 text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">{p.count}</span>
+                                                        </>
+                                                    )}
+                                                />
+                                                <p className="text-xs font-semibold text-gray-600 mt-4 mb-1">Filtros mais usados</p>
+                                                <RankList
+                                                    items={searchInsights.filters}
+                                                    testId="search-filter-row"
+                                                    empty="Nenhum filtro usado no período."
+                                                    render={(f) => (
+                                                        <>
+                                                            <span className="text-gray-800 truncate" title={f.filter}>{f.filter}</span>
+                                                            <span className="shrink-0 text-xs font-bold text-gray-600">{f.count}</span>
+                                                        </>
+                                                    )}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </Card>
                         </div>

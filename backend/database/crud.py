@@ -2103,7 +2103,7 @@ def get_usage_timeseries(db: Session, days: int = 30, now: Optional[datetime] = 
     """Contagem diária de buscas, visualizações de PDF, análises e logins dos últimos `days` dias.
 
     Retorna um item por dia (inclusive dias zerados), do mais antigo ao mais recente.
-    Logins usam users.last_login (só o último login de cada usuário é conhecido).
+    Sessões e logins vêm de usage_events (sessões = abas distintas, com ou sem login).
     """
     from datetime import timedelta
     from sqlalchemy import func
@@ -2113,26 +2113,29 @@ def get_usage_timeseries(db: Session, days: int = 30, now: Optional[datetime] = 
     start_day = today - timedelta(days=days - 1)
     start_dt = datetime.combine(start_day, datetime.min.time())
 
-    def per_day(column):
+    def per_day(column, count=None, *conds):
         day = func.date(column)
         rows = (
-            db.query(day.label("day"), func.count().label("n"))
-            .filter(column >= start_dt)
+            db.query(day.label("day"), (count if count is not None else func.count()).label("n"))
+            .filter(column >= start_dt, *conds)
             .group_by(day)
             .all()
         )
         return {str(r.day): r.n for r in rows}
 
+    UE = models.UsageEvent
     searches = per_day(models.SearchLog.timestamp)
     views = per_day(models.AccessLog.timestamp)
     analyses = per_day(models.AnalysisLog.timestamp)
-    logins = per_day(models.User.last_login)
+    sessions = per_day(UE.timestamp, func.count(func.distinct(UE.session_id)), UE.session_id.isnot(None))
+    logins = per_day(UE.timestamp, None, UE.event == "login")
 
     series = []
     for i in range(days):
         d = (start_day + timedelta(days=i)).isoformat()
         series.append({
             "date": d,
+            "sessoes": sessions.get(d, 0),
             "buscas": searches.get(d, 0),
             "visualizacoes": views.get(d, 0),
             "analises": analyses.get(d, 0),
@@ -2161,3 +2164,238 @@ def get_zero_result_searches(db: Session, limit: int = 10) -> List[Dict]:
         {"term": r.query, "count": r.count, "last": r.last.isoformat() if r.last else None}
         for r in rows
     ]
+
+
+USAGE_EVENTS = {
+    "analise", "analise_config", "busca", "abrir_pdf", "analise_customizada",
+    "exportar", "salvar_publicacao", "login", "cadastro",
+}
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+
+def log_event(
+    db: Session,
+    event: str,
+    session_id: Optional[str] = None,
+    user_id: Optional[int] = None,
+    props: Optional[dict] = None,
+) -> Optional[models.UsageEvent]:
+    """Grava um evento de uso. Evento fora da lista é ignorado (retorna None).
+
+    props aceita só valores escalares (até 10 chaves, strings cortadas em 100 caracteres).
+    """
+    import json
+
+    if event not in USAGE_EVENTS:
+        return None
+    if not (isinstance(session_id, str) and _SESSION_ID_RE.match(session_id)):
+        session_id = None
+
+    clean = None
+    if isinstance(props, dict):
+        kept = {
+            str(k)[:40]: (v[:100] if isinstance(v, str) else v)
+            for k, v in list(props.items())[:10]
+            if isinstance(v, (str, int, float, bool))
+        }
+        clean = json.dumps(kept, ensure_ascii=False) if kept else None
+
+    entry = models.UsageEvent(event=event, session_id=session_id, user_id=user_id, props=clean)
+    db.add(entry)
+    db.commit()
+    return entry
+
+
+def _window_start(days: int, now: Optional[datetime]) -> datetime:
+    from datetime import timedelta
+
+    return (now or datetime.utcnow()) - timedelta(days=max(1, min(int(days), 365)))
+
+
+def get_engagement_summary(db: Session, days: int = 30, now: Optional[datetime] = None) -> Dict:
+    """Sessões (com e sem login), buscas que viraram PDF aberto e análises mais usadas."""
+    import json
+
+    start = _window_start(days, now)
+    # shortcut: agrega em Python; trocar por SQL se o período passar de ~100k eventos.
+    rows = (
+        db.query(
+            models.UsageEvent.event,
+            models.UsageEvent.session_id,
+            models.UsageEvent.user_id,
+            models.UsageEvent.props,
+        )
+        .filter(models.UsageEvent.timestamp >= start)
+        .order_by(models.UsageEvent.timestamp, models.UsageEvent.id)
+        .all()
+    )
+
+    sessions: Dict[str, Dict[str, bool]] = {}
+    aspects, engines, datasets = Counter(), Counter(), Counter()
+    for r in rows:
+        try:
+            props = json.loads(r.props) if r.props else {}
+        except ValueError:
+            props = {}
+        if r.event == "analise" and props.get("aspecto"):
+            aspects[props["aspecto"]] += 1
+        elif r.event == "analise_config":
+            if props.get("motor"):
+                engines[props["motor"]] += 1
+            if props.get("dataset"):
+                datasets[props["dataset"]] += 1
+
+        if not r.session_id:
+            continue
+        s = sessions.setdefault(r.session_id, {"logged": False, "searched": False, "converted": False})
+        if r.user_id:
+            s["logged"] = True
+        if r.event == "busca":
+            s["searched"] = True
+        elif r.event == "abrir_pdf" and s["searched"]:
+            s["converted"] = True
+
+    total = len(sessions)
+    logged = sum(1 for s in sessions.values() if s["logged"])
+    as_list = lambda c, key: [{key: k, "count": v} for k, v in c.most_common()]
+    return {
+        "days": days,
+        "sessions": total,
+        "logged_sessions": logged,
+        "anonymous_sessions": total - logged,
+        "search_sessions": sum(1 for s in sessions.values() if s["searched"]),
+        "search_to_pdf_sessions": sum(1 for s in sessions.values() if s["converted"]),
+        "analyses": as_list(aspects, "aspecto"),
+        "engines": as_list(engines, "motor"),
+        "datasets": as_list(datasets, "dataset"),
+    }
+
+
+def get_search_insights(db: Session, days: int = 30, now: Optional[datetime] = None) -> Dict:
+    """Modo de busca, termos em alta (período atual × anterior), filtros e perfil de quem busca."""
+    import json
+    from sqlalchemy import func, case
+
+    now = now or datetime.utcnow()
+    start = _window_start(days, now)
+    prev_start = start - (now - start)
+    SL = models.SearchLog
+
+    modes = (
+        db.query(
+            SL.mode,
+            func.count(SL.id).label("count"),
+            func.sum(case((SL.result_count == 0, 1), else_=0)).label("zero"),
+        )
+        .filter(SL.timestamp >= start)
+        .group_by(SL.mode)
+        .all()
+    )
+
+    term = func.lower(SL.query)
+    current = dict(
+        db.query(term, func.count(SL.id)).filter(SL.timestamp >= start).group_by(term).all()
+    )
+    previous = dict(
+        db.query(term, func.count(SL.id))
+        .filter(SL.timestamp >= prev_start, SL.timestamp < start)
+        .group_by(term)
+        .all()
+    )
+    trending = sorted(current.items(), key=lambda kv: (-(kv[1] - previous.get(kv[0], 0)), -kv[1], kv[0]))[:10]
+
+    filter_counter = Counter()
+    for (raw,) in db.query(SL.filters).filter(SL.timestamp >= start, SL.filters.isnot(None)).all():
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(parsed, dict):
+            for k, v in parsed.items():
+                filter_counter[f"{k}: {v}"] += 1
+
+    profile_rows = (
+        db.query(models.User.ocupacao, term)
+        .select_from(SL)
+        .outerjoin(models.User, models.User.id == SL.user_id)
+        .filter(SL.timestamp >= start)
+        .all()
+    )
+    per_profile: Dict[str, Counter] = defaultdict(Counter)
+    for ocupacao, q in profile_rows:
+        per_profile[ocupacao or "Sem login"][q] += 1
+
+    return {
+        "days": days,
+        "modes": [
+            {"mode": r.mode or "desconhecido", "count": r.count, "zero": int(r.zero or 0)}
+            for r in sorted(modes, key=lambda r: -r.count)
+        ],
+        "trending": [
+            {"term": t, "count": c, "previous": previous.get(t, 0)} for t, c in trending
+        ],
+        "filters": [{"filter": k, "count": v} for k, v in filter_counter.most_common(10)],
+        "by_profile": sorted(
+            [
+                {
+                    "perfil": p,
+                    "count": sum(c.values()),
+                    "top_terms": [t for t, _ in c.most_common(3)],
+                }
+                for p, c in per_profile.items()
+            ],
+            key=lambda x: -x["count"],
+        ),
+    }
+
+
+def get_collection_interest(
+    db: Session, days: int = 30, now: Optional[datetime] = None, limit: int = 10
+) -> Dict:
+    """PPGs e universidades cujas publicações foram mais abertas, salvas e analisadas."""
+    from sqlalchemy import func
+
+    start = _window_start(days, now)
+    sources = {
+        "views": (models.AccessLog, models.AccessLog.timestamp),
+        "saves": (models.SavedPublication, models.SavedPublication.saved_at),
+        "analyses": (models.AnalysisLog, models.AnalysisLog.timestamp),
+    }
+
+    ppgs: Dict[int, Dict] = {}
+    for key, (model, ts) in sources.items():
+        rows = (
+            db.query(
+                models.PPG.id,
+                models.PPG.nome_programa,
+                models.University.name,
+                models.University.acronym,
+                func.count(model.id),
+            )
+            .select_from(model)
+            .join(models.Publication, models.Publication.id == model.publication_id)
+            .join(models.PPG, models.PPG.id == models.Publication.ppg_id)
+            .join(models.University, models.University.id == models.PPG.university_id)
+            .filter(ts >= start)
+            .group_by(models.PPG.id, models.PPG.nome_programa, models.University.name, models.University.acronym)
+            .all()
+        )
+        for ppg_id, nome, uni, sigla, n in rows:
+            item = ppgs.setdefault(ppg_id, {
+                "ppg": nome, "universidade": sigla or uni, "views": 0, "saves": 0, "analyses": 0,
+            })
+            item[key] = n
+
+    unis: Dict[str, Dict] = {}
+    for item in ppgs.values():
+        u = unis.setdefault(item["universidade"], {"universidade": item["universidade"], "views": 0, "saves": 0, "analyses": 0})
+        for key in sources:
+            u[key] += item[key]
+
+    def top(items):
+        for it in items:
+            it["total"] = it["views"] + it["saves"] + it["analyses"]
+        # analysis_logs grava uma linha por publicação analisada (infla); só desempata.
+        return sorted(items, key=lambda it: (-(it["views"] + it["saves"]), -it["analyses"]))[:limit]
+
+    return {"days": days, "ppgs": top(list(ppgs.values())), "universities": top(list(unis.values()))}

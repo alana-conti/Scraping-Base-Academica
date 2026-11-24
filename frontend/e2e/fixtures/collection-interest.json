@@ -1,0 +1,12 @@
+{
+  "days": 30,
+  "universities": [
+    { "universidade": "FURB", "views": 10, "saves": 2, "analyses": 30, "total": 42 },
+    { "universidade": "UFRGS", "views": 3, "saves": 0, "analyses": 0, "total": 3 }
+  ],
+  "ppgs": [
+    { "ppg": "Educação", "universidade": "FURB", "views": 8, "saves": 2, "analyses": 20, "total": 30 },
+    { "ppg": "Administração", "universidade": "FURB", "views": 2, "saves": 0, "analyses": 10, "total": 12 },
+    { "ppg": "Computação", "universidade": "UFRGS", "views": 3, "saves": 0, "analyses": 0, "total": 3 }
+  ]
+}
