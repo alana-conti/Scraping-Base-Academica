@@ -120,9 +120,12 @@ class TestPrewarm(unittest.TestCase):
         from backend import main
 
         with patch.object(main.topology_service, "get_topology_data", side_effect=RuntimeError("boom")) as fn, \
+             patch.object(main, "_warm_tematica_defaults") as tematica, \
              patch.object(main.connection, "SessionLocal") as sess:
             main._run_topology_warm()  # não propaga
         fn.assert_called_once_with(sess.return_value, **main.TOPOLOGY_WARM_DEFAULTS)
+        tematica.assert_called_once_with(sess.return_value)  # falha da topologia não impede a Temática
+        sess.return_value.rollback.assert_called_once()
         sess.return_value.close.assert_called_once()
 
 

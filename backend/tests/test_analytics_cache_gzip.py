@@ -125,6 +125,19 @@ class TestThematicDataCache(unittest.TestCase):
         self.assertEqual(r2.headers.get("x-cache"), "HIT")
         self.assertEqual(r1.json(), r2.json())
 
+    def test_tematica_warm_matches_request_keys(self):
+        """Pré-aquecimento usa a mesma chave que a aba Temática pede → primeira request já é HIT."""
+        from backend import main
+
+        main._warm_tematica_defaults(self.db)
+        r = self.client.get("/analytics/thematic-data?dataset=completo")
+        self.assertEqual(r.headers.get("x-cache"), "HIT")
+        self.assertEqual(len(r.json()), 5)
+        for engine in ("ai", "tfidf"):
+            for ep in ("intra-cluster", "inter-cluster"):
+                r = self.client.get(f"/analytics/metrics/{ep}?engine={engine}&dataset=completo&group_by=ppg")
+                self.assertEqual(r.headers.get("x-cache"), "HIT", f"{ep} {engine}")
+
     def test_clusters_k_distinct_keys(self):
         r1 = self.client.get("/analytics/clusters?k=2&engine=ai&dataset=completo")
         self.assertEqual(r1.headers.get("x-cache"), "MISS")

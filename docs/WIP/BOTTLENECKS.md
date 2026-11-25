@@ -16,7 +16,7 @@ A abertura de qualquer aba de Análises era lenta (TTFB 3-8 s + 2-5 MB de JSON +
 
 | Ação | Onde | Efeito medido |
 |---|---|---|
-| Cache server-side (`TTLCache` topology 64×1800 s, analytics 256×3600 s, header `X-Cache`, flag `ENABLE_CACHE`) | `backend/utils/cache.py`; decorators em `main.py`, `crud.py`, `topology/service.py` | `thematic-data` 2.16 s → 0.16 s (HIT); `topology/summary` 7.8 s → 0.37 s |
+| Cache server-side (`TTLCache` topology 64×14400 s, analytics 256×3600 s, header `X-Cache`, flag `ENABLE_CACHE`) | `backend/utils/cache.py`; decorators em `main.py`, `crud.py`, `topology/service.py` | `thematic-data` 2.16 s → 0.16 s (HIT); `topology/summary` 7.8 s → 0.37 s |
 | `GZipMiddleware` (`minimum_size=1000`) | `main.py` | `ppg-types` 4904 → 941 B |
 | `GET /analytics/topology/full` (pipeline 1× + helpers `*_from_data`); `Topologia.jsx` com 1 RTT | `main.py`, `topology/service.py` | −50% CPU a frio |
 | Filtro server-side em `thematic-data` (`university`, `ppg`, `fields`, `skip`, `limit`) + `AbortController` | `main.py`, `Tematica.jsx`, `services/api.js` | payload −70% filtrado |

@@ -20,8 +20,8 @@ from backend.utils.cache import (
 
 
 class TestCacheConfig(unittest.TestCase):
-    def test_topology_ttl_1800(self):
-        self.assertEqual(topology_cache.ttl, 1800)
+    def test_topology_ttl_4h(self):
+        self.assertEqual(topology_cache.ttl, 14400)
 
     def test_analytics_ttl_3600(self):
         self.assertEqual(analytics_cache.ttl, 3600)
@@ -217,7 +217,7 @@ class TestCacheHitMiss(unittest.TestCase):
         self.assertIn("enable_cache", stats)
         self.assertIn("topology", stats)
         self.assertIn("analytics", stats)
-        self.assertEqual(stats["topology"]["ttl"], 1800)
+        self.assertEqual(stats["topology"]["ttl"], 14400)
         self.assertEqual(stats["analytics"]["ttl"], 3600)
 
 

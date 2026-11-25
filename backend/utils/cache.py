@@ -2,7 +2,8 @@
 Cache util para quick win item 1 do BOTTLENECKS.md
 - TTLCache in-memory (sem Redis) — suficiente para single-worker uvicorn
 - Dois caches por domínio para controle de memória:
-  - topology_cache: 64 entradas, TTL 1800s (30 min) — pipelines pesados (k-NN, PCA, KMeans, motion)
+  - topology_cache: 64 entradas, TTL 14400s (4 h) — pipelines pesados (k-NN, PCA, KMeans, motion) e Temática;
+    vetores mudam raramente e admin batch invalida explicitamente
   - analytics_cache: 256 entradas, TTL 3600s (60 min) — agregações GROUP BY / keywords
   - stats_cache: 32 entradas, TTL 300s (5 min) — GET /stats (3× COUNT(*)); TTL curto
     porque scrapes/scripts (outros processos) mudam totais sem invalidar este processo
@@ -34,7 +35,7 @@ ENABLE_CACHE = os.getenv("ENABLE_CACHE", "true").lower() not in ("false", "0", "
 
 # Caches por domínio — tamanhos conservadores para ~114 MB DB (+ ~575 MB vetores no ChromaDB) + 5 MB por entrada típica
 # topology: 2*3*7*2≈84 combos sem filtro + filtros por uni/ppg; 64 segura pico ~320 MB
-topology_cache = TTLCache(maxsize=64, ttl=1800)   # ~320 MB pico, TTL 30 min
+topology_cache = TTLCache(maxsize=64, ttl=14400)  # ~320 MB pico, TTL 4 h (reaquecido pelo _topology_rewarm_loop)
 analytics_cache = TTLCache(maxsize=256, ttl=3600)  # agregações pequenas, pode ser maior
 stats_cache = TTLCache(maxsize=32, ttl=300)  # /stats: dict minúsculo, TTL 5 min
 

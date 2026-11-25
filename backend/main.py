@@ -63,6 +63,7 @@ from .topology import service as topology_service
 from .topology import cache_lookup
 from .utils.cache import (
     ENABLE_CACHE,
+    topology_cache,
     topology_cached,
     analytics_cached,
     invalidate_topology,
@@ -103,13 +104,40 @@ def _run_topology_warm():
     with _topology_warm_lock:
         db = connection.SessionLocal()
         try:
-            t0 = time.monotonic()
-            topology_service.get_topology_data(db, **TOPOLOGY_WARM_DEFAULTS)
-            print(f"[topology] cache aquecido em {time.monotonic() - t0:.1f}s")
-        except Exception as e:
-            print(f"[topology] pré-aquecimento falhou: {e}")
+            for label, warm in (
+                ("topology", lambda: topology_service.get_topology_data(db, **TOPOLOGY_WARM_DEFAULTS)),
+                ("tematica", lambda: _warm_tematica_defaults(db)),
+            ):
+                t0 = time.monotonic()
+                try:
+                    warm()
+                    print(f"[{label}] cache aquecido em {time.monotonic() - t0:.1f}s")
+                except Exception as e:
+                    db.rollback()  # sessão utilizável para o próximo aquecimento
+                    print(f"[{label}] pré-aquecimento falhou: {e}")
         finally:
             db.close()
+
+
+def _warm_tematica_defaults(db):
+    # O que a aba Temática pede ao abrir/trocar motor (Tematica.jsx + MetricasLSA.jsx: dataset=completo,
+    # thematic-data sem engine, métricas group_by=ppg). Mesmos args da request → mesma chave de cache.
+    _thematic_data_json(
+        dataset="completo", engine="ai", university=None, ppg=None,
+        fields=None, skip=0, limit=10000, db=db,
+    )
+    for engine in ("ai", "tfidf"):
+        get_intra_cluster_metrics(engine=engine, dataset="completo", group_by="ppg", db=db)
+        get_inter_cluster_metrics(engine=engine, dataset="completo", group_by="ppg", db=db)
+
+
+def _topology_rewarm_loop():
+    # Reaquece Topologia + Temática logo após o TTL (4 h) expirar, para os defaults não ficarem frios.
+    # shortcut: após warm disparado pelo admin o ciclo dessincroniza (warm vira HIT e os defaults podem ficar
+    # frios até o ciclo seguinte); alinhar ao último warm se isso incomodar.
+    while True:
+        time.sleep(topology_cache.ttl + 5)
+        _run_topology_warm()
 
 
 def warm_topology_cache_async():
@@ -122,6 +150,8 @@ def warm_topology_cache_async():
 @asynccontextmanager
 async def lifespan(_app):
     warm_topology_cache_async()
+    if _topology_prewarm_enabled():
+        threading.Thread(target=_topology_rewarm_loop, name="topology-rewarm", daemon=True).start()
     yield
 
 
@@ -1672,7 +1702,6 @@ def get_popular_publications(
 
 
 @app.get("/analytics/thematic-data")
-@topology_cached
 def get_thematic_data(
     dataset: str = Query("completo", pattern="^(completo|reduzido|pares)$"),
     engine: str = Query("ai", pattern="^(ai|tfidf)$"),
@@ -1689,6 +1718,18 @@ def get_thematic_data(
     Filtros server-side (university/ppg) evitam transferir corpus inteiro quando a Temática filtra 1 PPG.
     Compat: sem filtros retorna corpus completo como antes.
     """
+    body = _thematic_data_json(
+        dataset=dataset, engine=engine, university=university, ppg=ppg,
+        fields=fields, skip=skip, limit=limit, response=response, db=db,
+    )
+    headers = dict(response.headers) if response is not None else None
+    return Response(content=body, media_type="application/json", headers=headers)
+
+
+@topology_cached
+def _thematic_data_json(dataset, engine, university, ppg, fields, skip, limit, response=None, db=None):
+    """Corpo de thematic-data já serializado: o cache guarda bytes, e o HIT não repete
+    jsonable_encoder + json.dumps de ~4.8k itens (~0,1-0,7 s por request)."""
     model_cls = (
         models.PublicationEmbeddingReduzido
         if dataset in ("reduzido", "pares")
@@ -1793,7 +1834,8 @@ def get_thematic_data(
         except Exception:
             pass
 
-    return data
+    # Mesmos parâmetros do JSONResponse do FastAPI (compacto, UTF-8, NaN vira erro)
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
 
 
 @app.get("/analytics/clusters")
