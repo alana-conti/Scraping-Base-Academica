@@ -43,6 +43,9 @@ jobs:
       PLATFORM: linux/amd64
       PROD_VITE_API_URL: https://api.academic-base.guivi.tech
       PROD_VITE_FRONTEND_URL: https://academic-base.guivi.tech
+      # Mesmos valores do Makefile (PROD_UMAMI_*); sem eles o Umami fica desligado no bundle.
+      PROD_UMAMI_WEBSITE_ID: cbc33a7a-d5da-4dfc-88f4-557dac4fdd23
+      PROD_UMAMI_DOMAINS: academic-base.guivi.tech
     steps:
       - uses: actions/checkout@v4
         # workflow_run checa o commit da main por padrão; fixa no commit do CI.
@@ -68,6 +71,8 @@ jobs:
           export DOCKER_DEFAULT_PLATFORM="$PLATFORM"
           export VITE_API_URL="$PROD_VITE_API_URL"
           export VITE_FRONTEND_URL="$PROD_VITE_FRONTEND_URL"
+          export VITE_UMAMI_WEBSITE_ID="$PROD_UMAMI_WEBSITE_ID"
+          export VITE_UMAMI_DOMAINS="$PROD_UMAMI_DOMAINS"
           docker compose build
           docker push "$REGISTRY/scraper-backend:$TAG"
           docker push "$REGISTRY/scraper-frontend:$TAG"
