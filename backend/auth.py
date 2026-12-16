@@ -8,8 +8,14 @@ import bcrypt
 from sqlalchemy.orm import Session
 from .database import models, connection
 
-# Secret key to sign JWT token
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "academic_scraper_secret_super_safe_key_2026")
+from dotenv import load_dotenv
+
+load_dotenv()  # main.py importa auth antes do próprio load_dotenv()
+
+# Secret key to sign JWT token — sem fallback: um default no código público permite forjar tokens
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY não definida no ambiente (.env). Gere com: openssl rand -hex 32")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 7 days
 

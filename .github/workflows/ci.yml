@@ -22,6 +22,7 @@ jobs:
       # ("file is not a database"), então usa-se um SQLite descartável.
       # Os testes usam sqlite :memory: próprio — este arquivo é só p/ o import.
       DATABASE_URL: sqlite:////tmp/ci_import.db
+      SECRET_KEY: ci-only-not-a-real-secret
     steps:
       - uses: actions/checkout@v4
 
