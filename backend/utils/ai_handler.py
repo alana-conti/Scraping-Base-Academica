@@ -12,7 +12,6 @@ class AIHandler:
     def __init__(self):
         self.api_key = os.getenv("OPENAI_API_KEY")
         self.base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
-        # self.api_key = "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"
         # self.base_url = "https://api.openai.com/v1"
         self.model = os.getenv("OPENAI_MODEL", "text-embedding-3-large")
         
