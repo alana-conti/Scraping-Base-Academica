@@ -15,6 +15,13 @@ test.describe('Dashboard (/) — Publicações', () => {
     await expect(page.getByTestId('pagination-info')).toContainText('Página 1 de 3');
   });
 
+  test('exibe marca Academic Base (título e logo)', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveTitle('Academic Base');
+    await expect(page.getByTestId('navbar-logo')).toBeVisible();
+    await expect(page.getByTestId('navbar-logo')).toHaveAttribute('alt', 'Academic Base');
+  });
+
   test('busca simples filtra e dispara request com search', async ({ page }) => {
     let lastUrl = '';
     await page.route('**/publications/?*', async (r) => {

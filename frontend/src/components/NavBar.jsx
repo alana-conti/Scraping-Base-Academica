@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthContext } from '../contexts/AuthContext'
 import AuthModal from './AuthModal'
 import { ChevronDown, LogOut, Settings, Library, Cpu } from 'lucide-react'
+import logo from '../assets/logo-academic-base.png'
 
 const NavBar = () => {
     const location = useLocation();
@@ -30,8 +31,7 @@ const NavBar = () => {
                 <div className="flex justify-between h-16">
                     <div className="flex">
                         <div className="flex-shrink-0 flex flex-col justify-center">
-                            <span className="text-lg font-bold text-indigo-700 leading-tight">Academic Analytics</span>
-                            <span className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">Gestão e análise de dados acadêmicos</span>
+                            <img src={logo} alt="Academic Base" data-testid="navbar-logo" className="h-7 w-auto" />
                         </div>
                         <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
                             <Link

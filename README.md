@@ -1,4 +1,4 @@
-# Academic Analytics — Base de Teses e Dissertações
+# Academic Base — Base de Teses e Dissertações
 
 Base de dados e plataforma de análise da produção acadêmica de Programas de Pós-Graduação brasileiros da área PLURD (Planejamento Urbano e Regional / Demografia) relacionados à questão regional.
 
